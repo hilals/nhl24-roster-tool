@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NHL 24 Roster Editor</title>
+<style>
+:root{--bg:#f4f5f7;--panel:#fff;--ink:#1b1f27;--mute:#667085;--line:#dfe3ea;--accent:#1f6feb;--accent-ink:#fff;--warn:#b54708;--warnbg:#fff4e5;--ok:#067647;--okbg:#e7f6ee;--bad:#b42318;--badbg:#fdecea;--gold:#b7791f}
+@media (prefers-color-scheme:dark){:root{--bg:#14171c;--panel:#1c2028;--ink:#e6e9ef;--mute:#98a2b3;--line:#2c323d;--accent:#4c8dff;--accent-ink:#0b1220;--warn:#f4b160;--warnbg:#332412;--ok:#5fd39a;--okbg:#123222;--bad:#ff8a80;--badbg:#3a1a18;--gold:#e7b84b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,Segoe UI,Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header h1{font-size:16px;margin:0 8px 0 0}
+select,input,button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+button{cursor:pointer}button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}button.danger{border-color:var(--bad);color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+.spacer{flex:1}
+main{display:grid;grid-template-columns:var(--lw,680px) minmax(0,1fr);gap:12px;padding:12px 16px;align-items:start}
+@media (max-width:900px){main{grid-template-columns:1fr}#splitter{display:none}}
+#lsec{position:relative}#splitter{position:absolute;top:0;right:-10px;width:10px;height:100%;cursor:col-resize;z-index:3}#splitter:hover,#splitter.drag{background:color-mix(in srgb,var(--accent) 35%,transparent);border-radius:4px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.filters{display:flex;flex-wrap:wrap;gap:6px;padding:10px;border-bottom:1px solid var(--line)}
+.filters input[type=text],.filters input:not([type]){flex:1;min-width:120px}.filters label.chk{display:flex;align-items:center;gap:6px;white-space:nowrap;color:var(--mute)}.filters label.chk input{margin:0;padding:0}
+#list{max-height:calc(100vh - 170px);overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}#list::-webkit-scrollbar{width:8px}#list::-webkit-scrollbar-track{background:transparent}#list::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}#list::-webkit-scrollbar-thumb:hover{background:var(--mute)}
+.row{display:grid;grid-template-columns:1fr 34px 28px 112px 46px 34px;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);cursor:pointer;align-items:center}
+.row:hover{background:var(--bg)}.row.sel{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.row.hd div[data-k]{cursor:pointer;user-select:none}.row.hd div[data-k]:hover{color:var(--ink)}.row.hd .on{color:var(--accent);font-weight:600}.row.hd{position:sticky;top:0;background:var(--panel);color:var(--mute);font-size:11px;text-transform:uppercase;cursor:default;z-index:1}.row.hd:hover{background:var(--panel)}.tag{font-size:12px}.tag.HIGH{color:var(--ok);font-weight:600}.tag.LOW{color:var(--warn)}.row .n small{color:var(--mute)}.num{text-align:right;font-variant-numeric:tabular-nums}.dot{color:var(--warn)}
+.hint{color:var(--mute);padding:10px}
+#detail{padding:14px 16px}
+#detail h2{margin:0 0 2px;font-size:20px}.sub{color:var(--mute);margin-bottom:12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 14px}
+label.f{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--mute)}
+label.f input,label.f select{color:var(--ink);font-size:14px}
+.attrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 14px}
+.attr{display:grid;grid-template-columns:1fr 62px;gap:6px;align-items:center}.attr span{font-size:13px}.attr input{width:62px;text-align:right}
+.attr.chg input{border-color:var(--accent)}
+h3{margin:18px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.xf label.f span.g{color:var(--gold)}
+.bar{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.msg{padding:8px 12px;border-radius:8px;margin:10px 16px 0;display:none}.msg.show{display:block}.msg.ok{background:var(--okbg);color:var(--ok)}.msg.err{background:var(--badbg);color:var(--bad)}.msg.warn{background:var(--warnbg);color:var(--warn)}
+.log{font-size:12px;color:var(--mute);padding:0 16px 16px;max-width:1100px}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;border:1px solid var(--line);font-size:12px;color:var(--mute)}
+.tabs{display:flex;gap:4px}.tabs button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+#teamsMain{display:none;grid-template-columns:minmax(260px,340px) 1fr}
+.trow{display:grid;grid-template-columns:44px 1fr 62px 62px;gap:6px;padding:7px 10px;border-bottom:1px solid var(--line);cursor:pointer;align-items:center}
+.trow:hover{background:var(--bg)}.trow.sel{background:color-mix(in srgb,var(--accent) 14%,transparent)}.trow.hd{cursor:default;position:sticky;top:0;background:var(--panel);color:var(--mute);font-size:11px;text-transform:uppercase}
+.trow .ok{color:var(--ok)}.trow .bad{color:var(--bad);font-weight:600}
+#teamList{max-height:calc(100vh - 130px);overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.prow{display:grid;grid-template-columns:22px 1fr 34px 100px 42px 32px 38px;gap:6px;padding:5px 10px;border-bottom:1px solid var(--line);cursor:pointer;align-items:center}
+.prow:hover{background:var(--bg)}.prow.off{color:var(--mute)}.prow .dr{color:var(--ok);font-weight:700}.grp{padding:8px 10px 4px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);display:flex;justify-content:space-between}
+.issues{margin:10px;padding:8px 12px;border-radius:8px;background:var(--warnbg);color:var(--warn)}.issues div{margin:2px 0}
+.phead{display:flex;gap:14px;align-items:flex-start;margin-bottom:6px}.pthumb{width:150px;height:99px;flex:none;border:1px dashed var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;color:#888;cursor:pointer;overflow:hidden;background:repeating-conic-gradient(#8883 0 25%,#0000 0 50%) 0 0/14px 14px}.pthumb img{width:100%;height:100%;object-fit:cover;display:block}.pthumb.over,#detail.over{outline:2px dashed #3b82f6;outline-offset:-2px}.btnlike{display:inline-block;padding:5px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer;font-size:13px}.btnlike:hover{background:var(--bg)}
+#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;align-items:center;justify-content:center;padding:16px}
+.mbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;width:min(720px,100%);max-height:90vh;overflow:auto}
+.pres{max-height:300px;overflow:auto;margin:8px 0;border:1px solid var(--line);border-radius:8px}.pres div{padding:6px 10px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;justify-content:space-between;gap:10px}.pres div:hover{background:var(--bg)}
+.lg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 10px}.lg label{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:2px}.lg select{width:100%}.lg2{grid-template-columns:repeat(2,1fr)}
+#toolsMain{display:none;padding:12px 16px;gap:12px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));align-items:start}.card{padding:14px 16px}.card h3{margin-top:0}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}.tbl td,.tbl th{padding:3px 8px;border-bottom:1px solid var(--line);text-align:left}
+</style></head><body>
+<header>
+  <h1>NHL 24 Roster Editor</h1>
+  <span class="tabs"><button id="tabP" class="on">Players</button><button id="tabT">Teams</button><button id="tabX">Tools</button></span>
+  <label>Open <select id="src"></select></label>
+  <button id="loadBtn">Load</button>
+  <span id="loaded" class="pill">nothing loaded</span>
+  <span class="spacer"></span>
+  <span id="editedCount" class="pill">0 players edited</span>
+  <label>Save to <select id="target"></select></label>
+  <button id="saveBtn" class="primary" disabled>Save</button>
+  <button id="discardBtn" disabled>Discard all</button>
+  <button id="copyToggle">Copy / restore…</button>
+</header>
+<div id="copyPanel" class="panel" style="display:none;margin:10px 16px 0;padding:12px 14px">
+  <b>Copy a roster into another slot</b> <span class="sub">(backs up the target first; you can also pick a backup to restore it)</span>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px">
+    <label>Copy from <select id="copySrc"></select></label>
+    <label>into <select id="copyDst"></select></label>
+    <button id="copyBtn" class="primary">Copy</button>
+    <button id="copyCancel">Cancel</button>
+  </div>
+</div>
+<div id="modal"></div>
+<div id="msg" class="msg"></div>
+<main>
+  <section class="panel" id="lsec"><div id="splitter" title="Drag to resize the list"></div>
+    <div class="filters">
+      <input id="q" placeholder="Search name…" autocomplete="off">
+      <select id="team"><option value="">All teams</option></select>
+      <select id="pos"><option value="">All pos</option><option>F</option><option>D</option><option>C</option><option>LW</option><option>RW</option><option>LD</option><option>RD</option><option>G</option></select>
+      <select id="lvl" title="Which players to list. With a team picked, Prospects / AHL show that club's players."><option value="nhl">NHL roster</option><option value="pros">Prospects</option><option value="ahl">AHL</option><option value="other">Other / free agents</option><option value="all">Everyone</option></select>
+    </div>
+    <div id="list"><div class="hint">Load a roster to begin.</div></div>
+    <div id="total" class="hint"></div>
+  </section>
+  <section class="panel" id="detail"><div class="hint">Select a player.</div></section>
+</main>
+<main id="toolsMain">
+  <section class="panel card"><h3>Export / import CSV</h3>
+    <div class="sub">Export every player of the open roster (ratings, role, potential, X-Factors, attributes) to a spreadsheet. Edit ovr, role, pot, gold, silver1-5 or attribute columns and import it back: you get a preview first, nothing is saved until you press Save.</div>
+    <div class="bar" style="margin-top:0"><a href="/api/export.csv"><button>Download CSV</button></a></div>
+    <div class="bar"><input type="file" id="csvFile" accept=".csv,text/csv"><button id="csvPrev">Preview import</button></div>
+    <div id="csvOut"></div></section>
+  <section class="panel card"><h3>Check against the real NHL rosters</h3>
+    <div class="sub">Lists players of the real NHL rosters (data/api32.txt) who are not on their real NHL team in the open roster. NHL teams have a fixed number of roster rows, so a few extra players are parked on the AHL team.</div>
+    <div class="bar" style="margin-top:0"><button id="rcBtn">Run check</button></div><div id="rcOut"></div></section>
+  <section class="panel card"><h3>Fix roster problems</h3>
+    <div class="sub">Auto-fix re-deals the default lines on every team the Teams tab flags (wrong dressed counts, empty rows). Park moves real NHL players who have no roster row on their NHL team to the club's AHL affiliate with the NHL club as parent. Both only change the open roster; nothing is saved until you press Save.</div>
+    <div class="bar" style="margin-top:0"><button id="afBtn">Auto-fix flagged teams</button><button id="parkPrev">Preview parking</button></div><div id="fixOut"></div></section>
+  <section class="panel card"><h3>Create a player</h3>
+    <div class="sub">The new player takes the roster row (team, jersey, line spot) of the player you choose to replace, who becomes a free agent. Same position group only.</div>
+    <div class="grid2">
+      <label class="f">First name<input id="cFirst"></label><label class="f">Last name<input id="cLast"></label>
+      <label class="f">Position<select id="cPos"><option>C</option><option>LW</option><option>RW</option><option>LD</option><option>RD</option><option>G</option></select></label>
+      <label class="f">Birth date<input id="cDob" type="date" value="2004-01-01"></label>
+      <label class="f">Jersey #<input id="cNum" type="number" min="1" max="99" value="88"></label>
+      <label class="f">Overall<input id="cOvr" type="number" min="40" max="99" value="65"></label>
+      <label class="f">Role<select id="cRole"></select></label>
+      <label class="f">Potential<select id="cPot"><option>MED</option><option>HIGH</option><option>LOW</option></select></label>
+      <label class="f">Draft year (optional)<input id="cDY" type="number" min="1990" max="2026"></label>
+      <label class="f">Draft overall pick<input id="cDP" type="number" min="1" max="300"></label>
+      <label class="f">Draft round<input id="cDR" type="number" min="1" max="9"></label>
+      <label class="f">Drafted by<select id="cDT"></select></label>
+    </div>
+    <div class="bar"><button id="cPick">Choose player to replace…</button><span id="cWho" class="pill">nobody chosen</span><button class="primary" id="cGo">Create</button></div>
+  </section>
+</main>
+<main id="teamsMain">
+  <section class="panel"><div id="teamList"><div class="hint">Load a roster to begin.</div></div><div class="hint">Dressed = skaters / goalies in the game lineup (should be 18 / 2).</div></section>
+  <section class="panel" id="teamDetail"><div class="hint">Select a team.</div></section>
+</main>
+<div class="log" id="log"></div>
+<script>
+const $=s=>document.querySelector(s);
+let META=null,CUR=null,SEL=null,confirmSave=false,timer=null,SORT={k:'ovr',desc:true};
+const api=async(p,body)=>{const r=await fetch(p,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.error||r.statusText);return j};
+function say(t,k='ok'){const m=$('#msg');m.className='msg show '+k;m.textContent=t;clearTimeout(say.t);if(k!=='err')say.t=setTimeout(()=>m.className='msg',9000)}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function setStatus(s){
+  if(typeof TAB!=='undefined'&&TAB==='T')setTimeout(loadTeams,0);
+  $('#loaded').textContent=s.loaded?('Loaded: '+s.label):'nothing loaded';
+  $('#editedCount').textContent=s.edited+' player'+(s.edited==1?'':'s')+' edited';
+  $('#saveBtn').disabled=!s.loaded||!s.edited;$('#discardBtn').disabled=!s.edited;
+  if(!s.edited){confirmSave=false;$('#saveBtn').textContent='Save'}
+  $('#log').innerHTML=s.log&&s.log.length?'<b>Unsaved changes</b><br>'+s.log.map(l=>esc(l.who)+': '+esc(l.what)).reverse().join('<br>'):'';
+}
+async function init(){
+  META=await api('/api/meta');
+  $('#src').innerHTML=META.slots.map(s=>`<option value="${s.slot}">${esc(s.label)}${s.note?' — '+esc(s.note)+' (read-only)':''}</option>`).join('');
+  $('#src').value=META.slots.some(s=>s.slot=='RosterCustom4')?'RosterCustom4':META.slots[0].slot;
+  $('#target').innerHTML=META.slots.filter(s=>s.writable).map(s=>`<option value="${s.slot}">${esc(s.label)}</option>`).join('');
+  $('#team').innerHTML='<option value="">All teams</option>'+META.teams.map(t=>`<option>${t}</option>`).join('');
+  if(META.loaded){setStatus(await api('/api/status'));refresh()}
+}
+async function fillCopy(){
+  const b=(await api('/api/backups')).backups;
+  $('#copySrc').innerHTML='<optgroup label="Rosters">'+META.slots.map(x=>`<option value="${x.slot}">${esc(x.label)}</option>`).join('')+'</optgroup><optgroup label="Backups (newest first)">'+b.map(x=>`<option value="backup:${esc(x.name)}">${esc(x.name)} — ${x.when}${x.from?' — was '+esc(x.from):''}</option>`).join('')+'</optgroup>';
+  $('#copyDst').innerHTML=META.slots.filter(x=>x.writable).map(x=>`<option value="${x.slot}">${esc(x.label)}</option>`).join('');
+}
+$('#copyToggle').onclick=async()=>{const p=$('#copyPanel');if(p.style.display==='none'){await fillCopy();p.style.display='block'}else p.style.display='none'};
+let confirmCopy=false;
+function resetCopy(){confirmCopy=false;$('#copyBtn').textContent='Copy'}
+$('#copyCancel').onclick=()=>{resetCopy();$('#copyPanel').style.display='none'};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#copyPanel').style.display!=='none')$('#copyCancel').click()});
+['copySrc','copyDst'].forEach(id=>$('#'+id).onchange=()=>{confirmCopy=false;$('#copyBtn').textContent='Copy'});
+$('#copyBtn').onclick=async()=>{
+  const src=$('#copySrc').value,dst=$('#copyDst').value;
+  if(!confirmCopy){confirmCopy=true;$('#copyBtn').textContent='Click again to overwrite '+$('#copyDst').selectedOptions[0].textContent;return}
+  confirmCopy=false;$('#copyBtn').textContent='Copy';
+  try{const r=await api('/api/copy',{source:src,target:dst});setStatus(r);refresh();if(SEL!==null)select(SEL).catch(()=>{});
+    say(`Copied into ${r.saved_label}. Backup of what was there: ${r.backup||'none'}. Check: ${r.crc_bad.length?'FAILED '+r.crc_bad.join(','):'ok'}.`,r.crc_bad.length?'err':'ok')}catch(e){say(e.message,'err')}
+};
+$('#loadBtn').onclick=async()=>{try{setStatus(await api('/api/load',{slot:$('#src').value}));SEL=null;$('#detail').innerHTML='<div class="hint">Select a player.</div>';refresh();say('Loaded '+$('#src').selectedOptions[0].textContent.split(' — ')[0])}catch(e){say(e.message,'err')}};
+['q','team','pos','lvl'].forEach(id=>$('#'+id).addEventListener(id=='q'?'input':'change',()=>{clearTimeout(timer);timer=setTimeout(refresh,id=='q'?200:0)}));
+async function refresh(){
+  const p=new URLSearchParams({q:$('#q').value,team:$('#team').value,pos:$('#pos').value,lvl:$('#lvl').value,limit:1000,sort:SORT.k,dir:SORT.desc?'desc':'asc'});
+  try{const r=await api('/api/players?'+p);
+    if(r.players.length&&r.players[0].role_name===undefined)say('The editor server is out of date. Close its window and start run_gui.bat again, then reload this page.','err');
+    $('#list').innerHTML=(r.players.length?'<div class="row hd">'+[['name','Player',''],['pos','Pos',''],['age','Age','num'],['role','Role',''],['pot','Pot',''],['ovr','Ovr','num']].map(([k,t,c])=>`<div data-k="${k}" class="${c}${SORT.k===k?' on':''}">${t}${SORT.k===k?(SORT.desc?' ▼':' ▲'):''}</div>`).join('')+'</div>':'')+r.players.map(s=>`<div class="row${s.id===SEL?' sel':''}" data-id="${s.id}"><div class="n">${esc(s.first)} <b>${esc(s.last)}</b> <small>${s.team||(s.parent?s.parent+({pros:' prospect',ahl:' AHL',other:' rights (not a prospect)'}[s.lvl]||'')+' · ':'')+(s.club||'')}</small>${s.edited?' <span class="dot">●</span>':''}</div><div>${s.pos}</div><div class="num">${s.age}</div><div>${roleName(s)}</div><div class="tag ${s.pot}">${s.pot}</div><div class="num"><b>${s.ovr}</b></div></div>`).join('')||'<div class="hint">No players match.</div>';
+    $('#total').textContent=r.total>r.players.length?`Showing top ${r.players.length} of ${r.total}. Narrow the search.`:r.total+' players';
+    document.querySelectorAll('.row:not(.hd)').forEach(el=>el.onclick=()=>select(+el.dataset.id));
+    document.querySelectorAll('.row.hd [data-k]').forEach(el=>el.onclick=()=>{const k=el.dataset.k;if(SORT.k===k)SORT.desc=!SORT.desc;else{SORT.k=k;SORT.desc=['ovr','role','pot'].includes(k)}refresh()});
+  }catch(e){$('#list').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
+}
+async function select(id){SEL=id;try{CUR=await api('/api/player/'+id);render();document.querySelectorAll('.row:not(.hd)').forEach(el=>el.classList.toggle('sel',+el.dataset.id===id))}catch(e){say(e.message,'err')}}
+function roleName(s){return s.role_name||('role '+s.role)}
+const PRETTY=k=>k.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase());
+function abilOpts(kind,val){const cat=META.xf[kind=='G'?'goalie':'skater'];const items=Object.entries(cat).map(([c,n])=>[+c,n]).sort((a,b)=>a[1].localeCompare(b[1]));
+  return '<option value="0">— none —</option>'+items.map(([c,n])=>`<option value="${c}"${c==val?' selected':''}>${esc(n)}</option>`).join('')}
+function render(){
+  const p=CUR,g=p.kind==='G',n=p.xf_slots.silver;
+  const attrs=(g?META.goalie_attrs:META.skater_attrs).map(k=>`<div class="attr" data-k="${k}"><span>${PRETTY(k)}</span><input type="number" min="1" max="99" value="${p.attrs[k]}" data-orig="${p.attrs[k]}"></div>`).join('');
+  const sil=Array.from({length:n},(_,i)=>`<label class="f">Silver ${i+1}<select class="sil">${abilOpts(p.kind,p.xf.silver[i]||0)}</select></label>`).join('');
+  const roles=Object.entries(p.role_labels).map(([k,v])=>`<option value="${k}"${+k===p.role?' selected':''}>${k} — ${esc(v)}</option>`).join('');
+  $('#detail').innerHTML=`<div class="phead"><div class="pthumb" id="pThumb" title="Click to upload a photo"><span>Upload<br>photo</span></div><div style="flex:1;min-width:0"><h2 style="margin-top:0">${esc(p.first)} ${esc(p.last)}</h2>
+  <div class="sub">${p.team||((p.parent?p.parent+({pros:' prospect',ahl:' AHL',other:' rights'}[p.lvl]||'')+' · ':'')+(p.club||'no NHL team'))} · ${p.pos} · age ${p.age} · #${p.bio.number} · born ${p.bio.birth_year} · drafted ${p.bio.draft_year} (round ${p.bio.draft_round}, pick ${p.bio.draft_pick})</div>
+  <div style="margin-top:6px"><label class="btnlike" for="pPick">Upload photo…</label><input type="file" id="pPick" accept="image/*" style="display:none"> <span class="sub">or drop an image anywhere on this panel, or paste one with Ctrl+V</span></div></div></div>
+  <div class="grid2">
+    <label class="f">Overall<input id="ovr" type="number" min="40" max="99" value="${p.ovr}"></label>
+    <label class="f">Role (word under POTENTIAL)<select id="role">${roles}</select></label>
+    <label class="f">Potential tag<select id="pot">${['HIGH','MED','LOW'].map(t=>`<option${t===p.pot?' selected':''}>${t}</option>`).join('')}</select></label>
+  </div>
+  <h3>X-Factors</h3>
+  <div class="grid2 xf"><label class="f"><span class="g">Gold (zone) ability</span><select id="gold">${abilOpts(p.kind,p.xf.gold)}</select></label>${sil}</div>
+  <div class="sub" style="margin-top:6px">${g?'Goalies show one gold and up to 4 silver.':'Skaters show one gold and up to 5 silver.'} Only abilities the game itself uses are listed.</div>
+  <h3>${g?'Goalie':'Skater'} attributes</h3><div class="attrs">${attrs}</div>
+  <div class="sub" style="margin-top:8px">Overall is stored separately from the attributes; the game does not recalculate it, so set both.</div>
+  <div class="bar"><button class="primary" id="apply">Apply to this player</button><button id="rev">Undo changes to this player</button><button id="tradeBtn">Trade…</button><button id="replBtn">Swap in another player…</button><button id="relBtn">Release…</button><button id="portBtn">Portrait…</button></div>`;
+  $('#pPick').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)doPortrait(f)};$('#pThumb').onclick=()=>$('#pPick').click();fillThumb();$('#relBtn').onclick=()=>doRelease();$('#portBtn').onclick=()=>doPortrait();$('#tradeBtn').onclick=()=>doTrade();$('#replBtn').onclick=()=>doReplace();
+  document.querySelectorAll('.attr input').forEach(i=>i.oninput=()=>i.parentElement.classList.toggle('chg',i.value!==i.dataset.orig));
+  $('#apply').onclick=apply;$('#rev').onclick=async()=>{try{const r=await api('/api/player/'+SEL,{revert:true});CUR=r.player;render();setStatus(r);refresh();say('Reverted')}catch(e){say(e.message,'err')}};
+}
+async function apply(){
+  const p=CUR,ch={};
+  const ovr=+$('#ovr').value;if(ovr!==p.ovr)ch.ovr=ovr;
+  const role=+$('#role').value;if(role!==p.role)ch.role=role;
+  const pot=$('#pot').value;if(pot!==p.pot)ch.pot=pot;
+  const at={};document.querySelectorAll('.attr').forEach(el=>{const v=+el.querySelector('input').value;if(v!==p.attrs[el.dataset.k])at[el.dataset.k]=v});if(Object.keys(at).length)ch.attrs=at;
+  const gold=+$('#gold').value,sil=[...document.querySelectorAll('.sil')].map(s=>+s.value).filter(Boolean);
+  if(gold!==p.xf.gold||JSON.stringify(sil)!==JSON.stringify(p.xf.silver))ch.xf={gold,silver:sil};
+  if(!Object.keys(ch).length)return say('Nothing changed for this player.','warn');
+  try{const r=await api('/api/player/'+SEL,ch);CUR=r.player;render();setStatus(r);refresh();say('Applied (not saved yet): '+r.changes.join('; '))}catch(e){say(e.message,'err')}
+}
+$('#saveBtn').onclick=async()=>{
+  const t=$('#target').value;
+  if(!confirmSave){confirmSave=true;$('#saveBtn').textContent='Click again to back up and save to '+$('#target').selectedOptions[0].textContent;return}
+  confirmSave=false;$('#saveBtn').textContent='Save';
+  try{const r=await api('/api/save',{target:t});setStatus(r);refresh();if(SEL!==null)select(SEL);
+    say(`Saved to ${r.saved_label}. Backup of the old slot: ${r.backup||'none (new slot)'}. CRC check: ${r.crc_bad.length?'FAILED '+r.crc_bad.join(','):'ok'}.`,r.crc_bad.length?'err':'ok')}catch(e){say(e.message,'err')}
+};
+$('#discardBtn').onclick=async()=>{try{const s=await api('/api/discard',{});setStatus(s);refresh();if(SEL!==null)select(SEL);say('All unsaved edits discarded')}catch(e){say(e.message,'err')}};
+$('#target').onchange=()=>{confirmSave=false;$('#saveBtn').textContent='Save'};
+
+// ---- teams tab
+let TEAM=null,TAB='P';
+function showTab(t){TAB=t;$('#tabP').classList.toggle('on',t==='P');$('#tabT').classList.toggle('on',t==='T');$('#tabX').classList.toggle('on',t==='X');
+  document.querySelector('main:not(#teamsMain):not(#toolsMain)').style.display=t==='P'?'':'none';$('#teamsMain').style.display=t==='T'?'grid':'none';$('#toolsMain').style.display=t==='X'?'grid':'none';
+  if(t==='T')loadTeams()}
+$('#tabP').onclick=()=>showTab('P');$('#tabT').onclick=()=>showTab('T');$('#tabX').onclick=()=>showTab('X');
+async function loadTeams(){
+  try{const r=await api('/api/teams');
+    $('#teamList').innerHTML='<div class="trow hd"><div>Team</div><div>Status</div><div class="num">Skaters</div><div class="num">Goalies</div></div>'+r.teams.map(t=>`<div class="trow${TEAM===t.team?' sel':''}" data-t="${t.team}" title="${esc(t.issues.join('\n'))}"><b>${t.team}</b><div class="${t.ok?'ok':'bad'}">${t.ok?'OK':t.issues.length+' issue'+(t.issues.length>1?'s':'')}</div><div class="num ${t.dressed_skaters==18?'ok':'bad'}">${t.dressed_skaters}/18</div><div class="num ${t.dressed_goalies==2?'ok':'bad'}">${t.dressed_goalies}/2</div></div>`).join('');
+    document.querySelectorAll('.trow:not(.hd)').forEach(el=>el.onclick=()=>openTeam(el.dataset.t));
+    if(TEAM)openTeam(TEAM)}
+  catch(e){$('#teamList').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
+}
+async function openTeam(t){
+  TEAM=t;document.querySelectorAll('.trow:not(.hd)').forEach(el=>el.classList.toggle('sel',el.dataset.t===t));
+  try{const r=await api('/api/team/'+t);const G={F:'Forwards',D:'Defence',G:'Goalies'};let h=`<h2 style="margin:12px 10px 0">${t} <button id="linesBtn" style="font-size:12px;margin-left:10px">Edit lines…</button></h2><div class="sub" style="margin:0 10px">${r.players.length} players on the NHL roster · dressed ${r.dressed_skaters} skaters + ${r.dressed_goalies} goalies</div>`;
+    if(r.issues.length)h+='<div class="issues">'+r.issues.map(x=>'<div>⚠ '+esc(x)+'</div>').join('')+'<div style="margin-top:6px"><button id="fixBtn" style="font-size:12px">Auto-fix lines</button> <small>re-deals the default 18 skaters + 2 goalies from the players who have roster rows</small></div></div>';
+    for(const g of ['F','D','G']){const L=r.players.filter(p=>p.group===g);const d=L.filter(p=>p.dressed).length;
+      h+=`<div class="grp"><span>${G[g]}</span><span>${d} dressed of ${L.length}</span></div>`+L.map(p=>`<div class="prow${p.dressed?'':' off'}" data-id="${p.id}"><span class="dr" title="${p.dressed?'dressed':'not dressed (scratched)'}">${p.dressed?'●':'○'}</span><div>${esc(p.first)} ${esc(p.last)}${p.edited?' <span class="dot">●</span>':''}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('')}
+    if(r.not_dressable.length)h+='<div class="grp"><span>On the team but without a roster row (cannot be dressed)</span></div>'+r.not_dressable.map(p=>`<div class="prow off" data-id="${p.id}"><span>–</span><div>${esc(p.first)} ${esc(p.last)}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('');
+    $('#teamDetail').innerHTML=h;$('#linesBtn').onclick=()=>openLines(t);if($('#fixBtn'))$('#fixBtn').onclick=async()=>{try{opDone(await api('/api/autofix',{team:t}));openTeam(t)}catch(e){say(e.message,'err')}};
+    document.querySelectorAll('.prow').forEach(el=>el.onclick=()=>{showTab('P');select(+el.dataset.id)})}
+  catch(e){$('#teamDetail').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
+}
+init().catch(e=>say(e.message,'err'));
+
+// ---- stage 2/3 additions: modal picker, trade, swap-in, lines, tools
+const GRP={C:'F',LW:'F',RW:'F',LD:'D',RD:'D',G:'G'};
+function modal(html){const m=$('#modal');m.innerHTML='<div class="mbox">'+html+'</div>';m.style.display='flex';m.onclick=e=>{if(e.target===m)closeModal()}}
+function closeModal(){$('#modal').style.display='none';window._pasteHook=null}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#modal').style.display==='flex')closeModal()});
+function pickPlayer(title,hint,group,lvl,cb){
+  modal(`<h3 style="margin-top:0">${esc(title)}</h3><div class="sub">${esc(hint)}</div><div class="filters" style="padding:0 0 8px;border:0"><input id="pq" placeholder="Search name…" autocomplete="off"><select id="plv"><option value="nhl">NHL roster</option><option value="ahl">AHL</option><option value="pros">Prospects</option><option value="other">Other / free agents</option><option value="all">Everyone</option></select></div><div id="pres" class="pres"></div><div class="bar"><button id="mc">Cancel</button></div>`);
+  $('#plv').value=lvl;$('#mc').onclick=closeModal;let tm;
+  const go=async()=>{const p=new URLSearchParams({q:$('#pq').value,team:'',pos:group,lvl:$('#plv').value,limit:40,sort:'ovr',dir:'desc'});
+    try{const r=await api('/api/players?'+p);$('#pres').innerHTML=r.players.map(s=>`<div data-id="${s.id}"><span>${esc(s.first)} <b>${esc(s.last)}</b> <small>${s.team||((s.parent||'')+' · '+(s.club||''))}</small></span><span>${s.pos} · ${s.age} · <b>${s.ovr}</b></span></div>`).join('')||'<div>No players match.</div>';
+      document.querySelectorAll('#pres div[data-id]').forEach(el=>el.onclick=()=>{const id=+el.dataset.id;closeModal();cb(id)})}catch(e){$('#pres').innerHTML='<div>'+esc(e.message)+'</div>'}};
+  $('#pq').oninput=()=>{clearTimeout(tm);tm=setTimeout(go,200)};$('#plv').onchange=go;go();$('#pq').focus()}
+async function opDone(r){setStatus(r);say(r.message||'Done (not saved yet).','ok');refresh();if(SEL!==null)try{await select(SEL)}catch(e){}}
+// ---- portraits: image -> 512x340 DXT5 .dds in <game>\user\portrait_override\<player id>.dds
+let _pjs=null;function loadPortraitJs(){return _pjs||(_pjs=new Promise((ok,no)=>{if(window.Portrait)return ok();const s=document.createElement('script');s.src='/portrait.js';s.onload=ok;s.onerror=()=>no(new Error('could not load portrait.js'));document.head.appendChild(s)}))}
+function b64(u8){let s='';for(let i=0;i<u8.length;i+=32768)s+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));return btoa(s)}
+async function fillThumb(){const p=CUR,t=$('#pThumb');if(!t)return;try{const i=await api('/api/portrait/'+p.id);if(CUR===p&&i.preview)t.innerHTML=`<img src="/api/portrait/${p.id}.png?t=${Date.now()}">`}catch(e){}}
+async function doPortrait(file){const p=CUR;let info;try{info=await api('/api/portrait/'+p.id);await loadPortraitJs()}catch(e){return say(e.message,'err')}
+  modal(`<h3 style="margin-top:0">Portrait · ${esc(p.first)} ${esc(p.last)}</h3>
+    <div class="sub">The game shows this picture on the player screen (id ${info.pid}). Use a head-and-shoulders photo with the face in the middle and the shoulders at the bottom edge; a PNG with a transparent background looks best. It is saved straight away to <code>user/portrait_override</code> (not part of Save) and the game must be restarted to pick up a new file.${info.dir_ok?'':' <b>The portrait_override folder was not found; it will be created.</b>'}</div>
+    <div style="display:flex;gap:10px;align-items:center;margin:8px 0;flex-wrap:wrap"><input type="file" id="pFile" accept="image/*"> ${info.has?'<span class="tag">has a custom portrait</span>':'<span class="sub">no custom portrait yet</span>'}${info.preview?`<span class="sub">current:</span><span style="width:110px;border:1px solid var(--line);border-radius:6px;background:repeating-conic-gradient(#8884 0 25%,#0000 0 50%) 0 0/12px 12px"><img src="/api/portrait/${p.id}.png?t=${Date.now()}" style="width:100%;display:block"></span>`:''}</div>
+    <div id="pBox" style="position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:repeating-conic-gradient(#8884 0 25%,#0000 0 50%) 0 0/20px 20px;touch-action:none"><canvas id="pCv" width="512" height="340" style="width:100%;display:block;cursor:grab"></canvas></div>
+    <div class="grid2" style="margin-top:8px"><label class="f"><span class="g">Zoom</span><input type="range" id="pZoom" min="20" max="400" value="100"></label>
+      <label class="f"><span class="g"><input type="checkbox" id="pBg"> Remove a plain background</span><input type="range" id="pTol" min="0" max="120" value="40"></label></div>
+    <div class="sub">Drag the picture to move it. For the background option the colour of the top-left corner is used.</div>
+    <div class="bar"><button class="primary" id="pSave" disabled>Save portrait</button>${info.has?'<button id="pDel">Remove portrait</button>':''}<button id="mc">Close</button></div>
+`);
+  $('#mc').onclick=closeModal;
+  const cv=$('#pCv'),cx=cv.getContext('2d',{willReadFrequently:true});let img=null,sc=1,base=1,ox=0,oy=0,bgc=[255,255,255];
+  const off=document.createElement('canvas');off.width=512;off.height=340;const ox2=off.getContext('2d',{willReadFrequently:true});
+  function draw(){ox2.clearRect(0,0,512,340);if(!img)return;ox2.drawImage(img,ox,oy,img.width*sc,img.height*sc);
+    const d=ox2.getImageData(0,0,512,340);
+    if($('#pBg').checked){const tol=+$('#pTol').value,px=d.data;for(let i=0;i<px.length;i+=4){if(!px[i+3])continue;const dd=Math.hypot(px[i]-bgc[0],px[i+1]-bgc[1],px[i+2]-bgc[2]);if(dd<=tol)px[i+3]=0;else if(dd<tol+30)px[i+3]=Math.round(px[i+3]*(dd-tol)/30)}}
+    cx.clearRect(0,0,512,340);cx.putImageData(d,0,0)}
+  function sample(){const t=document.createElement('canvas');t.width=t.height=1;const c=t.getContext('2d');c.drawImage(img,0,0,1,1,0,0,1,1);const q=c.getImageData(0,0,1,1).data;bgc=[q[0],q[1],q[2]]}
+  const loadFile=f=>{if(!f||!f.type.startsWith('image/'))return say('Drop an image file (png, jpg, webp…).','warn');const u=URL.createObjectURL(f),im=new Image();
+    im.onload=()=>{img=im;base=Math.max(512/im.width,340/im.height);sc=base;$('#pZoom').value=100;ox=(512-im.width*sc)/2;oy=0;sample();$('#pSave').disabled=false;draw()};im.onerror=()=>say('That file is not an image the browser can read.','err');im.src=u};
+  $('#pFile').onchange=e=>loadFile(e.target.files[0]);
+  const bx=$('#pBox');bx.ondragover=e=>{e.preventDefault()};bx.ondrop=e=>{e.preventDefault();e.stopPropagation();loadFile(e.dataTransfer.files[0])};
+  window._pasteHook=loadFile;if(file)loadFile(file);
+  $('#pZoom').oninput=()=>{if(!img)return;const cxm=256,old=sc;sc=base*(+$('#pZoom').value/100);ox=cxm-(cxm-ox)*sc/old;oy=170-(170-oy)*sc/old;draw()};
+  $('#pBg').onchange=$('#pTol').oninput=draw;
+  let drag=null;cv.onpointerdown=e=>{if(!img)return;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';drag={x:e.clientX,y:e.clientY,ox,oy}};
+  cv.onpointermove=e=>{if(!drag)return;const k=512/cv.getBoundingClientRect().width;ox=drag.ox+(e.clientX-drag.x)*k;oy=drag.oy+(e.clientY-drag.y)*k;draw()};
+  cv.onpointerup=()=>{drag=null;cv.style.cursor='grab'};
+  $('#pSave').onclick=async()=>{try{const d=cx.getImageData(0,0,512,340),dds=Portrait.toDDS(d.data),png=cv.toDataURL('image/png').split(',')[1];
+      const r=await api('/api/portrait/'+p.id,{dds:b64(dds),png});closeModal();say(r.message,'ok');fillThumb()}catch(e){say(e.message,'err')}};
+  if($('#pDel'))$('#pDel').onclick=async()=>{try{const r=await api('/api/portrait/'+p.id,{remove:true});closeModal();say(r.message,'ok')}catch(e){say(e.message,'err')}}}
+(function(){const D=document.getElementById('detail');
+  D.addEventListener('dragover',e=>{if(CUR&&[...(e.dataTransfer.types||[])].includes('Files')){e.preventDefault();D.classList.add('over')}});
+  D.addEventListener('dragleave',e=>{if(e.target===D)D.classList.remove('over')});
+  D.addEventListener('drop',e=>{D.classList.remove('over');const f=e.dataTransfer.files[0];if(CUR&&f){e.preventDefault();doPortrait(f)}});
+  document.addEventListener('paste',e=>{const f=[...(e.clipboardData&&e.clipboardData.files||[])].find(x=>x.type.startsWith('image/'));if(!f)return;
+    if($('#modal').style.display==='flex'){if(window._pasteHook&&$('#pCv')){e.preventDefault();window._pasteHook(f)}}else if(CUR&&$('#detail').querySelector('#pPick')){e.preventDefault();doPortrait(f)}})})();
+function doRelease(){const p=CUR;if(!p.team&&p.lvl!=='ahl'&&p.lvl!=='pros')return say('Only players with a roster row can be released.','warn');
+  modal(`<h3 style="margin-top:0">Release ${esc(p.first)} ${esc(p.last)}?</h3><div class="sub">He becomes a free agent (there is no way to delete a player from the game). A spare free agent of the same position takes his roster row, jersey and line spot so nothing is left empty. Use Discard before saving, or restore a backup, to undo.</div><div class="bar"><button class="primary" id="rgo">Release</button><button id="mc">Cancel</button></div>`);
+  $('#mc').onclick=closeModal;$('#rgo').onclick=async()=>{closeModal();try{opDone(await api('/api/release',{id:p.id}))}catch(e){say(e.message,'err')}}}
+function doTrade(){const p=CUR;if(!p.team&&p.lvl!=='ahl'&&p.lvl!=='pros')return say('Trades work between players that have a roster row (NHL / AHL / prospects).','warn');
+  pickPlayer('Trade '+p.first+' '+p.last+' for…','Same position group. The two players swap teams, parent clubs, jersey numbers and line spots.',GRP[p.pos],'nhl',async id=>{try{opDone(await api('/api/trade',{a:p.id,b:id}))}catch(e){say(e.message,'err')}})}
+function doReplace(){const p=CUR;
+  pickPlayer('Swap in a player for '+p.first+' '+p.last,'He takes '+p.first+"'s roster row (team, jersey, line spot). "+p.first+' goes to the new player\'s old team, or becomes a free agent if he had none.',GRP[p.pos],'other',async id=>{try{opDone(await api('/api/replace',{out:p.id,in:id}))}catch(e){say(e.message,'err')}})}
+async function openLines(tri){
+  try{const r=await api('/api/lines/'+tri);const by=g=>r.players.filter(p=>p.group===g).sort((a,b)=>b.ovr-a.ovr);
+    const sel=(g,i,lab,def)=>`<label>${lab}<select class="ls" data-g="${g}">${by(g).map(p=>`<option value="${p.id}"${p.id===def?' selected':''}>${esc(p.name)} (${p.pos} ${p.ovr})</option>`).join('')}</select></label>`;
+    let F='';for(let k=0;k<4;k++)['LW','C','RW'].forEach((pp,j)=>F+=sel('F',k,`Line ${k+1} · ${pp}`,r.default.F[3*k+j]));
+    let D='';for(let k=0;k<3;k++)['LD','RD'].forEach((pp,j)=>D+=sel('D',k,`Pair ${k+1} · ${pp==='LD'?'left D':'right D'}`,r.default.D[2*k+j]));
+    const Gg=sel('G',0,'Starter',r.default.G[0])+sel('G',1,'Backup',r.default.G[1]);
+    modal(`<h3 style="margin-top:0">${tri} lines</h3><div class="sub">Pick who dresses. The preselected players are today's dressed group in a guessed order: the game's own line/power-play slots are re-dealt over your picks (best player gets the best slot of his type). Everyone else becomes a scratch.</div>
+      <h3>Forwards</h3><div class="lg">${F}</div><h3>Defence (3 pairs)</h3><div class="lg lg2">${D}</div><h3>Goalies</h3><div class="lg">${Gg}</div>
+      <div class="bar"><button class="primary" id="lgo">Set lines</button><button id="mc">Cancel</button></div>`);
+    $('#mc').onclick=closeModal;
+    $('#lgo').onclick=async()=>{const g=k=>[...document.querySelectorAll('.ls[data-g="'+k+'"]')].map(s=>+s.value);
+      try{closeModal();opDone(await api('/api/lines/'+tri,{F:g('F'),D:g('D'),G:g('G')}))}catch(e){say(e.message,'err')}}
+  }catch(e){say(e.message,'err')}}
+// tools tab
+const ROLES={F:{1:'Franchise',2:'Elite',3:'Top 6 F',4:'Top 9 F',5:'Bottom 6 F',6:'AHL Top 6 F',7:'AHL Bottom 6 F'},D:{1:'Franchise',2:'Elite',3:'Top 4 D',4:'Top 6 D',5:'7th D',6:'AHL Top 2 D'},G:{1:'Franchise',2:'Elite',3:'Starter',4:'Fringe Starter',5:'Backup'}};
+function fillRoles(){const g=GRP[$('#cPos').value];$('#cRole').innerHTML=Object.entries(ROLES[g]).map(([k,v])=>`<option value="${k}"${(g=='G'?5:6)==k?' selected':''}>${k} — ${v}</option>`).join('')}
+$('#cPos').onchange=()=>{fillRoles();CREPL=null;$('#cWho').textContent='nobody chosen'};fillRoles();
+$('#cDT').innerHTML='<option value="">—</option>'+['ANA','BOS','BUF','CGY','CAR','CHI','COL','CBJ','DAL','DET','EDM','FLA','LAK','MIN','MTL','NSH','NJD','NYI','NYR','OTT','PHI','PIT','SJS','SEA','STL','TBL','TOR','UTA','VAN','VGK','WSH','WPG'].map(t=>`<option>${t}</option>`).join('');
+let CREPL=null;
+$('#cPick').onclick=()=>pickPlayer('Which player does the new player replace?','He becomes a free agent; the new player gets his roster row. Use a spare, a scratch or an AHL / junior filler.',GRP[$('#cPos').value],'ahl',id=>{CREPL=id;api('/api/player/'+id).then(p=>$('#cWho').textContent=p.first+' '+p.last+' ('+(p.team||p.club)+')')});
+$('#cGo').onclick=async()=>{if(CREPL===null)return say('Choose the player to replace first.','warn');
+  try{const r=await api('/api/create',{first:$('#cFirst').value,last:$('#cLast').value,pos:$('#cPos').value,dob:$('#cDob').value,number:$('#cNum').value,ovr:$('#cOvr').value,role:$('#cRole').value,pot:$('#cPot').value,
+      draft_year:$('#cDY').value,draft_pick:$('#cDP').value,draft_round:$('#cDR').value,draft_team:$('#cDT').value,replace_id:CREPL});CREPL=null;$('#cWho').textContent='nobody chosen';setStatus(r);say(r.message+' (not saved yet)','ok');refresh()}catch(e){say(e.message,'err')}};
+let CSVTEXT='';
+$('#csvPrev').onclick=async()=>{const f=$('#csvFile').files[0];if(!f)return say('Choose a CSV file first.','warn');CSVTEXT=await f.text();
+  try{const r=await api('/api/import',{csv:CSVTEXT,apply:false});
+    $('#csvOut').innerHTML=`<div class="sub" style="margin-top:8px">${r.players} player(s) would change${r.errors.length?', '+r.errors.length+' line(s) skipped':''}.</div>`+(r.errors.length?'<div class="issues">'+r.errors.map(x=>'<div>'+esc(x)+'</div>').join('')+'</div>':'')+
+      '<table class="tbl">'+r.changes.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(JSON.stringify(c.changes))}</td></tr>`).join('')+'</table>'+(r.players?'<div class="bar"><button class="primary" id="csvApply">Apply these changes</button></div>':'');
+    if(r.players)$('#csvApply').onclick=async()=>{try{const a=await api('/api/import',{csv:CSVTEXT,apply:true});setStatus(a);say(a.players+' player(s) changed (not saved yet).'+(a.errors.length?' Problems: '+a.errors.join('; '):''),a.errors.length?'warn':'ok');$('#csvOut').innerHTML='';refresh()}catch(e){say(e.message,'err')}}}catch(e){say(e.message,'err')}};
+$('#afBtn').onclick=async()=>{try{const r=await api('/api/autofix',{});setStatus(r);say(r.message,r.failed.length?'warn':'ok');refresh();$('#fixOut').innerHTML=''}catch(e){say(e.message,'err')}};
+$('#parkPrev').onclick=async()=>{$('#fixOut').innerHTML='<div class="hint">Working… (about a minute)</div>';
+  try{const r=await api('/api/park',{apply:false});$('#fixOut').innerHTML=`<div class="sub">${r.moved} player(s) would move, ${r.parent_fixes} parent club(s) would be fixed.</div><div class="issues">${r.log.map(x=>'<div>'+esc(x)+'</div>').join('')}</div>`+(r.moved||r.parent_fixes?'<div class="bar"><button class="primary" id="parkGo">Apply</button></div>':'');
+    if($('#parkGo'))$('#parkGo').onclick=async()=>{$('#fixOut').innerHTML='<div class="hint">Working…</div>';try{const a=await api('/api/park',{apply:true});setStatus(a);say(a.moved+' player(s) moved (not saved yet).','ok');$('#fixOut').innerHTML='';refresh()}catch(e){say(e.message,'err')}}}catch(e){$('#fixOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}};
+$('#rcBtn').onclick=async()=>{$('#rcOut').innerHTML='<div class="hint">Checking… (about a minute)</div>';
+  try{const r=await api('/api/realcheck');$('#rcOut').innerHTML=`<div class="sub">${r.checked} real roster players checked: ${r.not_on_team.length} are not on their real NHL team.</div><table class="tbl">${r.not_on_team.map(x=>`<tr><td>${x.team}</td><td>${esc(x.name)}</td><td>${esc(x.where)}</td></tr>`).join('')}</table>`}catch(e){$('#rcOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}};
+
+(function(){const sp=document.getElementById('splitter'),mn=document.querySelector('main');let w=0;
+ try{w=parseInt(localStorage.getItem('lw'))||0}catch(e){}
+ const set=x=>{x=Math.max(320,Math.min(x,innerWidth-380));mn.style.setProperty('--lw',x+'px');return x};
+ if(w)set(w);
+ sp.addEventListener('pointerdown',e=>{e.preventDefault();sp.setPointerCapture(e.pointerId);sp.classList.add('drag');const l=document.getElementById('lsec').getBoundingClientRect().left;
+  const mv=ev=>{w=set(ev.clientX-l)};const up=()=>{sp.classList.remove('drag');sp.removeEventListener('pointermove',mv);sp.removeEventListener('pointerup',up);try{localStorage.setItem('lw',w)}catch(e){}};
+  sp.addEventListener('pointermove',mv);sp.addEventListener('pointerup',up)});
+ sp.addEventListener('dblclick',()=>{mn.style.removeProperty('--lw');try{localStorage.removeItem('lw')}catch(e){}});
+})();
+</script></body></html>

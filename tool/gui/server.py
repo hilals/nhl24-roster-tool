@@ -1,0 +1,121 @@
+"""Local roster-editor server. Run:  python tool/gui/server.py   (opens http://127.0.0.1:8765). Standard library only."""
+import json, os, sys, threading, webbrowser, traceback
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import model, ops
+
+PORT = 8765
+LOCK = threading.Lock()
+STATE = {'m': None}
+
+def need():
+    if STATE['m'] is None: raise ValueError('no roster loaded yet')
+    return STATE['m']
+
+def meta():
+    return {'slots': model.list_slots(), 'writable': model.WRITABLE, 'xf': model.xf_catalog(),
+            'teams': sorted(model.sync.TRI_TEAM0), 'skater_attrs': model.SKATER_ATTRS, 'goalie_attrs': model.GOALIE_ATTRS,
+            'loaded': STATE['m'].slot if STATE['m'] else None}
+
+def status():
+    m = STATE['m']
+    return {'loaded': m.slot if m else None, 'label': model.slot_label(m.slot) if m else None,
+            'edited': len(m.edited) if m else 0, 'log': [{'id': i, 'who': w, 'what': c} for i, w, c in m.log][-50:] if m else []}
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, code, obj, ctype='application/json'):
+        b = obj if isinstance(obj, bytes) else json.dumps(obj).encode()
+        self.send_response(code); self.send_header('Content-Type', ctype); self.send_header('Content-Length', str(len(b)))
+        self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(b)
+    def body(self):
+        n = int(self.headers.get('Content-Length') or 0)
+        return json.loads(self.rfile.read(n) or b'{}')
+    def do_GET(self):
+        u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        try:
+            with LOCK:
+                if u.path in ('/', '/index.html'):
+                    return self.send(200, open(os.path.join(HERE, 'index.html'), 'rb').read(), 'text/html; charset=utf-8')
+                if u.path == '/portrait.js': return self.send(200, open(os.path.join(HERE, 'portrait.js'), 'rb').read(), 'application/javascript')
+                if u.path.startswith('/api/portrait/'):
+                    tail = u.path.rsplit('/', 1)[1]
+                    if tail.endswith('.png'): return self.send(200, ops.portrait_png(need(), int(tail[:-4])), 'image/png')
+                    return self.send(200, ops.portrait_info(need(), int(tail)))
+                if u.path == '/api/meta': return self.send(200, meta())
+                if u.path == '/api/status': return self.send(200, status())
+                if u.path == '/api/backups': return self.send(200, {'backups': model.list_backups()})
+                if u.path == '/api/players':
+                    L, n = need().search(q.get('q', ''), q.get('team', ''), q.get('pos', ''), q.get('nhl', '1') == '1', int(q.get('limit', 1000)), q.get('sort', 'ovr'), q.get('dir', 'desc') == 'desc', q.get('lvl') or None)
+                    return self.send(200, {'players': L, 'total': n})
+                if u.path == '/api/export.csv':
+                    m = need(); b_ = ops.export_csv(m).encode('utf-8-sig')
+                    self.send_response(200); self.send_header('Content-Type', 'text/csv; charset=utf-8'); self.send_header('Content-Length', str(len(b_)))
+                    self.send_header('Content-Disposition', 'attachment; filename="%s_players.csv"' % m.slot); self.end_headers(); self.wfile.write(b_); return
+                if u.path == '/api/realcheck': return self.send(200, ops.realcheck(need()))
+                if u.path.startswith('/api/lines/'): return self.send(200, ops.lines_state(need(), u.path.rsplit('/', 1)[1]))
+                if u.path == '/api/teams': return self.send(200, {'teams': need().teams()})
+                if u.path.startswith('/api/team/'): return self.send(200, need().team(u.path.rsplit('/', 1)[1]))
+                if u.path.startswith('/api/player/'):
+                    return self.send(200, need().detail(int(u.path.rsplit('/', 1)[1])))
+            self.send(404, {'error': 'not found'})
+        except Exception as e:
+            traceback.print_exc(); self.send(400, {'error': str(e)})
+    def do_POST(self):
+        u = urlparse(self.path)
+        try:
+            b = self.body()
+            with LOCK:
+                if u.path == '/api/load':
+                    if STATE['m'] and STATE['m'].edited and not b.get('force'):
+                        return self.send(409, {'error': 'There are unsaved edits. Save or discard them first.'})
+                    STATE['m'] = model.Model(b['slot']); return self.send(200, status())
+                if u.path == '/api/copy':
+                    m = STATE['m']
+                    if m and b['target'] == m.slot and m.edited: return self.send(409, {'error': 'The target is the roster you have open with unsaved edits. Save or discard them first.'})
+                    res = model.copy_roster(b['source'], b['target'])
+                    if m and b['target'] == m.slot: STATE['m'] = model.Model(m.slot)
+                    return self.send(200, {**res, **status()})
+                if u.path == '/api/trade': return self.send(200, {'message': ops.trade(need(), int(b['a']), int(b['b'])), **status()})
+                if u.path == '/api/replace': return self.send(200, {'message': ops.replace(need(), int(b['out']), int(b['in'])), **status()})
+                if u.path == '/api/create':
+                    pid, msg = ops.create(need(), b); return self.send(200, {'message': msg, 'id': pid, **status()})
+                if u.path.startswith('/api/lines/'): return self.send(200, {'message': ops.set_lines(need(), u.path.rsplit('/', 1)[1], b['F'], b['D'], b['G']), **status()})
+                if u.path.startswith('/api/portrait/'):
+                    pid = int(u.path.rsplit('/', 1)[1]); m = need()
+                    msg = ops.portrait_remove(m, pid) if b.get('remove') else ops.portrait_set(m, pid, b['dds'], b.get('png'))
+                    return self.send(200, {'message': msg, **ops.portrait_info(m, pid)})
+                if u.path == '/api/release': return self.send(200, {'message': ops.release(need(), int(b['id'])), **status()})
+                if u.path == '/api/autofix':
+                    r = ops.autofix(need(), b.get('team') or None); return self.send(200, {**r, **status()})
+                if u.path == '/api/park': return self.send(200, {**ops.park(need(), bool(b.get('apply'))), **status()})
+                if u.path == '/api/import': return self.send(200, {**ops.import_csv(need(), b['csv'], bool(b.get('apply'))), **status()})
+                if u.path == '/api/discard':
+                    m = need(); STATE['m'] = model.Model(m.slot); return self.send(200, status())
+                if u.path == '/api/save':
+                    res = need().save(b['target']); return self.send(200, {**res, **status()})
+                if u.path.startswith('/api/player/'):
+                    pid = int(u.path.rsplit('/', 1)[1]); m = need()
+                    if b.get('revert'): m.revert(pid); ch = []
+                    else: ch = m.edit(pid, b)
+                    return self.send(200, {'changes': ch, 'player': m.detail(pid), **status()})
+            self.send(404, {'error': 'not found'})
+        except Exception as e:
+            traceback.print_exc(); self.send(400, {'error': str(e)})
+
+class Srv(ThreadingHTTPServer):
+    allow_reuse_address = False     # on Windows SO_REUSEADDR lets a 2nd copy bind the same port, so an OLD server keeps answering
+
+def main():
+    try: srv = Srv(('127.0.0.1', PORT), H)
+    except OSError:
+        print('\nPort %d is already in use: an OLD copy of the editor is still running. Close its window (or run  taskkill /F /IM python.exe ) and start again.' % PORT); return
+    url = f'http://127.0.0.1:{PORT}/'
+    print('NHL 24 Roster Editor running at', url, '- press Ctrl+C to stop')
+    if '--no-browser' not in sys.argv: threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    try: srv.serve_forever()
+    except KeyboardInterrupt: pass
+
+if __name__ == '__main__': main()
