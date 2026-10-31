@@ -74,11 +74,109 @@ def column_stats(m, skip_team0):
             ovr[b].append(s.get('ovr', 0)); pc[b][s['pos']] += 1
     return ovr, pc
 
-def set_lineup(m, tri, F, D, G, log=print):
+import slotmap
+
+# Every slot column of the roster, decoded (see slotmap.py). MODES[key] = (label, slot names, column tags in slot order).
+MODE = {k: (label, slots, tags) for k, label, slots, tags in slotmap.MODES}
+MODE_ORDER = [k for k, _, _, _ in slotmap.MODES]
+G_TAGS = slotmap.G_TAGS
+F_TAGS = list(MODE['EVF'][2])           # [L1 LW, L1 C, L1 RW, L2 LW, ...] same order as the F list
+D_TAGS = list(MODE['EVD'][2])           # [pair 1 LD, pair 1 RD, ...]
+ALL_TAGS = [t for k in MODE_ORDER for t in MODE[k][2]] + list(G_TAGS) + list(slotmap.OTHER_TAGS)
+
+def _tag_rows(tm):
+    """tag -> row for every slot column, or None when a column is not held exactly once on the team."""
+    held = {}
+    for r in tm.rows():
+        for b in tm.flags(r):
+            if b in ALL_TAGS: held.setdefault(b, []).append(r)
+    if any(len(held.get(b, [])) != 1 for b in ALL_TAGS): return None
+    return {b: v[0] for b, v in held.items()}
+
+def _who(m, tm):
+    who = {}
+    for i in range(m.d.P.n):
+        if m.d.player_get(i, 'dXSB') == tm.t + 1:
+            r = tm.row_of(i)
+            if r is not None: who[r] = i
+    return who
+
+def read_all(m, tri):
+    """Every lineup of the team as the game shows it: {mode: [player id per slot]} for all modes in MODE_ORDER plus 'G' =
+    [starter, backup]; None when the slot columns are not in a readable state."""
+    tm = Team(m, tri); tr = _tag_rows(tm)
+    if tr is None: return None
+    who = _who(m, tm); out = {}
+    for k in MODE_ORDER: out[k] = [who.get(tr[t]) for t in MODE[k][2]]
+    out['G'] = [who.get(tr[t]) for t in G_TAGS]
+    return out
+
+def read_lines(m, tri):
+    """{'F': 12 ids [LW1,C1,RW1,...], 'D': 6 ids [L1,R1,L2,R2,L3,R3], 'G': [starter, backup]} or None."""
+    a = read_all(m, tri)
+    if a is None or None in a['EVF'] + a['EVD'] + a['G']: return None
+    return {'F': a['EVF'], 'D': a['EVD'], 'G': a['G']}
+
+def set_all(m, tri, F, D, G, special=None, log=print):
+    """Even strength F (12) / D (6) / G (2) plus any other lineup in `special` = {mode: [player id per slot]}.
+    Players keep the power-play / penalty-kill / extra roles they already have; a player who stops dressing hands his roles to the
+    player who takes his even-strength slot. Everyone not in F + D + G becomes a scratch. Returns None when the team's columns
+    are not in a readable state (nothing is changed then)."""
+    special = special or {}
+    tm = Team(m, tri); tr = _tag_rows(tm)
+    if tr is None: return None
+    dressed = F + D + G
+    if len(dressed) != 20 or len(set(dressed)) != 20: raise ValueError('pick 12 different forwards, 6 defencemen and 2 goalies')
+    rowp = {}
+    for i in dressed:
+        r = tm.row_of(i)
+        if r is None: return None
+        rowp[i] = r
+    who = _who(m, tm); old_row = dict(tr)
+    new = {}                                                         # tag -> player id
+    for tags, ids in ((F_TAGS, F), (D_TAGS, D), (list(G_TAGS), G)):
+        for t, i in zip(tags, ids): new[t] = i
+    # who takes over from a player that stops dressing: whoever now holds his old even-strength slot
+    heir = {}
+    for tags, ids in ((F_TAGS, F), (D_TAGS, D), (list(G_TAGS), G)):
+        for t, i in zip(tags, ids):
+            old = who.get(old_row[t])
+            if old is not None and old not in dressed and old not in heir: heir[old] = i
+    for k in MODE_ORDER:
+        if k in ('EVF', 'EVD'): continue
+        tags = MODE[k][2]; ids = special.get(k)
+        if ids is not None:
+            if len(ids) != len(tags): raise ValueError('%s needs %d players' % (k, len(tags)))
+            for t, i in zip(tags, ids):
+                if i is None: continue                                # left to whoever takes over
+                if i not in rowp: raise ValueError('%s: a player is not one of the 20 dressed players' % MODE[k][0])
+                new[t] = i
+    rest = [t for t in ALL_TAGS if t not in new]                      # roles nobody asked to change
+    for t in rest:
+        old = who.get(old_row[t])
+        if old in rowp: new[t] = old
+        elif old in heir: new[t] = heir[old]
+        else:                                                         # holder left and had no even-strength slot: best dressed player of the same kind
+            g = group(m.summary(old)['pos']) if old is not None else 'F'
+            cand = [i for i in dressed if group(m.summary(i)['pos']) == g] or dressed
+            new[t] = max(cand, key=lambda i: m.summary(i).get('ovr', 0))
+    for r in tm.rows():
+        tm.set_flags(r, []); tm.p(r, tm.on, 0)
+    byrow = {}
+    for t, i in new.items(): byrow.setdefault(rowp[i], []).append(t)
+    for r, tags in byrow.items(): tm.set_flags(r, tags)
+    for i in dressed: tm.p(rowp[i], tm.on, 1)
+    return new
+
+def set_lineup(m, tri, F, D, G, log=print, special=None):
     """F = 12 players [LW1,C1,RW1,LW2,...], D = 6 [L1,R1,L2,R2,L3,R3], G = [starter, backup] (player ids, all must already be on the team's rows).
     Everyone else on the team becomes a spare (not dressed, no slot columns)."""
     tm = Team(m, tri); d = m.d
     assert len(F) == 12 and len(D) == 6 and len(G) == 2 and len(set(F + D + G)) == 20
+    exact = set_all(m, tri, F, D, G, special, log)
+    if exact is not None: return exact
+    if special: raise ValueError("this team's slot columns are not in a readable state, so power-play / penalty-kill lines cannot be edited")
+    log('  slot columns not in the expected state: using the statistical line deal instead')
     rowp = {}
     for i in F + D + G:
         r = tm.row_of(i); assert r is not None, f'{tm.name(i)} has no roster row on {tri}'; rowp[i] = r

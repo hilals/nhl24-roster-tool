@@ -3,13 +3,14 @@ import json, urllib.request
 
 TEAMS = "ANA BOS BUF CAR CBJ CGY CHI COL DAL DET EDM FLA LAK MIN MTL NJD NSH NYI NYR OTT PHI PIT SEA SJS STL TBL TOR UTA VAN VGK WPG WSH".split()
 
-def fetch(tri, timeout=20):
+def fetch(tri, timeout=20, hands=None):
     url = f'https://api-web.nhle.com/v1/roster/{tri}/current'
     with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'nhl24-roster-sync'}), timeout=timeout) as r:
         j = json.load(r)
     out = []
     for grp in ('forwards', 'defensemen', 'goalies'):
         for p in j.get(grp, []):
+            if hands is not None and p.get('shootsCatches'): hands[p['id']] = p['shootsCatches']
             out.append([p['id'], p['firstName']['default'], p['lastName']['default'],
                         p.get('sweaterNumber') or 0, p['positionCode'], p.get('birthDate', '')])
     return out

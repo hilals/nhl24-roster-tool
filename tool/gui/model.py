@@ -8,12 +8,125 @@ from rostermod import DB
 import verify_crc
 
 ROOT = os.path.abspath(os.path.join(TOOL, '..'))          # ...\NHL 24\RosterTool
-GAME = os.path.abspath(os.path.join(ROOT, '..'))          # ...\NHL 24
-SAVES = os.path.join(GAME, 'user', 'home', '1000', 'savedata', 'CUSA37933')
-BACKUPS = os.path.join(GAME, 'RosterBackups')
-WRITABLE = ['RosterCustom4', 'RosterCustom5', 'RosterCustom6']      # slots the GUI may write to (game: Custom Roster 5/6/7)
-PROTECTED = {'RosterCustom3': 'base roster saved by the game', 'RosterCustom7': 'your trades + lines roster',
-             'RosterCustom8': 'original roster', 'RosterCustom9': 'old test'}
+GAME = os.path.abspath(os.path.join(ROOT, '..'))          # first guess: RosterTool sits inside the game folder
+CONFIG = os.path.join(ROOT, 'config.json')                # remembers the folder picked in the editor: {"saves": "...", "writable": [..] (optional)}
+TITLE_ID = 'CUSA37933'
+LEGACY_WRITABLE = ['RosterCustom4', 'RosterCustom5', 'RosterCustom6']      # the original setup: game "Custom Roster 5/6/7"
+LEGACY_PROTECTED = {'RosterCustom3': 'base roster saved by the game', 'RosterCustom7': 'your trades + lines roster',
+                    'RosterCustom8': 'original roster', 'RosterCustom9': 'old test'}
+SAVES = ''; BACKUPS = ''; PORT_DIR = ''; WRITABLE = []; PROTECTED = {}
+PATH_INFO = {'ok': False, 'source': 'none'}
+
+import glob, json, subprocess
+
+def _has_slots(p):
+    try: return os.path.isdir(p) and any(n.startswith('RosterCustom') and os.path.isfile(os.path.join(p, n, 'DATA')) for n in os.listdir(p))
+    except OSError: return False
+
+def find_saves(path):
+    """Given a folder the user picked (the game folder, 'user', 'savedata', or the CUSAxxxxx folder itself), return the folder
+    that holds the RosterCustomN slots, or None."""
+    if not path: return None
+    path = os.path.expanduser(str(path).strip().strip('"').strip("'"))
+    if not os.path.isdir(path): return None
+    esc = glob.escape(path)
+    for pat in (os.path.join('user', 'home', '*', 'savedata', '*'), os.path.join('home', '*', 'savedata', '*'),
+                os.path.join('*', 'user', 'home', '*', 'savedata', '*'), os.path.join('*', 'savedata', '*'), os.path.join('savedata', '*'), '', '*'):
+        c = [path] if not pat else glob.glob(os.path.join(esc, pat))
+        for x in sorted(c, key=lambda y: (os.path.basename(y) != TITLE_ID, y)):
+            if 'RosterBackups' in x.replace('\\', '/').split('/'): continue          # our own backups are not the game's saves
+            if _has_slots(x): return os.path.abspath(x)
+    return None
+
+def _game_of(saves):
+    """.../<game>/user/home/<id>/savedata/<title>  ->  <game>;  anything else -> the folder above RosterTool."""
+    parts = os.path.normpath(saves).split(os.sep)
+    for i in range(len(parts) - 4):
+        if parts[i] == 'user' and parts[i + 1] == 'home' and parts[i + 3] == 'savedata' and i > 0:
+            return os.sep.join(parts[:i]) or os.sep
+    return GAME
+
+def _read_config():
+    try: return json.load(open(CONFIG, encoding='utf8'))
+    except Exception: return {}
+
+def _common_dirs():
+    out = []
+    if os.name == 'nt':
+        for d in 'DCEFGH':
+            out += [d + ':\\Games\\NHL 24', d + ':\\NHL 24', d + ':\\Games\\NHL24']
+        out += [os.path.join(os.environ.get('APPDATA', ''), 'shadPS4'), os.path.join(os.path.expanduser('~'), 'Documents', 'NHL 24')]
+    else:
+        out += [os.path.expanduser('~/NHL 24'), os.path.expanduser('~/Games/NHL 24')]
+    return [x for x in out if x]
+
+def _apply(saves, source):
+    global SAVES, BACKUPS, GAME_DIR, PORT_DIR, WRITABLE, PROTECTED, PATH_INFO
+    SAVES = saves; GAME_DIR = _game_of(saves)
+    BACKUPS = os.path.join(GAME_DIR, 'RosterBackups'); PORT_DIR = os.path.join(GAME_DIR, 'user', 'portrait_override')
+    cfg = _read_config(); names = [n for n in sorted(os.listdir(saves)) if n.startswith('RosterCustom') and os.path.isfile(os.path.join(saves, n, 'DATA'))]
+    if isinstance(cfg.get('writable'), list): WRITABLE = [n for n in cfg['writable'] if n in names]; PROTECTED = {}
+    elif cfg.get('saves'): WRITABLE = names; PROTECTED = {}              # a folder was picked in the editor: every slot may be written (a backup is made first)
+    else: WRITABLE = list(LEGACY_WRITABLE); PROTECTED = dict(LEGACY_PROTECTED)
+    PATH_INFO = {'ok': True, 'source': source, 'saves': saves, 'game': GAME_DIR, 'backups': BACKUPS, 'portraits': PORT_DIR, 'writable': [n for n in WRITABLE if n in names],
+                 'slots': len(names)}
+    return PATH_INFO
+
+def configure(path=None):
+    """Find the save folder: the folder given, else the one remembered in config.json, else auto-detect. Never raises."""
+    global SAVES, BACKUPS, PORT_DIR, WRITABLE, PROTECTED, PATH_INFO
+    cands = [('chosen', path)] if path else ([('remembered', _read_config().get('saves'))] if _read_config().get('saves') else []) + \
+            [('auto', GAME)] + [('auto', c) for c in _common_dirs()]
+    for src, c in cands:
+        s = find_saves(c)
+        if s: return _apply(s, src)
+    SAVES = BACKUPS = PORT_DIR = ''; WRITABLE = []; PROTECTED = {}
+    PATH_INFO = {'ok': False, 'source': 'none', 'saves': '', 'game': GAME, 'backups': '', 'portraits': '', 'writable': [], 'slots': 0,
+                 'looked': [c for _, c in cands if c]}
+    return PATH_INFO
+
+def set_saves_folder(path):
+    s = find_saves(path)
+    if not s: raise ValueError("I couldn't find any roster saves in that folder. Pick your NHL 24 game folder (the one that contains the 'user' folder), "
+                               "or the folder that contains the RosterCustom folders.")
+    cfg = _read_config(); cfg['saves'] = s
+    tmp = CONFIG + '.tmp'; json.dump(cfg, open(tmp, 'w', encoding='utf8'), indent=1); os.replace(tmp, CONFIG)
+    return _apply(s, 'chosen')
+
+def browse_folder():
+    """Open the operating system's folder dialog (in a separate process so a missing tkinter cannot hurt the server)."""
+    code = ("import tkinter as tk\nfrom tkinter import filedialog\nr=tk.Tk();r.withdraw()\n"
+            "try: r.attributes('-topmost',True)\nexcept Exception: pass\nprint(filedialog.askdirectory(title='Select your NHL 24 game folder'))")
+    try:
+        r = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=600)
+    except Exception as e:
+        raise ValueError('The folder window could not be opened (%s). Type or paste the folder path instead.' % e)
+    out = (r.stdout or '').strip().splitlines()
+    if r.returncode != 0 or not out and r.stderr:
+        raise ValueError('The folder window is not available on this computer. Type or paste the folder path instead.')
+    return out[-1] if out else ''
+
+configure()
+# ---- portrait placeholders
+# The patched emulator only follows "which player's card is open" for players that have a <id>.dds file in portrait_override.
+# A created player without a file is invisible to it and it keeps showing the previous picture (e.g. Demidov's). An EMPTY file
+# named <id>.dds makes it track him and fall back to the grey silhouette (confirmed in game 2026-10-29).
+PLACEHOLDER_MIN_ID = 56000          # ids the tool hands out to players it creates (< 57000)
+
+def ensure_portrait_placeholders(db):
+    """Create an empty <wBIz>.dds for every created player (wBIz >= 56000) who has no file yet. Returns how many were added."""
+    if not PORT_DIR: return 0
+    d = db if hasattr(db, 'player_get') else DB(db); n = 0
+    try:
+        os.makedirs(PORT_DIR, exist_ok=True)
+        have = set(os.listdir(PORT_DIR))
+        for i in range(d.P.rec_cnt):
+            w = d.player_get(i, 'wBIz')
+            if w >= PLACEHOLDER_MIN_ID and ('%d.dds' % w) not in have:
+                open(os.path.join(PORT_DIR, '%d.dds' % w), 'wb').close(); have.add('%d.dds' % w); n += 1
+    except OSError:
+        pass
+    return n
 
 POS = {1: 'C', 2: 'LW', 3: 'RW', 4: 'LD', 5: 'RD', 6: 'G'}
 SKATER_ATTRS = list(eaattr.SKATER)                 # 25 card attributes (names as in eaattr)
@@ -290,7 +403,9 @@ class Model:
         bad = verify_crc.check(bytes(nhlsave.Roster(dest).db))
         if not verify_crc.check_index(dest): bad = bad + ['INDEX']
         n = len(self.edited); self.snap = {}; self.edited = set()
-        return {'target': target, 'saved_label': slot_label(target), 'backup': os.path.basename(backup) if backup else None, 'crc_bad': bad, 'players_edited': n}
+        try: ph = ensure_portrait_placeholders(self.d)
+        except Exception: ph = 0
+        return {'target': target, 'saved_label': slot_label(target), 'backup': os.path.basename(backup) if backup else None, 'crc_bad': bad, 'players_edited': n, 'placeholders': ph}
 
 
 # ---- copy a roster / restore from a backup
@@ -325,4 +440,6 @@ def copy_roster(source, target):
     r.save(dest, slot=target, title=None, update_table_crcs=True, update_crc_value=True)
     bad = verify_crc.check(bytes(nhlsave.Roster(dest).db))
     if not verify_crc.check_index(dest): bad = bad + ['INDEX']
-    return {'target': target, 'saved_label': slot_label(target), 'backup': os.path.basename(backup) if backup else None, 'crc_bad': bad}
+    try: ph = ensure_portrait_placeholders(DB(nhlsave.Roster(dest).db))
+    except Exception: ph = 0
+    return {'target': target, 'saved_label': slot_label(target), 'backup': os.path.basename(backup) if backup else None, 'crc_bad': bad, 'placeholders': ph}

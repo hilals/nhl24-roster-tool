@@ -61,6 +61,7 @@ def create(m, spec):
     first, last = spec['first'].strip(), spec['last'].strip(); pos = spec['pos']; dob = spec['dob']
     if not first or not last: raise ValueError('first and last name are required')
     if any(m.names[i] == (first, last) for i in range(m.d.P.n)): raise ValueError('a player with that exact name already exists')
+    if spec.get('replace_id') in (None, '', 'null'): return create_free_agent(m, spec)
     out = int(spec['replace_id']); tm, t = _team_of(m, out); d = m.d
     g = 'G' if pos == 'G' else ('D' if pos in ('LD', 'RD') else 'F')
     if G_(m.summary(out)['pos']) != g: raise ValueError('the player being replaced must be the same position group (forward / defence / goalie)')
@@ -92,6 +93,47 @@ def create(m, spec):
     _mark(m, [newp, out], 'Create', f'{first} {last} created, {_label(m, out)} released')
     return newp, f'{first} {last} created (#{num}); {_label(m, out)} is now a free agent.'
 
+def create_free_agent(m, spec):
+    """New player without a team (free agent, no roster row). Put him on a team later with Replace / Trade.
+    spec: same as create() but without replace_id."""
+    import newplayers, goalie_create
+    first, last = spec['first'].strip(), spec['last'].strip(); pos = spec['pos']; dob = spec['dob']; d = m.d
+    if len(dob) != 10: raise ValueError('birth date is required')
+    g = 'G' if pos == 'G' else ('D' if pos in ('LD', 'RD') else 'F')
+    ovr = int(spec['ovr']); role = int(spec['role']); pot = spec['pot']; A = _ahl(m)
+    num = int(spec.get('number') or 0) or 88
+    dy = int(spec.get('draft_year') or 0)
+    drt = (dy, int(spec.get('draft_pick') or 0), int(spec.get('draft_round') or 0), sync.TRI_TEAM0[spec['draft_team']] + 1) if dy and spec.get('draft_team') else None
+    if not hasattr(d, '_next_oaz'): d._next_oaz = max(d.player_get(p, 'oazN') for p in range(d.P.n)) + 1
+    if g == 'G':
+        gmk = goalie_create.GoalieMaker(m, exclude=A.nhl); tmpl = gmk.template(ovr); d._next_w = next(A.free_ids)
+        newp = newplayers.add_goalie(d, m, tmpl, (0, first[:24], last[:24], num, 'G', dob), num)
+    else:
+        tmpl = A.pick_template(pos, ovr); d._next_w = next(A.free_ids)
+        newp = newplayers.add_skater(d, m.sk, tmpl, (0, first[:24], last[:24], num, 'D' if g == 'D' else 'F', dob), 0, num, log=lambda s: None)
+    d.player_put(newp, 'dXSB', 0); d.player_put(newp, 'dbBW', 0)
+    y = int(dob[:4]); d.player_put(newp, 'qFnd', y - 1900); d.player_put(newp, 'oENT', y - 1881)
+    if drt: d.player_put(newp, 'YKzW', drt[0] - 1900); d.player_put(newp, 'tTfW', drt[1]); d.player_put(newp, 'ccjU', drt[2]); d.player_put(newp, 'vgWu', drt[3])
+    else: d.player_put(newp, 'YKzW', 255); d.player_put(newp, 'tTfW', 0); d.player_put(newp, 'ccjU', 0); d.player_put(newp, 'vgWu', 0)
+    m.names[newp] = (first, last); d._maps = None
+    det = m.detail(newp); dl = ovr - m.summary(newp)['ovr']
+    ch = {'ovr': ovr, 'attrs': {kk: max(1, min(99, vv + dl)) for kk, vv in det['attrs'].items()}, 'role': role}
+    if pot: ch['pot'] = pot
+    m.edit(newp, ch); m.names[newp] = (first, last)
+    _mark(m, [newp], 'Create', f'{first} {last} created as a free agent')
+    return newp, f'{first} {last} created as a free agent (#{num}). Put him on a team with Trade / Replace on his player page.'
+
+SLOT_LABELS = {
+    'PP1': ['Top (C)', 'Left (LD)', 'Centre (LW)', 'Right (RW)', 'Bottom (RD)'], 'PP2': ['Top (C)', 'Left (LD)', 'Centre (LW)', 'Right (RW)', 'Bottom (RD)'],
+    'PP4A': ['Top (C)', 'Left (LW)', 'Right (RD)', 'Bottom (LD)'], 'PP4B': ['Top (C)', 'Left (LW)', 'Right (RD)', 'Bottom (LD)'],
+    'PK1': ['Top (C)', 'Centre (LW)', 'Bottom left (LD)', 'Bottom right (RD)'], 'PK2': ['Top (C)', 'Centre (LW)', 'Bottom left (LD)', 'Bottom right (RD)'],
+    'PK3': ['Top (C)', 'Centre (LW)', 'Bottom left (LD)', 'Bottom right (RD)'],
+    'PM1': ['Top (C)', 'Bottom left (LD)', 'Bottom right (RD)'], 'PM2': ['Top (C)', 'Bottom left (LD)', 'Bottom right (RD)'], 'PM3': ['Top (C)', 'Bottom left (LD)', 'Bottom right (RD)'],
+    'V41': ['Left (LW)', 'Right (C)', 'Bottom left (LD)', 'Bottom right (RD)'], 'V42': ['Left (LW)', 'Right (C)', 'Bottom left (LD)', 'Bottom right (RD)'],
+    'V43': ['Left (LW)', 'Right (C)', 'Bottom left (LD)', 'Bottom right (RD)'],
+    'V31': ['Left (LW)', 'Right (C)', 'Bottom (RD)'], 'V32': ['Left (LW)', 'Right (C)', 'Bottom (RD)'], 'V33': ['Left (LW)', 'Right (C)', 'Bottom (RD)'],
+    'XA': ['Extra attacker 1', 'Extra attacker 2'], 'SO': ['Shooter 1', 'Shooter 2', 'Shooter 3', 'Shooter 4', 'Shooter 5']}
+
 def lines_state(m, tri):
     """Candidate players for the lines editor and a default 12F/6D/2G guess from the dressed rows."""
     t = sync.TRI_TEAM0[tri]; idx = m._roster_index(); players, dsk, dg, issues, nr = m._team_state(t, idx)
@@ -121,17 +163,25 @@ def lines_state(m, tri):
         extra = [s['id'] for s in sorted((s for s in players if s['group'] == grp), key=lambda s: (not s['dressed'], -ov(s))) if s['id'] not in seen]
         return [x if x is not None else (extra.pop(0) if extra else None) for x in out][:n] + [None] * max(0, n - len(out))
     Fo = uniq(Fo, 'F', 12); Do = uniq(Do, 'D', 6); Go = uniq([s['id'] for s in Gd[:2]] + [None] * (2 - len(Gd[:2])), 'G', 2)
-    return {'team': tri, 'players': [{'id': s['id'], 'name': s['first'] + ' ' + s['last'], 'pos': s['pos'], 'ovr': s.get('ovr'), 'group': s['group'], 'dressed': s['dressed']} for s in players],
-            'default': {'F': Fo, 'D': Do, 'G': Go}, 'issues': issues}
+    # The forwards and goalies are read from the roster's real line slots; only the defence pairs are still a guess.
+    real = None; allr = None
+    try: real = lineup.read_lines(m, tri); allr = lineup.read_all(m, tri)
+    except Exception: real = None
+    if real: Fo, Do, Go = real['F'], real['D'], real['G']
+    modes = [{'key': k, 'label': lineup.MODE[k][0], 'slots': SLOT_LABELS[k], 'values': allr[k]} for k in lineup.MODE_ORDER if k not in ('EVF', 'EVD')] if (real and allr) else None
+    return {'team': tri, 'players': [{'id': s['id'], 'name': s['first'] + ' ' + s['last'], 'pos': s['pos'], 'ovr': s.get('ovr'), 'group': s['group'], 'dressed': s['dressed'], 'hand': 'R' if m.d.player_get(s['id'], 'GRkp') == 1 else 'L'} for s in players],
+            'default': {'F': Fo, 'D': Do, 'G': Go}, 'issues': issues, 'real_lines': bool(real), 'modes': modes}
 
-def set_lines(m, tri, F, D, G):
+def set_lines(m, tri, F, D, G, special=None):
     if any(x is None for x in list(F) + list(D) + list(G)): raise ValueError('not enough players with an NHL roster row to fill 12 forwards, 6 defencemen and 2 goalies (this team has too few rows)')
     F, D, G = [int(x) for x in F], [int(x) for x in D], [int(x) for x in G]
     if len(F) != 12 or len(D) != 6 or len(G) != 2 or len(set(F + D + G)) != 20: raise ValueError('pick 12 different forwards, 6 defencemen and 2 goalies')
     for ids, grp in ((F, 'F'), (D, 'D'), (G, 'G')):
         for i in ids:
             if G_(m.summary(i)['pos']) != grp: raise ValueError(_label(m, i) + ' is in the wrong group')
-    lineup.set_lineup(m, tri, F, D, G, log=lambda s: None)
+    if special:
+        special = {k: [None if x in (None, '') else int(x) for x in v] for k, v in special.items() if k in lineup.MODE and k not in ('EVF', 'EVD')}
+    lineup.set_lineup(m, tri, F, D, G, log=lambda s: None, special=special)
     bad = lineup.check_team(m, tri)
     if bad: raise ValueError('lines would be inconsistent: ' + '; '.join(bad[:3]))
     _mark(m, F + D + G, 'Lines ' + tri, 'dressed lineup changed')
@@ -193,18 +243,204 @@ def import_csv(m, text, apply=False):
         except Exception as e: errors.append(f'line {ln}: {e}')
     return {'players': n, 'changes': changes[:200], 'errors': errors[:50], 'applied': apply}
 
-def realcheck(m):
-    """Real NHL rosters (data/api32.txt) vs the open roster: who is not on his real NHL team."""
+API_TXT = os.path.join(TOOL, '..', 'data', 'api32.txt')
+HANDS_JSON = os.path.join(TOOL, '..', 'data', 'api32_hands.json')
+
+def refresh_real_rosters(timeout=15):
+    """Download the current rosters of the 32 NHL teams (api-web.nhle.com), rewrite data/api32.txt and return (rosters, changes since the saved snapshot).
+    Raises (and leaves the saved snapshot untouched) if anything is missing."""
+    import nhlapi, concurrent.futures as cf
+    old = nhlapi.load_cache(API_TXT) if os.path.isfile(API_TXT) else {}
+    hands = {}
+    with cf.ThreadPoolExecutor(8) as ex: res = dict(ex.map(lambda t: (t, nhlapi.fetch(t, timeout, hands)), nhlapi.TEAMS))
+    bad = [t for t, pl in res.items() if len(pl) < 18]
+    if bad: raise ValueError('incomplete data for ' + ', '.join(bad))
+    clean = lambda x: str(x).replace(',', ' ').replace(';', ' ').replace('|', ' ')
+    lines = ['%s|%s' % (t, ';'.join(','.join([str(r[0]), clean(r[1]), clean(r[2]), str(r[3]), r[4], r[5]]) for r in pl)) for t, pl in res.items()]
+    where_old = {r[0]: (t, r) for t, pl in old.items() for r in pl}; where_new = {r[0]: (t, r) for t, pl in res.items() for r in pl}
+    changes = []
+    for pid, (t, r) in where_new.items():
+        o = where_old.get(pid)
+        if old and (o is None or o[0] != t): changes.append({'name': r[1] + ' ' + r[2], 'from': o[0] if o else '(not on a roster)', 'to': t})
+    for pid, (t, r) in where_old.items():
+        if pid not in where_new: changes.append({'name': r[1] + ' ' + r[2], 'from': t, 'to': '(not on a roster)'})
+    if os.path.isfile(API_TXT): shutil.copyfile(API_TXT, API_TXT + '.prev')
+    tmp = API_TXT + '.new'
+    with open(tmp, 'w', encoding='utf8') as f: f.write('\n'.join(lines) + '\n')
+    os.replace(tmp, API_TXT)
+    try:
+        import json
+        if hands:
+            with open(HANDS_JSON, 'w', encoding='utf8') as f: json.dump({str(k): v for k, v in hands.items()}, f)
+    except Exception: pass
+    return res, changes
+
+def real_rosters(refresh=True):
+    """(rosters, info). Tries the live NHL rosters first; falls back to the saved snapshot with a warning."""
     import nhlapi
+    info = {'source': 'saved', 'warning': '', 'changes': []}
+    if refresh:
+        try:
+            res, ch = refresh_real_rosters(); info.update(source='live', changes=ch, as_of=time.strftime('%Y-%m-%d %H:%M')); return res, info
+        except Exception as e:
+            info['warning'] = 'Could not download the current NHL rosters (%s). Using the saved snapshot instead, which may be out of date.' % (str(e) or type(e).__name__)
+    info['as_of'] = time.strftime('%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(API_TXT)))
+    return nhlapi.load_cache(API_TXT), info
+
+def realcheck(m, refresh=True):
+    """Real NHL rosters (downloaded fresh each time, saved snapshot as fallback) vs the open roster: who is not on his real NHL team."""
     from dfo_match import Matcher
-    api = nhlapi.load_cache(os.path.join(TOOL, '..', 'data', 'api32.txt')); mt = Matcher(m); d = m.d; out = []; n = 0
+    api, info = real_rosters(refresh); mt = Matcher(m); d = m.d; out = []; n = 0; m._real = {}
     for tri, pl in api.items():
         for rec in pl:
-            n += 1; i = mt.find(rec[1] + ' ' + rec[2], 'G' if rec[4] == 'G' else ('D' if rec[4] == 'D' else 'F'), tri)
-            if i is None: out.append({'team': tri, 'name': rec[1] + ' ' + rec[2], 'where': 'not in the game'}); continue
-            if d.player_get(i, 'dXSB') != sync.TRI_TEAM0[tri] + 1:
-                s = m.summary(i); out.append({'team': tri, 'id': i, 'name': rec[1] + ' ' + rec[2], 'where': (s['team'] or s.get('club') or 'free agent') + (' (parent %s)' % s['parent'] if s.get('parent') else '')})
-    return {'checked': n, 'not_on_team': out}
+            n += 1; pos = rec[4]; name = rec[1] + ' ' + rec[2]
+            i = mt.find(name, 'G' if pos == 'G' else ('D' if pos == 'D' else 'F'), tri)
+            if i is None: out.append({'team': tri, 'name': name, 'pos': pos, 'api_id': rec[0], 'where': 'not in the game', 'status': 'missing', 'kind': 'missing'}); continue
+            m._real[i] = tri
+            T1 = sync.TRI_TEAM0[tri] + 1; cur_t = d.player_get(i, 'dXSB')
+            if cur_t != T1:
+                s = m.summary(i); cur = (s['team'] or s.get('club') or 'free agent') + ((' (%s farm team)' if 37 <= cur_t <= 68 else ' (property of %s)') % s['parent'] if s.get('parent') else '')
+                parked = cur_t > 32 and d.player_get(i, 'dbBW') == T1      # on the affiliate of his real team: the game's NHL team has no free roster row for him
+                out.append({'team': tri, 'id': i, 'name': name, 'pos': pos, 'api_id': rec[0], 'where': cur, 'status': 'parked' if parked else 'wrong team', 'kind': 'parked' if parked else 'move'})
+    return {'checked': n, 'not_on_team': out, **info}
+
+
+def _has_row(m, i):
+    t = m.d.player_get(i, 'dXSB')
+    return t >= 1 and lineup.Team(m, t - 1).row_of(i, t - 1) is not None
+
+def _same_kind(a, b):
+    w = ('LW', 'RW'); return a == b or (a in w and b in w)
+
+def _bump_in(m, x, tri, g, real):
+    """`tri` has no spare player of that position: the weakest dressed player of the group goes down to the team's AHL affiliate (parent = the NHL club),
+    a spare AHL player of that affiliate goes to x's old team and x takes the bumped player's roster row and line spot.
+    If x came from an NHL team, that team's best real player of the group who is parked in the AHL moves up into the row x left.
+    Any failure restores the roster exactly as it was."""
+    from ahl_apply import Ahl
+    d = m.d; A = _ahl(m); T1 = sync.TRI_TEAM0[tri] + 1; C = d.player_get(x, 'dXSB'); xs = m.summary(x); kind = {'F': 'forward', 'D': 'defenceman', 'G': 'goalie'}[g]
+    pl = [p for p in lines_state(m, tri)['players'] if p['group'] == g and p['id'] != x]
+    if not pl: raise ValueError('%s has no %s on its NHL roster to make room' % (tri, kind))
+    pool = [p for p in pl if p['dressed']] or pl
+    y = min(pool, key=lambda p: (p.get('ovr') or 0) + (0 if _same_kind(p['pos'], xs['pos']) else 5))['id']
+    t0 = next((t for t, p in A.parent.items() if p == T1), None)
+    if t0 is None: raise ValueError('%s has no farm team in the game' % tri)
+    occ = A.occupants(t0); protected = set(A.nhl) | set(Ahl.realset) | set(real)
+    zs = [v for v in occ if v not in protected and G_(m.summary(v)['pos']) == g]
+    if not zs: raise ValueError("%s's farm team (%s) has no spare %s to take %s's place - release or move one of its %ss first" % (tri, A.sy.tname.get(t0), kind, _label(m, y), kind))
+    z = min(zs, key=lambda v: (d.player_get(v, 'dbBW') != 0, m.summary(v).get('ovr', 0)))
+    snap = bytes(d.db); edited = set(m.edited); nlog = len(m.log); up = None
+    try:
+        if _has_row(m, x):
+            trade(m, x, y); trade(m, y, z)
+            if 1 <= C <= 32:
+                ctri = sync.TEAM_NAME.get(C - 1)
+                ws = [p for p in range(d.P.n) if m.names[p][1] and d.player_get(p, 'dXSB') > 32 and d.player_get(p, 'dbBW') == C and real.get(p) == ctri
+                      and G_(m.summary(p)['pos']) == g and _has_row(m, p)]
+                if ws:
+                    up = max(ws, key=lambda p: m.summary(p).get('ovr', 0)); trade(m, z, up)
+        else:
+            replace(m, y, x); replace(m, z, y)
+    except Exception:
+        d.db[:] = snap; m.edited.clear(); m.edited.update(edited); del m.log[nlog:]; d._maps = None; d.__dict__.pop('_next_oaz', None); raise
+    ahl = A.sy.tname.get(t0)
+    return '%s sent down to the farm team (%s) to make room%s' % (_label(m, y), ahl, ('; %s moved up on %s' % (_label(m, up), sync.TEAM_NAME.get(C - 1))) if up is not None else '')
+
+def apply_moves(m, ids):
+    """Move the selected players (from the real-roster check) to their real NHL team. Each one swaps places with a player of the same position group
+    on that team who does not belong there (preferably the one whose real team is the mover's current team, so both end up right). Nothing is saved."""
+    if getattr(m, '_real', None) is None: realcheck(m, refresh=False)
+    real = m._real; d = m.d; sel = [int(x) for x in ids]; log = []; failed = []; done = 0
+    for x in sel:
+        lab = _label(m, x); tri = real.get(x)
+        if not tri: failed.append(lab + ': not matched to a real NHL team'); continue
+        T = sync.TRI_TEAM0[tri] + 1; C = d.player_get(x, 'dXSB')
+        if C == T: log.append(lab + ': already on ' + tri); continue
+        g = G_(m.summary(x)['pos']); cur_tri = sync.TEAM_NAME.get(C - 1) if 1 <= C <= 32 else None; near = m.summary(x).get('ovr', 60)
+        cands = []
+        for p in range(d.P.n):
+            if p == x or not m.names[p][1] or d.player_get(p, 'dXSB') != T or real.get(p) == tri: continue
+            if G_(m.summary(p)['pos']) != g or not _has_row(m, p): continue
+            r = real.get(p); rank = 0 if (r and r == cur_tri) else (1 if r is None else 2)
+            if rank == 2: continue          # belongs on another NHL team: do not push him to a wrong team
+            cands.append((rank, abs(m.summary(p).get('ovr', 0) - near), p))
+        if not cands:
+            try: note = _bump_in(m, x, tri, g, real)
+            except Exception as e: failed.append('%s -> %s: %s' % (lab, tri, e)); continue
+            done += 1; log.append('%s -> %s. %s.' % (lab, tri, note)); continue
+        y = min(cands)[2]
+        try:
+            msg = trade(m, x, y) if _has_row(m, x) else replace(m, y, x)
+        except ValueError as e:
+            failed.append('%s: %s' % (lab, e)); continue
+        done += 1; log.append('%s -> %s (swapped with %s). %s' % (lab, tri, _label(m, y), msg))
+    d._maps = None
+    return {'moved': done, 'lines': log, 'failed': failed}
+
+
+def _ea_table():
+    """normalised name -> (overall, position) from EA's top 300 (data/ea300.txt) and nhlratings.net (data/nhlratings.txt)."""
+    tab = {}; base = os.path.join(TOOL, '..', 'data')
+    try:
+        for line in open(os.path.join(base, 'nhlratings.txt'), encoding='utf8'):
+            if line.startswith('#') or '|' not in line: continue
+            n, o = line.rsplit('|', 1)
+            try: tab[eaattr._nk(n.strip())] = (int(o), None)
+            except ValueError: pass
+    except OSError: pass
+    try:
+        for line in open(os.path.join(base, 'ea300.txt'), encoding='utf8'):
+            f = line.rstrip('\n').split('|')
+            if len(f) > 4:
+                try: tab[eaattr._nk(f[1] + ' ' + f[2])] = (int(f[3]), {'CEN': 'C'}.get(f[4], f[4]))
+                except ValueError: pass
+    except OSError: pass
+    return tab
+
+def _guess_role(g, pos, ovr):
+    if g == 'G': return 2 if ovr >= 88 else 3 if ovr >= 80 else 4 if ovr >= 72 else 5
+    if g == 'D': return 3 if ovr >= 78 else 4 if ovr >= 70 else 5
+    return 2 if ovr >= 90 else 3 if ovr >= 80 else 4 if ovr >= 72 else 5
+
+def create_missing(m, api_ids):
+    """Create real NHL players who are not in the game. Each takes the roster row of a spare player (one who is not on any real NHL roster) on his real NHL team;
+    if that team has no spare of the position, a spare on its AHL affiliate (he is then parked there, like Park does). Overall comes from EA's top 300 /
+    nhlratings.net, otherwise a depth default; role and potential are guessed from overall and age. Nothing is saved."""
+    import nhlapi, json
+    from ahl_apply import Ahl
+    api = nhlapi.load_cache(API_TXT); recs = {r[0]: (t, r) for t, pl in api.items() for r in pl}
+    if getattr(m, '_real', None) is None: realcheck(m, refresh=False)
+    real = m._real; d = m.d; ea = _ea_table(); log = []; failed = []; done = 0
+    try: hands = {int(k): v for k, v in json.load(open(HANDS_JSON, encoding='utf8')).items()}
+    except Exception: hands = {}
+    A = _ahl(m); aff = {}
+    for t0, p in A.parent.items(): aff.setdefault(p, t0)
+    protected = set(A.nhl) | set(Ahl.realset)
+    for aid in [int(x) for x in api_ids]:
+        if aid not in recs: failed.append('#%s: not in the saved NHL roster copy - run the check again' % aid); continue
+        tri, r = recs[aid]; name = r[1] + ' ' + r[2]; pc = r[4]; g = 'G' if pc == 'G' else ('D' if pc == 'D' else 'F')
+        if any(m.names[i] == (r[1], r[2]) for i in range(d.P.n)): failed.append(name + ': a player with exactly that name is already in the game (spelling differs from the NHL list?)'); continue
+        eo = ea.get(eaattr._nk(name)); ovr = eo[0] if eo else {'F': 68, 'D': 66, 'G': 66}[g]
+        pos = {'C': 'C', 'L': 'LW', 'R': 'RW', 'G': 'G'}.get(pc) or (eo[1] if eo and eo[1] in ('LD', 'RD') else ('RD' if hands.get(aid) == 'R' else 'LD'))
+        dob = r[5]
+        if not dob: failed.append(name + ': the NHL list has no birth date'); continue
+        age = 2026 - int(dob[:4]); pot = 'HIGH' if age <= 22 else ('MED' if age <= 26 else 'LOW')
+        T1 = sync.TRI_TEAM0[tri] + 1
+        cands = [p for p in range(d.P.n) if m.names[p][1] and d.player_get(p, 'dXSB') == T1 and p not in real and G_(m.summary(p)['pos']) == g and _has_row(m, p)]
+        where = tri
+        if not cands:
+            t0 = aff.get(T1); occ = A.occupants(t0) if t0 is not None else {}
+            cands = [v for v in occ if v not in protected and v not in real and G_(m.summary(v)['pos']) == g]
+            where = (A.sy.tname.get(t0) if t0 is not None else '?') + ' (%s farm team)' % tri
+        if not cands: failed.append('%s: no spare %s on %s or its farm team to take the place of' % (name, {'F': 'forward', 'D': 'defenceman', 'G': 'goalie'}[g], tri)); continue
+        out = min(cands, key=lambda v: (d.player_get(v, 'dbBW') != 0, m.summary(v).get('ovr', 0)))
+        spec = {'first': r[1], 'last': r[2], 'pos': pos, 'dob': dob, 'number': r[3], 'ovr': ovr, 'role': _guess_role(g, pos, ovr), 'pot': pot, 'replace_id': out}
+        try: newp, msg = create(m, spec)
+        except Exception as e: failed.append('%s: %s' % (name, e)); continue
+        real[newp] = tri; protected.add(newp); done += 1
+        log.append('%s created on %s (%s, overall %d%s). %s' % (name, where, pos, ovr, '' if eo else ', estimated', msg))
+    d._maps = None
+    return {'created': done, 'lines': log, 'failed': failed}
 
 
 # ---------------- release / auto-fix / park
@@ -233,45 +469,61 @@ def autofix(m, tri=None):
         except Exception as e: failed.append(f'{t}: {e}')
     return {'fixed': done, 'failed': failed, 'message': (f'Lines re-dealt on {", ".join(done)}.' if done else 'Nothing to fix.') + (' Could not fix: ' + '; '.join(failed) if failed else '')}
 
+def _park_text(l):
+    """plain-English version of one line printed by roster_review.run"""
+    import re
+    g = re.match(r'MOVE (.+?) \((\w+), (\w+) (\d+)\) from (.+?) -> (.+?); displaces (.+)$', l)
+    if g:
+        n, tri, pos, ovr, src, farm, vic = g.groups()
+        return '%s (%s, %s %s): %s -> %s farm team (%s), taking the roster spot of %s.' % (n, tri, pos, ovr, src if src != 'FA' else 'free agent', tri, farm, vic)
+    g = re.match(r'parent (.+?): \d+ -> (\w+)$', l)
+    if g: return '%s is on a farm team but a different NHL club is listed as his owner: corrected to %s.' % g.groups()
+    g = re.match(r'NO ROOM for (.+?) on (.+)$', l)
+    if g: return "%s can't be placed: %s (his farm team) has no spare player at his position to make room." % g.groups()
+    g = re.match(r'MISSING from game: (\w+) (.+) (\w)$', l)
+    if g: return '%s (%s, %s) is on the real NHL roster but not in the game: use Create missing in the check above.' % (g.group(2), g.group(1), g.group(3))
+    return l
+
 def park(m, apply=False):
-    """Real NHL players who are not on their NHL team move to the AHL affiliate with the NHL club as parent (same logic as tool/roster_review.py)."""
+    """Real NHL players who are not on their NHL team or its farm team go to the farm team (AHL) with the NHL club as owner (same logic as tool/roster_review.py)."""
     import roster_review
     log = []
+    _, info = real_rosters(True)
+    log.append('NHL rosters: ' + ('downloaded just now' if info['source'] == 'live' else 'WARNING - ' + info['warning']))
     moved, pf = roster_review.run(m, not apply, lambda *a: log.append(' '.join(str(x) for x in a)))
-    return {'moved': moved, 'parent_fixes': pf, 'log': [l for l in log if not l.startswith('affiliates')], 'applied': bool(apply)}
+    keep = [_park_text(l) for l in log if not l.startswith('affiliates') and not l.startswith('moved ')]
+    return {'moved': moved, 'parent_fixes': pf, 'lines': keep, 'applied': bool(apply)}
 
 
 # ---------------- player portraits (user/portrait_override/<wBIz>.dds, read by the patched emulator)
 import base64, shutil, time
-GAME = os.path.abspath(os.path.join(TOOL, '..', '..'))
-PORT_DIR = os.path.join(GAME, 'user', 'portrait_override')
 
 def _pid(m, i): return int(m.d.player_get(int(i), 'wBIz'))
 
 def portrait_info(m, i):
-    w = _pid(m, i); f = os.path.join(PORT_DIR, f'{w}.dds'); src = os.path.join(PORT_DIR, 'src', f'{w}.png')
-    return {'pid': w, 'has': os.path.isfile(f), 'preview': os.path.isfile(src), 'dir_ok': os.path.isdir(PORT_DIR), 'dir': PORT_DIR}
+    w = _pid(m, i); f = os.path.join(model.PORT_DIR, f'{w}.dds'); src = os.path.join(model.PORT_DIR, 'src', f'{w}.png')
+    return {'pid': w, 'has': os.path.isfile(f) and os.path.getsize(f) > 128, 'preview': os.path.isfile(src), 'dir_ok': os.path.isdir(model.PORT_DIR), 'dir': model.PORT_DIR}
 
 def portrait_png(m, i):
-    p = os.path.join(PORT_DIR, 'src', f'{_pid(m, i)}.png')
+    p = os.path.join(model.PORT_DIR, 'src', f'{_pid(m, i)}.png')
     if not os.path.isfile(p): raise ValueError('no preview stored')
     return open(p, 'rb').read()
 
 def _backup_portrait(w):
-    f = os.path.join(PORT_DIR, f'{w}.dds')
-    if os.path.isfile(f):
-        os.makedirs(os.path.join(PORT_DIR, 'backup'), exist_ok=True)
-        shutil.move(f, os.path.join(PORT_DIR, 'backup', f'{w}_{time.strftime("%Y%m%d_%H%M%S")}.dds'))
+    f = os.path.join(model.PORT_DIR, f'{w}.dds')
+    if os.path.isfile(f) and os.path.getsize(f) > 128:          # an empty placeholder is just overwritten
+        os.makedirs(os.path.join(model.PORT_DIR, 'backup'), exist_ok=True)
+        shutil.move(f, os.path.join(model.PORT_DIR, 'backup', f'{w}_{time.strftime("%Y%m%d_%H%M%S")}.dds'))
 
 def portrait_set(m, i, dds_b64, png_b64=None):
     data = base64.b64decode(dds_b64); w = _pid(m, i)
     import struct
     if len(data) != 233392 or data[:4] != b'DDS ' or data[84:88] != b'DXT5' or struct.unpack('<II', data[12:20]) != (340, 512) or struct.unpack('<I', data[28:32])[0] != 10:
         raise ValueError('not a 512x340 DXT5 .dds with 10 mip levels')
-    os.makedirs(PORT_DIR, exist_ok=True); _backup_portrait(w)
-    open(os.path.join(PORT_DIR, f'{w}.dds'), 'wb').write(data)
+    os.makedirs(model.PORT_DIR, exist_ok=True); _backup_portrait(w)
+    open(os.path.join(model.PORT_DIR, f'{w}.dds'), 'wb').write(data)
     if png_b64:
-        os.makedirs(os.path.join(PORT_DIR, 'src'), exist_ok=True); open(os.path.join(PORT_DIR, 'src', f'{w}.png'), 'wb').write(base64.b64decode(png_b64))
+        os.makedirs(os.path.join(model.PORT_DIR, 'src'), exist_ok=True); open(os.path.join(model.PORT_DIR, 'src', f'{w}.png'), 'wb').write(base64.b64decode(png_b64))
     # Ensure database flags allow the silhouette portrait hook to trigger
     p = int(i); d = m.d; changed = False
     if d.player_get(p, 'fwFd') == 0:
@@ -292,6 +544,99 @@ def portrait_set(m, i, dds_b64, png_b64=None):
 
 def portrait_remove(m, i):
     w = _pid(m, i)
-    if not os.path.isfile(os.path.join(PORT_DIR, f'{w}.dds')): raise ValueError('he has no custom portrait')
+    f = os.path.join(model.PORT_DIR, f'{w}.dds')
+    if not os.path.isfile(f) or os.path.getsize(f) <= 128: raise ValueError('he has no custom portrait')
     _backup_portrait(w)
+    open(f, 'wb').close()          # keep an empty placeholder so the emulator still tracks him (otherwise he would show another player's picture)
     return f'Portrait removed for {_label(m, int(i))}. Restart the game.'
+
+
+# ---------------- Daily Faceoff sync
+def dfo_preview(m, refresh=True):
+    """Download the Daily Faceoff lines (or use the saved copy) and work out what each team would look like. Changes nothing."""
+    import dfosync
+    data, info = dfosync.fetch_all(refresh); plans = dfosync.plan_all(m, data); m._dfo_plans = plans
+    teams = []
+    for tri in sorted(plans):
+        p = plans[tri]
+        teams.append({k: p.get(k) for k in ('tri', 'name', 'status', 'reason', 'updated', 'changed', 'notes', 'lines')})
+    return {'teams': teams, 'info': info}
+
+def dfo_apply(m, tris):
+    """Apply the planned Daily Faceoff lines for the chosen teams to the open roster (not saved until you save)."""
+    plans = getattr(m, '_dfo_plans', None)
+    if not plans: raise ValueError('Fetch the Daily Faceoff lines first.')
+    done = []; failed = []
+    for tri in tris:
+        p = plans.get(tri)
+        if not p or p['status'] != 'ok': failed.append(f"{tri}: {p['reason'] if p else 'no plan'}"); continue
+        try: set_lines(m, tri, p['F'], p['D'], p['G'], p['special']); done.append(tri)
+        except Exception as e: failed.append(f'{tri}: {e}')
+    return {'applied': len(done), 'teams': done, 'failed': failed}
+
+
+_INSTALL_PS1 = r'''param([string]$Game)
+$enc = [Text.Encoding]::GetEncoding(28591)
+Write-Host "NHL 24 PC - Roster install (__TITLE__)"
+Write-Host "Close the game first."
+if (-not $Game) { $Game = Read-Host 'Game folder (the one that contains "user"), e.g. D:\Games\NHL 24' }
+$Game = $Game.Trim('"')
+$sd = Join-Path $Game 'user\home\1000\savedata\CUSA37933'
+if (-not (Test-Path $sd)) { Write-Host "Could not find $sd"; exit 1 }
+Write-Host ""
+for ($i = 0; $i -le 9; $i++) {
+  $p = Join-Path $sd "RosterCustom$i"
+  $state = if (Test-Path $p) { 'IN USE (will be backed up and replaced)' } else { 'empty' }
+  Write-Host ("  Custom Roster {0} (slot {1}): {2}" -f ($i + 1), $i, $state)
+}
+$n = Read-Host "`nInstall into which Custom Roster number (1-10)?"
+if ($n -notmatch '^(10|[1-9])$') { Write-Host 'Enter a number from 1 to 10.'; exit 1 }
+$slot = [int]$n - 1
+$dst = Join-Path $sd "RosterCustom$slot"
+if (Test-Path $dst) {
+  $bk = Join-Path $sd ("RosterBackups\before_roster_slot$slot" + '_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
+  New-Item -ItemType Directory $bk -Force | Out-Null
+  Copy-Item "$dst\*" $bk -Recurse
+  Write-Host "Existing roster backed up to $bk"
+  Remove-Item $dst -Recurse -Force
+}
+Copy-Item (Join-Path $PSScriptRoot 'slot') $dst -Recurse
+foreach ($f in 'INDEX', 'NAME') {
+  $fp = Join-Path $dst $f
+  $s = $enc.GetString([IO.File]::ReadAllBytes($fp)).Replace('__SRC__', "RosterCustom$slot")
+  [IO.File]::WriteAllBytes($fp, $enc.GetBytes($s))
+}
+Write-Host "Installed as Custom Roster $n. Start the game and load it from Custom Rosters."
+'''
+_INSTALL_TXT = r'''NHL 24 PC - __TITLE__
+================================
+A full custom roster. Close the game first.
+
+Quick way: double-click install-roster.bat, enter your game folder, pick which Custom Roster slot (1-10) to install into.
+An existing roster in that slot is backed up first (savedata\RosterBackups).
+
+By hand: copy the 'slot' folder to  <game>\user\home\1000\savedata\CUSA37933\RosterCustomN  (N = 0-9, slot number = roster number - 1)
+and change the text __SRC__ to RosterCustomN inside the INDEX and NAME files (a text editor that keeps the file bytes, not Notepad).
+'''
+
+def export_package(m, title=''):
+    """The saved slot of the open roster as an easy-to-share zip: the slot files + an installer that asks for the game folder and a free
+    Custom Roster slot. Only what is on disk is packed, so unsaved edits must be saved first. -> (filename, zip bytes)"""
+    import zipfile, datetime, re
+    if m.edited: raise ValueError('There are unsaved edits. Save first, then export: the package contains what is saved.')
+    src = os.path.join(model.SAVES, m.slot)
+    if not os.path.isfile(os.path.join(src, 'DATA')): raise ValueError('slot not found on disk: ' + m.slot)
+    today = datetime.date.today().isoformat()
+    t = re.sub(r'[^A-Za-z0-9 _.-]+', '', title or '').strip().replace(' ', '-'); t = re.sub('-+', '-', t)
+    name = 'NHL24-Roster-' + today + ('-' + t if t else '')
+    label = (title.strip() + ' ' if title.strip() else 'Roster ') + today
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        for root, _, files in os.walk(src):
+            for f in files:
+                full = os.path.join(root, f); rel = os.path.relpath(full, src).replace(os.sep, '/')
+                z.write(full, name + '/slot/' + rel)
+        z.writestr(name + '/install-roster.ps1', '\ufeff' + _INSTALL_PS1.replace('__SRC__', m.slot).replace('__TITLE__', label).replace('\n', '\r\n'))
+        z.writestr(name + '/install-roster.bat', '@echo off\r\npowershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install-roster.ps1"\r\npause\r\n')
+        z.writestr(name + '/INSTALL.txt', _INSTALL_TXT.replace('__SRC__', m.slot).replace('__TITLE__', label).replace('\n', '\r\n'))
+    return name + '.zip', buf.getvalue()

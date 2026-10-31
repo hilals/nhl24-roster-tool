@@ -17,7 +17,7 @@ def need():
 def meta():
     return {'slots': model.list_slots(), 'writable': model.WRITABLE, 'xf': model.xf_catalog(),
             'teams': sorted(model.sync.TRI_TEAM0), 'skater_attrs': model.SKATER_ATTRS, 'goalie_attrs': model.GOALIE_ATTRS,
-            'loaded': STATE['m'].slot if STATE['m'] else None}
+            'loaded': STATE['m'].slot if STATE['m'] else None, 'paths': model.PATH_INFO}
 
 def status():
     m = STATE['m']
@@ -46,6 +46,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, ops.portrait_info(need(), int(tail)))
                 if u.path == '/api/meta': return self.send(200, meta())
                 if u.path == '/api/status': return self.send(200, status())
+                if u.path == '/api/paths': return self.send(200, model.PATH_INFO)
                 if u.path == '/api/backups': return self.send(200, {'backups': model.list_backups()})
                 if u.path == '/api/players':
                     L, n = need().search(q.get('q', ''), q.get('team', ''), q.get('pos', ''), q.get('nhl', '1') == '1', int(q.get('limit', 1000)), q.get('sort', 'ovr'), q.get('dir', 'desc') == 'desc', q.get('lvl') or None)
@@ -54,7 +55,12 @@ class H(BaseHTTPRequestHandler):
                     m = need(); b_ = ops.export_csv(m).encode('utf-8-sig')
                     self.send_response(200); self.send_header('Content-Type', 'text/csv; charset=utf-8'); self.send_header('Content-Length', str(len(b_)))
                     self.send_header('Content-Disposition', 'attachment; filename="%s_players.csv"' % m.slot); self.end_headers(); self.wfile.write(b_); return
-                if u.path == '/api/realcheck': return self.send(200, ops.realcheck(need()))
+                if u.path == '/api/exportpkg':
+                    fn, b_ = ops.export_package(need(), q.get('title', ''))
+                    self.send_response(200); self.send_header('Content-Type', 'application/zip'); self.send_header('Content-Length', str(len(b_)))
+                    self.send_header('Content-Disposition', 'attachment; filename="%s"' % fn); self.end_headers(); self.wfile.write(b_); return
+                if u.path == '/api/realcheck': return self.send(200, ops.realcheck(need(), q.get('refresh', '1') != '0'))
+                if u.path == '/api/dfo': return self.send(200, ops.dfo_preview(need(), q.get('refresh', '1') != '0'))
                 if u.path.startswith('/api/lines/'): return self.send(200, ops.lines_state(need(), u.path.rsplit('/', 1)[1]))
                 if u.path == '/api/teams': return self.send(200, {'teams': need().teams()})
                 if u.path.startswith('/api/team/'): return self.send(200, need().team(u.path.rsplit('/', 1)[1]))
@@ -67,7 +73,12 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         try:
             b = self.body()
+            if u.path == '/api/browse': return self.send(200, {'path': model.browse_folder()})      # waits for the person; do not hold the lock
             with LOCK:
+                if u.path == '/api/setpaths':
+                    if STATE['m'] and STATE['m'].edited: return self.send(409, {'error': 'There are unsaved edits. Save or discard them first.'})
+                    info = model.set_saves_folder(b.get('path', '')); STATE['m'] = None
+                    return self.send(200, {**info, 'slots_list': model.list_slots(), 'meta': meta()})
                 if u.path == '/api/load':
                     if STATE['m'] and STATE['m'].edited and not b.get('force'):
                         return self.send(409, {'error': 'There are unsaved edits. Save or discard them first.'})
@@ -78,11 +89,14 @@ class H(BaseHTTPRequestHandler):
                     res = model.copy_roster(b['source'], b['target'])
                     if m and b['target'] == m.slot: STATE['m'] = model.Model(m.slot)
                     return self.send(200, {**res, **status()})
+                if u.path == '/api/realcreate': return self.send(200, {**ops.create_missing(need(), b.get('api_ids', [])), **status()})
+                if u.path == '/api/dfoapply': return self.send(200, {**ops.dfo_apply(need(), b.get('teams', [])), **status()})
+                if u.path == '/api/realmoves': return self.send(200, {**ops.apply_moves(need(), b.get('ids', [])), **status()})
                 if u.path == '/api/trade': return self.send(200, {'message': ops.trade(need(), int(b['a']), int(b['b'])), **status()})
                 if u.path == '/api/replace': return self.send(200, {'message': ops.replace(need(), int(b['out']), int(b['in'])), **status()})
                 if u.path == '/api/create':
                     pid, msg = ops.create(need(), b); return self.send(200, {'message': msg, 'id': pid, **status()})
-                if u.path.startswith('/api/lines/'): return self.send(200, {'message': ops.set_lines(need(), u.path.rsplit('/', 1)[1], b['F'], b['D'], b['G']), **status()})
+                if u.path.startswith('/api/lines/'): return self.send(200, {'message': ops.set_lines(need(), u.path.rsplit('/', 1)[1], b['F'], b['D'], b['G'], b.get('special')), **status()})
                 if u.path.startswith('/api/portrait/'):
                     pid = int(u.path.rsplit('/', 1)[1]); m = need()
                     msg = ops.portrait_remove(m, pid) if b.get('remove') else ops.portrait_set(m, pid, b['dds'], b.get('png'))
