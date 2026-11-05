@@ -640,6 +640,8 @@ def export_package(m, title=''):
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
         for root, _, files in os.walk(src):
             for f in files:
+                if f.startswith('.') or '.bak' in f or f.endswith('.dds') or f.endswith('.tmp') or f == 'config.json':
+                    continue
                 full = os.path.join(root, f); rel = os.path.relpath(full, src).replace(os.sep, '/')
                 z.write(full, name + '/slot/' + rel)
         z.writestr(name + '/install-roster.ps1', '\ufeff' + _INSTALL_PS1.replace('__SRC__', m.slot).replace('__TITLE__', label).replace('\n', '\r\n'))

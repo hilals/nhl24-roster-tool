@@ -1,15 +1,22 @@
-"""Unit tests for scripts/check_data_hygiene.py."""
+"""Unit tests for scripts/check_data_hygiene.py and export_package hygiene."""
 
-import unittest
+import io
 import os
 import sys
+import tempfile
+import unittest
+import zipfile
 
-# Add scripts directory to sys.path
+# Add repo directories to sys.path
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(REPO_ROOT, "scripts"))
+sys.path.insert(0, os.path.join(REPO_ROOT, "tool"))
+sys.path.insert(0, os.path.join(REPO_ROOT, "tool", "gui"))
 
-from check_data_hygiene import find_violations, normalize_path
+from check_data_hygiene import find_violations, normalize_path, MAX_FILE_SIZE_BYTES
+import model
+import ops
 
 
 class TestCheckDataHygiene(unittest.TestCase):
@@ -34,6 +41,52 @@ class TestCheckDataHygiene(unittest.TestCase):
         violations = find_violations(clean_files)
         self.assertEqual(violations, [], f"Unexpected violations for clean files: {violations}")
 
+    def test_config_json_detected(self):
+        configs = ["config.json", "tool/config.json", "deep/nested/config.json"]
+        violations = find_violations(configs)
+        violated_paths = [v[0] for v in violations]
+        self.assertEqual(sorted(violated_paths), sorted(configs))
+
+    def test_bak_files_and_directories_detected(self):
+        bak_files = [
+            "tool/lineup.py.bak_exact",
+            "tool/lineup.py.bak_exact2",
+            "something.bak",
+            "dir.bak/file.txt",
+            "path/to/file.bak_old",
+        ]
+        violations = find_violations(bak_files)
+        violated_paths = [v[0] for v in violations]
+        self.assertEqual(sorted(violated_paths), sorted(bak_files))
+
+    def test_roster_custom_folders_and_contents_detected(self):
+        roster_files = [
+            "RosterCustom0",
+            "RosterCustom4",
+            "RosterCustom4/DATA",
+            "RosterCustom4/INDEX",
+            "RosterCustom4/sce_sys/param.sfo",
+            "savedata/CUSA37933/RosterCustom5/DATA",
+            "RosterCustom4.bak_uniform_start",
+            "RosterCustom4.zip",
+        ]
+        violations = find_violations(roster_files)
+        violated_paths = [v[0] for v in violations]
+        self.assertEqual(sorted(violated_paths), sorted(roster_files))
+
+    def test_roster_backups_and_user_dirs_detected(self):
+        prohibited = [
+            "RosterBackups/before_gui_20261020",
+            "savedata/RosterBackups/backup.zip",
+            "user/home/1000/savedata/CUSA37933",
+            "user/portrait_override/56000.dds",
+            "roster.db",
+            "param.sfo",
+        ]
+        violations = find_violations(prohibited)
+        violated_paths = [v[0] for v in violations]
+        self.assertEqual(sorted(violated_paths), sorted(prohibited))
+
     def test_ea_dumps_detected(self):
         ea_files = [
             "data/ea.txt",
@@ -56,19 +109,6 @@ class TestCheckDataHygiene(unittest.TestCase):
         violated_paths = [v[0] for v in violations]
         self.assertEqual(sorted(violated_paths), sorted(scraped_files))
 
-    def test_saves_backups_and_portraits_detected(self):
-        prohibited = [
-            "RosterCustom4",
-            "user/portrait_override/56000.dds",
-            "savedata/param.sfo",
-            "RosterBackups/backup.zip",
-            "tool/lineup.py.bak_exact",
-            "roster.db",
-        ]
-        violations = find_violations(prohibited)
-        violated_paths = [v[0] for v in violations]
-        self.assertEqual(sorted(violated_paths), sorted(prohibited))
-
     def test_caches_and_logs_detected(self):
         cache_files = [
             "data/api32.txt",
@@ -87,6 +127,110 @@ class TestCheckDataHygiene(unittest.TestCase):
         violations = find_violations(cache_files)
         violated_paths = [v[0] for v in violations]
         self.assertEqual(sorted(violated_paths), sorted(cache_files))
+
+    def test_file_size_limit_detected(self):
+        file_sizes = {
+            "small_file.txt": 1024,
+            "normal_file.py": 100 * 1024,
+            "huge_data.bin": 6 * 1024 * 1024,  # 6 MB (> 5 MB)
+        }
+        violations = find_violations(list(file_sizes.keys()), file_sizes=file_sizes)
+        violated_paths = [v[0] for v in violations]
+        self.assertIn("huge_data.bin", violated_paths)
+        self.assertNotIn("small_file.txt", violated_paths)
+        self.assertNotIn("normal_file.py", violated_paths)
+
+
+class TestExportPackageHygiene(unittest.TestCase):
+    """Audit ops.export_package output in a temporary folder against the denylist."""
+
+    def setUp(self):
+        self.orig_saves = model.SAVES
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.saves_dir = os.path.join(self.temp_dir.name, "savedata")
+        model.SAVES = self.saves_dir
+
+        # Create a mock slot directory with standard roster files
+        self.slot_name = "RosterCustom5"
+        self.slot_dir = os.path.join(self.saves_dir, self.slot_name)
+        os.makedirs(os.path.join(self.slot_dir, "sce_sys"), exist_ok=True)
+
+        with open(os.path.join(self.slot_dir, "DATA"), "wb") as f:
+            f.write(b"MOCK_ROSTER_DATA_LZ4")
+        with open(os.path.join(self.slot_dir, "INDEX"), "wb") as f:
+            f.write(b"MOCK_INDEX_RosterCustom5")
+        with open(os.path.join(self.slot_dir, "NAME"), "wb") as f:
+            f.write(b"RosterCustom5")
+        with open(os.path.join(self.slot_dir, "sce_sys", "param.sfo"), "wb") as f:
+            f.write(b"MOCK_PARAM_SFO")
+        with open(os.path.join(self.slot_dir, "sce_sys", "icon0.png"), "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n")
+
+    def tearDown(self):
+        model.SAVES = self.orig_saves
+        self.temp_dir.cleanup()
+
+    def test_export_package_builds_clean_zip_without_denylisted_files(self):
+        class MockModel:
+            slot = self.slot_name
+            edited = set()
+
+        pkg_name, zip_bytes = ops.export_package(MockModel(), title="TestClean")
+        zip_path = os.path.join(self.temp_dir.name, pkg_name)
+        with open(zip_path, "wb") as f:
+            f.write(zip_bytes)
+
+        # Inspect zip contents
+        with zipfile.ZipFile(zip_path, "r") as z:
+            entries = z.namelist()
+
+        # Must include required installer files and slot files
+        self.assertTrue(any(e.endswith("/install-roster.ps1") for e in entries))
+        self.assertTrue(any(e.endswith("/install-roster.bat") for e in entries))
+        self.assertTrue(any(e.endswith("/INSTALL.txt") for e in entries))
+        self.assertTrue(any(e.endswith("/slot/DATA") for e in entries))
+        self.assertTrue(any(e.endswith("/slot/INDEX") for e in entries))
+        self.assertTrue(any(e.endswith("/slot/NAME") for e in entries))
+
+        # Check against the hygiene denylist:
+        # No portraits (.dds), backups (.bak), config.json, user dirs, or files > 5MB
+        for entry in entries:
+            norm = entry.lower()
+            self.assertFalse(norm.endswith(".dds"), f"Prohibited portrait (.dds) in export zip: {entry}")
+            self.assertFalse(".bak" in norm, f"Prohibited backup file in export zip: {entry}")
+            self.assertFalse(norm.endswith("config.json"), f"Prohibited config.json in export zip: {entry}")
+            self.assertFalse("rosterbackups" in norm, f"Prohibited RosterBackups in export zip: {entry}")
+            self.assertFalse("ea.txt" in norm or "ea300.txt" in norm, f"Prohibited EA data in export zip: {entry}")
+            self.assertFalse("nhlratings.txt" in norm or "ahl_rosters.txt" in norm, f"Prohibited scrape in export zip: {entry}")
+
+    def test_export_package_filters_out_rogue_files_in_slot(self):
+        # Place rogue files in the slot folder
+        with open(os.path.join(self.slot_dir, "portrait.dds"), "wb") as f:
+            f.write(b"ROGUE_PORTRAIT_DDS")
+        with open(os.path.join(self.slot_dir, "DATA.bak_old"), "wb") as f:
+            f.write(b"ROGUE_BACKUP_FILE")
+        with open(os.path.join(self.slot_dir, "config.json"), "wb") as f:
+            f.write(b'{"secret": "path"}')
+        with open(os.path.join(self.slot_dir, ".hidden"), "wb") as f:
+            f.write(b"HIDDEN")
+
+        class MockModel:
+            slot = self.slot_name
+            edited = set()
+
+        pkg_name, zip_bytes = ops.export_package(MockModel(), title="TestFilter")
+        zip_path = os.path.join(self.temp_dir.name, pkg_name)
+        with open(zip_path, "wb") as f:
+            f.write(zip_bytes)
+
+        with zipfile.ZipFile(zip_path, "r") as z:
+            entries = z.namelist()
+
+        entry_basenames = [os.path.basename(e) for e in entries]
+        self.assertNotIn("portrait.dds", entry_basenames)
+        self.assertNotIn("DATA.bak_old", entry_basenames)
+        self.assertNotIn("config.json", entry_basenames)
+        self.assertNotIn(".hidden", entry_basenames)
 
 
 if __name__ == "__main__":
