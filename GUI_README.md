@@ -44,6 +44,8 @@ The tool has a test suite. Nothing in the tests touches your game folder: the sa
 2. `python -m pytest` runs the whole suite (save-folder resolution, line-slot table, team mapping, writable slots, portrait placeholders).
 3. Optional: to also run the tests that read a real save, set the environment variable `NHL24_TEST_SAVE` to a **test** slot folder, for example `D:\Games\NHL 24\user\home\1000\savedata\CUSA37933\RosterCustom5`. Never use `RosterCustom4` (the Main slot) - the tests refuse to run on it. With the variable unset those tests are skipped, so the suite also passes on machines without the game.
 
+The suite also includes synthetic-fixture tests (`tests/test_synthetic_db.py`) that need no game and no `NHL24_TEST_SAVE`: they build a small fake database in memory (fake players on two fake teams, no EA data) and verify the database bit-field read/write and the line read/write round-trip on it. They run as part of step 2 on any machine.
+
 ## Troubleshooting
 - *"Python was not found"*: install Python (step 1) and run `run_gui.bat` again.
 - *"Port 8765 is already in use"*: an old copy is still running; close its window or run `taskkill /F /IM python.exe`.
