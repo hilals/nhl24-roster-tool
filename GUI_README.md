@@ -46,6 +46,8 @@ The tool has a test suite. Nothing in the tests touches your game folder: the sa
 
 The suite also includes synthetic-fixture tests (`tests/test_synthetic_db.py`) that need no game and no `NHL24_TEST_SAVE`: they build a small fake database in memory (fake players on two fake teams, no EA data) and verify the database bit-field read/write and the line read/write round-trip on it. They run as part of step 2 on any machine.
 
+The same checks (ruff, the data-hygiene check, and this test suite) run automatically in GitHub Actions on every pull request and on pushes to `main`.
+
 ## Troubleshooting
 - *"Python was not found"*: install Python (step 1) and run `run_gui.bat` again.
 - *"Port 8765 is already in use"*: an old copy is still running; close its window or run `taskkill /F /IM python.exe`.
