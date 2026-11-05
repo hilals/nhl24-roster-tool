@@ -167,10 +167,12 @@ def lines_state(m, tri):
     real = None; allr = None
     try: real = lineup.read_lines(m, tri); allr = lineup.read_all(m, tri)
     except Exception: real = None
+    try: problem = '' if real else lineup.explain_unreadable(m, tri)
+    except Exception: problem = ''
     if real: Fo, Do, Go = real['F'], real['D'], real['G']
     modes = [{'key': k, 'label': lineup.MODE[k][0], 'slots': SLOT_LABELS[k], 'values': allr[k]} for k in lineup.MODE_ORDER if k not in ('EVF', 'EVD')] if (real and allr) else None
     return {'team': tri, 'players': [{'id': s['id'], 'name': s['first'] + ' ' + s['last'], 'pos': s['pos'], 'ovr': s.get('ovr'), 'group': s['group'], 'dressed': s['dressed'], 'hand': 'R' if m.d.player_get(s['id'], 'GRkp') == 1 else 'L'} for s in players],
-            'default': {'F': Fo, 'D': Do, 'G': Go}, 'issues': issues, 'real_lines': bool(real), 'modes': modes}
+            'default': {'F': Fo, 'D': Do, 'G': Go}, 'issues': issues, 'real_lines': bool(real), 'lines_problem': problem, 'modes': modes}
 
 def set_lines(m, tri, F, D, G, special=None):
     if any(x is None for x in list(F) + list(D) + list(G)): raise ValueError('not enough players with an NHL roster row to fill 12 forwards, 6 defencemen and 2 goalies (this team has too few rows)')
