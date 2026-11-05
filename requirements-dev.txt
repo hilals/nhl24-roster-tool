@@ -1,0 +1,2 @@
+# Development only (not needed to run the GUI): pip install -r requirements-dev.txt
+pytest

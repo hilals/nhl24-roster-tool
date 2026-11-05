@@ -38,6 +38,12 @@ Select a player to change overall, role, potential, X-Factors (1 gold + silver s
 - **Export / import.** Export every player (ratings, role, potential, X-Factors, attributes) to CSV, edit in a spreadsheet, import with a preview. Id and name must match the open roster. Abilities this tool does not know are left alone.
 - **Game folder.** Shows where saves, backups and portraits are, and lets you change the game folder.
 
+## Running tests (for contributors)
+The tool has a test suite. Nothing in the tests touches your game folder: the save-dependent tests work on a temporary copy, in memory only, and are skipped when no test save is given.
+1. `pip install -r requirements-dev.txt` (installs `pytest`, only needed for development).
+2. `python -m pytest` runs the whole suite (save-folder resolution, line-slot table, team mapping, writable slots, portrait placeholders).
+3. Optional: to also run the tests that read a real save, set the environment variable `NHL24_TEST_SAVE` to a **test** slot folder, for example `D:\Games\NHL 24\user\home\1000\savedata\CUSA37933\RosterCustom5`. Never use `RosterCustom4` (the Main slot) - the tests refuse to run on it. With the variable unset those tests are skipped, so the suite also passes on machines without the game.
+
 ## Troubleshooting
 - *"Python was not found"*: install Python (step 1) and run `run_gui.bat` again.
 - *"Port 8765 is already in use"*: an old copy is still running; close its window or run `taskkill /F /IM python.exe`.
