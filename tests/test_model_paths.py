@@ -24,7 +24,10 @@ def model_state():
     yield
     for name, value in saved.items():
         if value is _MISSING:
-            delattr(model, name)
+            # model.py only creates GAME_DIR once a save folder is found, so on a machine
+            # without the game (CI) it may never have been set, even by the test
+            if hasattr(model, name):
+                delattr(model, name)
         else:
             setattr(model, name, value)
 
