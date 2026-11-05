@@ -56,3 +56,12 @@ threshold catches it. (The linear models are only trustworthy for realistic attr
 - Only one roster snapshot, and NHL players only. Small samples for RW and G.
 - Linear is an assumption. If you want a tighter fit, the next step is checking whether a non-linear or per-role term helps; I have not tried it.
 - Coefficients are properties of the data in the slot. Fitting them is fine to commit as our own numbers, but they would drift if the game ratings were updated.
+
+## Update: the shipped weights are non-negative
+The table above is the plain least-squares fit. It uses about 11 negative weights per skater position (compensating for correlated
+attributes), so raising an attribute could lower the derived overall. The shipped weights in `tool/ovr_calc.py` are a
+non-negative least-squares fit instead (monotonic, easier to explain). Cost: in-sample mean abs error 0.43-1.0 (C 0.85, LW 0.94,
+RW 0.98, LD 1.00, RD 0.66, G 0.43) and 91-99% within +-2 in cross-validation. Cross-validated pooled error percentiles:
+90% <= 2, 95% <= 3, 98% <= 4, 99% <= 5; 2.5% of players are off by 4+, 1.1% by 5+, 0.25% by 8+.
+So the shipped warning thresholds are **soft >= 5, loud >= 10** (not 4/8) to keep false alarms near 1%.
+Existing players keep their stored overall; the formula only supplies the size of an edit and the warning.
