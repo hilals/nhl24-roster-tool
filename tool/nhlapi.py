@@ -23,6 +23,8 @@ def fetch_all(progress=None):
     return res
 
 def load_cache(path):
+    if not os.path.isfile(path):
+        return {}
     if path.endswith('.json'):
         return json.load(open(path, encoding='utf8'))
     res = {}   # simple text format: TRI|id,first,last,num,pos,dob;...

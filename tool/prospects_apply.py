@@ -21,7 +21,9 @@ POOL_POS = {'C': 'C', 'L': 'LW', 'R': 'RW', 'D': 'D', 'G': 'G'}
 
 def load_drafts():
     out = []
-    for line in open(os.path.join(DATA, 'draft_picks.txt'), encoding='utf8'):
+    p = os.path.join(DATA, 'draft_picks.txt')
+    if not os.path.isfile(p): return out
+    for line in open(p, encoding='utf8'):
         if line.startswith('#') or line.count('|') < 8: continue
         y, ov, rd, tri, fi, la, pos, club, lg = line.rstrip('\n').split('|')[:9]
         out.append(dict(year=int(y), pick=int(ov), rnd=int(rd), tri=tri, first=fi, last=la, pos=pos, club=club, league=lg))
@@ -35,7 +37,9 @@ except OSError: pass
 
 def load_pool():
     out = []
-    for line in open(os.path.join(DATA, 'prospects.txt'), encoding='utf8'):
+    p = os.path.join(DATA, 'prospects.txt')
+    if not os.path.isfile(p): return out
+    for line in open(p, encoding='utf8'):
         p = line.rstrip('\n').split('|')
         if len(p) < 5: continue
         out.append(dict(tri=p[0], first=p[1], last=p[2], pos=POOL_POS.get(p[3], 'C'), dob=p[4]))

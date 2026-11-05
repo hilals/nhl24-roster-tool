@@ -25,12 +25,16 @@ GOALIE_HIDDEN = ['NSSF', 'vkBe', 'lIcv']
 def load_attrs():
     out = {}
     d = os.path.join(HERE, '..', 'data')
-    for l in open(os.path.join(d, 'ea.txt'), encoding='utf8'):
-        p = l.rstrip('\n').split('|')
-        if len(p) >= 9: out[int(p[0])] = [int(x) for x in p[8].split(',')]
-    for l in open(os.path.join(d, 'ea_attr_extra.txt'), encoding='utf8'):
-        p = l.rstrip('\n').split('|')
-        if len(p) == 2: out[int(p[0])] = [int(x) for x in p[1].split(',')]
+    p1 = os.path.join(d, 'ea.txt')
+    if os.path.isfile(p1):
+        for l in open(p1, encoding='utf8'):
+            p = l.rstrip('\n').split('|')
+            if len(p) >= 9: out[int(p[0])] = [int(x) for x in p[8].split(',')]
+    p2 = os.path.join(d, 'ea_attr_extra.txt')
+    if os.path.isfile(p2):
+        for l in open(p2, encoding='utf8'):
+            p = l.rstrip('\n').split('|')
+            if len(p) == 2: out[int(p[0])] = [int(x) for x in p[1].split(',')]
     for k, v in out.items(): out[k] = (v + [0] * 40)[:40]
     return out
 

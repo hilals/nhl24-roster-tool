@@ -284,8 +284,13 @@ def real_rosters(refresh=True):
             res, ch = refresh_real_rosters(); info.update(source='live', changes=ch, as_of=time.strftime('%Y-%m-%d %H:%M')); return res, info
         except Exception as e:
             info['warning'] = 'Could not download the current NHL rosters (%s). Using the saved snapshot instead, which may be out of date.' % (str(e) or type(e).__name__)
-    info['as_of'] = time.strftime('%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(API_TXT)))
-    return nhlapi.load_cache(API_TXT), info
+    if os.path.isfile(API_TXT):
+        info['as_of'] = time.strftime('%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(API_TXT)))
+        return nhlapi.load_cache(API_TXT), info
+    info['as_of'] = 'never'
+    if not info.get('warning'):
+        info['warning'] = 'No saved NHL roster snapshot found. Run the check with an internet connection to download current rosters.'
+    return {}, info
 
 def realcheck(m, refresh=True):
     """Real NHL rosters (downloaded fresh each time, saved snapshot as fallback) vs the open roster: who is not on his real NHL team."""
@@ -409,6 +414,7 @@ def create_missing(m, api_ids):
     import nhlapi, json
     from ahl_apply import Ahl
     api = nhlapi.load_cache(API_TXT); recs = {r[0]: (t, r) for t, pl in api.items() for r in pl}
+    if not recs: return {'done': 0, 'failed': ['No saved NHL roster snapshot available. Run the check with an internet connection first.'], 'log': []}
     if getattr(m, '_real', None) is None: realcheck(m, refresh=False)
     real = m._real; d = m.d; ea = _ea_table(); log = []; failed = []; done = 0
     try: hands = {int(k): v for k, v in json.load(open(HANDS_JSON, encoding='utf8')).items()}
