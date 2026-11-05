@@ -138,3 +138,13 @@ Still unknown (needs game testing or a deeper decode, out of scope for this spik
   the `eGsL`/`yUAn` parallel row tables; the `misc 603+` baseline claim (no such teams in this save);
 - whether the scrambled "Circuit 2" numbering (duplicate Team 19) is in the base data or was written
   by a tool; confirmation of the 501/502 dual-name records.
+
+## Registry (plan item 07)
+
+The corrected ranges above are hard-coded in `tool/leagues.py` (plan item 07, issue #7):
+`LEAGUES` maps a key to a `League` (team-number bands, `playable` flag, notes), and the module
+provides `league_of(team_number)`, `teams_in(league_key, names=None)` and the `team0_of`/`number_of`
+helpers for the dXSB ↔ team0 off-by-one (team number = `dXSB` = team index + 1). Team numbers
+outside every band — 33–36, 269–270, 379–381, 426–500, 503–577, plus 0 (free agent), negatives
+and numbers above 577 — classify as the explicit `unknown` entry rather than a league. Before
+trusting the registry on a new game version, re-run `scripts/dump_leagues.py` on a test slot.
