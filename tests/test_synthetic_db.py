@@ -104,3 +104,62 @@ def test_line_roundtrip():
         # dressed rows keep the on flag (one-bit index 66), scratch rows do not
         on = [d.get(d.E, d.ef, base + r, DRESSED_TAG) for r in range(PLAYERS_PER_TEAM)]
         assert on[:20] == [1] * 20 and on[20:] == [0, 0]
+
+
+# --- hidden OTHER_TAGS columns (fix-lines-hidden-columns) ---------------------------------
+
+def _clear_tag(d, base, tag, rows=PLAYERS_PER_TEAM):
+    for r in range(base, base + rows):
+        d.put(d.E, d.ef, r, tag, 0)
+
+def _holders(d, base, tag):
+    return [r for r in range(base, base + PLAYERS_PER_TEAM) if d.get(d.E, d.ef, r, tag)]
+
+
+def test_read_works_when_hidden_columns_are_unheld():
+    blob, d = fresh(); m = StubModel(d)
+    expect = lineup.read_all(m, 0)
+    for t in slotmap.OTHER_TAGS: _clear_tag(d, 0, t)
+    assert lineup.explain_unreadable(m, 0) == ''
+    assert lineup.read_all(m, 0) == expect
+    lines = lineup.read_lines(m, 0)
+    assert lines is not None and len(lines['F']) == 12
+
+
+def test_read_fails_when_visible_column_unheld_or_doubled():
+    tag = lineup.F_TAGS[0]
+    blob, d = fresh(); m = StubModel(d)
+    _clear_tag(d, 0, tag)                                   # held by nobody
+    assert lineup.read_lines(m, 0) is None
+    assert tag in lineup.explain_unreadable(m, 0) and 'nobody' in lineup.explain_unreadable(m, 0)
+    blob, d = fresh(); m = StubModel(d)
+    d.put(d.E, d.ef, 20, tag, 1)                           # now held by two rows
+    assert lineup.read_lines(m, 0) is None
+    assert 'held by 2 players' in lineup.explain_unreadable(m, 0)
+    blob, d = fresh(); m = StubModel(d)
+    _clear_tag(d, 0, lineup.G_TAGS[0])                      # missing goalie holder
+    assert lineup.read_lines(m, 0) is None
+
+
+def test_read_fails_when_hidden_column_is_doubled():
+    blob, d = fresh(); m = StubModel(d)
+    t = slotmap.OTHER_TAGS[0]
+    d.put(d.E, d.ef, 20, t, 1)
+    assert len(_holders(d, 0, t)) == 2
+    assert lineup.read_all(m, 0) is None
+
+
+def test_set_all_roundtrip_with_unheld_hidden_columns():
+    blob, d = fresh(); m = StubModel(d)
+    for t in slotmap.OTHER_TAGS: _clear_tag(d, 0, t)
+    lines = lineup.read_lines(m, 0)
+    before = eglu_bytes(d)
+    assert lineup.set_all(m, 0, lines['F'], lines['D'], lines['G']) is not None
+    assert eglu_bytes(d) == before, 'rewriting the same lines must not change eGlu'
+    f2 = list(lines['F']); f2[0], f2[1] = f2[1], f2[0]
+    assert lineup.set_all(m, 0, f2, lines['D'], lines['G']) is not None
+    assert lineup.read_lines(m, 0)['F'] == f2
+    for t in slotmap.OTHER_TAGS: assert _holders(d, 0, t) == [], 'unheld hidden columns must stay unheld'
+    assert lineup.check_team(m, 0) == []
+    # the other team is untouched and still has its hidden columns
+    assert all(len(_holders(d, PLAYERS_PER_TEAM, t)) == 1 for t in slotmap.OTHER_TAGS)

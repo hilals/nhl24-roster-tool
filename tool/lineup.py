@@ -84,15 +84,34 @@ F_TAGS = list(MODE['EVF'][2])           # [L1 LW, L1 C, L1 RW, L2 LW, ...] same 
 D_TAGS = list(MODE['EVD'][2])           # [pair 1 LD, pair 1 RD, ...]
 ALL_TAGS = [t for k in MODE_ORDER for t in MODE[k][2]] + list(G_TAGS) + list(slotmap.OTHER_TAGS)
 
-def _tag_rows(tm):
-    """tag -> row for every slot column, or None when a column is not held exactly once on the team."""
+def _held(tm):
+    """tag -> rows holding it, for every slot column in ALL_TAGS."""
     held = {}
     for r in tm.rows():
         for b in tm.flags(r):
             if b in ALL_TAGS: held.setdefault(b, []).append(r)
-    if any(len(held.get(b, [])) != 1 for b in ALL_TAGS): return None
-    return {b: v[0] for b, v in held.items()}
+    return held
 
+def bad_columns(tm):
+    """Slot columns that make the team unreadable: {tag: number of holders}. A visible column (even strength, special teams,
+    goalies) must be held by exactly one row. The hidden OTHER_TAGS columns may be held by nobody (a team that never had them,
+    e.g. RC5 MTL) but not by several rows. Empty dict = readable."""
+    held = _held(tm); hidden = set(slotmap.OTHER_TAGS)
+    return {b: len(held.get(b, [])) for b in ALL_TAGS
+            if len(held.get(b, [])) != 1 and not (b in hidden and b not in held)}
+
+def _tag_rows(tm):
+    """tag -> row for every slot column that is held, or None when a visible column is not held exactly once (see bad_columns).
+    Hidden columns nobody holds are left out of the map; set_all leaves them untouched (fix-lines-hidden-columns)."""
+    if bad_columns(tm): return None
+    return {b: v[0] for b, v in _held(tm).items()}
+
+def explain_unreadable(m, tri):
+    """Human-readable reason read_all() would return None for this team, or '' when it is readable."""
+    bad = bad_columns(Team(m, tri))
+    if not bad: return ''
+    names = ', '.join('%s (%s)' % (b, 'held by nobody' if n == 0 else 'held by %d players' % n) for b, n in bad.items())
+    return 'these slot columns are not held by exactly one roster row: ' + names
 def _who(m, tm):
     who = {}
     for i in range(m.d.P.n):
@@ -153,6 +172,7 @@ def set_all(m, tri, F, D, G, special=None, log=print):
                 new[t] = i
     rest = [t for t in ALL_TAGS if t not in new]                      # roles nobody asked to change
     for t in rest:
+        if t not in old_row: continue                                 # hidden column nobody holds: stays unheld
         old = who.get(old_row[t])
         if old in rowp: new[t] = old
         elif old in heir: new[t] = heir[old]
@@ -244,6 +264,7 @@ def check_team(m, tri):
     rows = tm.rows()
     for b in tm.slots:
         n = sum(tm.g(r, b) for r in rows)
+        if n == 0 and b in slotmap.OTHER_TAGS: continue                # hidden column nobody holds: tolerated, same rule as _tag_rows
         if n != 1: bad.append(f'column {b} held {n}x')
     dressed = [r for r in rows if tm.g(r, tm.on)]
     if len(dressed) != 20: bad.append(f'{len(dressed)} dressed rows')

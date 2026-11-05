@@ -146,3 +146,4 @@ Decision: keep the local web UI (Python server + browser page); React/Flutter wo
 
 - 2026-11-04: planning package added: ROADMAP.md, AGENTS.md, issues/ (34 planned issues), scripts/publish_issues.py. Plan: multi-league support, lines for all leagues, AHL-first sync, X-Factor hover text, QoL features.
 - 2026-11-04 (data hygiene, issue 05): audited data/, created DATA_POLICY.md and data/README.md, untracked EA game data/ratings and scraped datasets, added scripts/check_data_hygiene.py with tests, updated tools for graceful degradation when optional cache files are missing.
+- 2026-11-05 (fix-lines-hidden-columns): Lines window no longer warns when only the hidden OTHER_TAGS columns are held by nobody (RC5 MTL); visible columns held 0x or 2x, and hidden columns held 2x, still count as unreadable. set_all leaves unheld hidden columns unheld. The warning now names the bad columns. What the hidden columns do is still unknown; nothing was assumed about them.
