@@ -1,0 +1,125 @@
+"""Deterministic synthetic TDB builder for DB / lineup tests (plan item 35, issue #36).
+
+See docs/synthetic-fixture-spike.md: sections (a)/(b) list the tables and
+field tags the code needs and the fixture invariants (role-aware dealing),
+and section (c) lists the header bytes that are not code-determined and are
+therefore zeroed here. The result is a test fixture only - it is NOT a
+loadable game save (no chunk chain, no LZ4 frame, no metadata chunk, no
+INDEX/NAME files). Never pass it to nhlsave.Roster or the game.
+"""
+import struct
+
+import lineup
+import nhlsave
+from rostermod import DB
+
+TEAMS = (0, 1)                     # team0 indices; player dXSB / dbBW = team0 + 1
+PLAYERS_PER_TEAM = 22              # 20 dressed rows + 2 scratch rows
+PLAYER_ID0 = 900001                # fake wBIz ids, far above any real player
+KEY_ID0 = 500001                   # fake ZBac key ids
+DRESSED = 20                       # dressed rows are 0-19 per team; 20-21 are scratch
+DRESSED_TAG = 'TOnD'               # made-up one-bit "dressed" column, placed at one-bit index 66 - the slot the code reads as the on flag (lineup.py:16); its real tag is unknown (spike doc, section b)
+FILLER_TAGS = tuple('ft%02d' % i for i in range(49))
+NAME_OFFSETS = (51, 76)            # first / last name byte offsets in a ubPc record (rostermod.py:37-38)
+NAME_LEN = 25
+
+
+def _specs():
+    """(tag, record size, record count, fields) for all 52 tables of the blob.
+
+    Fields are (name, bit offset, width); type is always 3 = integer, the only
+    type the code discriminates (edb.py:28). The bit layouts are ours: each
+    table's own field list is what DB parses (spike doc, sections a-c), and
+    the 49 filler tables exist only because load_by_tag walks all 52
+    directory entries (edb.py:33-39).
+    """
+    n = PLAYERS_PER_TEAM * len(TEAMS)
+    onebit = list(lineup.ALL_TAGS)[:66] + [DRESSED_TAG] + list(lineup.ALL_TAGS)[66:]
+    eglu = [('dXSB', 0, 8), ('toWX', 8, 8), ('XSWT', 16, 24), ('sVRt', 40, 8)]
+    eglu += [(t, 48 + j, 1) for j, t in enumerate(onebit)]
+    return [
+        ('ubPc', 104, n, [('wBIz', 4, 24), ('dXSB', 28, 8), ('dbBW', 36, 8),
+                          ('sVRt', 44, 8), ('TBmW', 52, 2), ('dXei', 54, 1)]),
+        ('ZBac', 8, n, [('ykFq', 0, 24), ('vfEq', 24, 24)]),
+        ('eGlu', 18, n, eglu),
+    ] + [(tag, 1, 0, ()) for tag in FILLER_TAGS]
+
+
+def _roles_by_row():
+    """dressed row -> role tags it holds (spike doc, section b).
+
+    EVF tags to rows 0-11, EVD to 12-17, G tags to 18-19, the other 74
+    round-robin. Plain round-robin over all 94 tags would give the G tags
+    (ALL_TAGS indices 85/86) to rows 5/6, which hold forward slots, and
+    set_all would reject the duplicate F/G players (lineup.py:129).
+    """
+    f, df, g = lineup.F_TAGS, lineup.D_TAGS, lineup.G_TAGS
+    rows = {r: [] for r in range(DRESSED)}
+    for i, t in enumerate(f):
+        rows[i].append(t)
+    for i, t in enumerate(df):
+        rows[12 + i].append(t)
+    for i, t in enumerate(g):
+        rows[18 + i].append(t)
+    skip = set(f) | set(df) | set(g)
+    for j, t in enumerate(t for t in lineup.ALL_TAGS if t not in skip):
+        rows[j % DRESSED].append(t)
+    return rows
+
+
+def make_synthetic_db():
+    """Build the synthetic TDB blob (deterministic; see module docstring)."""
+    specs = _specs()
+    placed = []
+    off = 0
+    for spec in specs:
+        placed.append((spec, off))
+        off += 40 + 16 * len(spec[3]) + spec[2] * spec[1] + 4
+    blob = bytearray(0x1b8 + off)  # zeroed; unvalidated bytes stay zero (spike doc, section c)
+
+    for i, (spec, o) in enumerate(placed):
+        tag, rs, n, fields = spec
+        a = 0x1b8 + o  # absolute table address; the directory stores o, the offset from the table base 0x1b8 (edb.py:34)
+        struct.pack_into('<4sI', blob, 0x18 + 8 * i, tag.encode('latin1'), o)  # directory (edb.py:22)
+        struct.pack_into('<I', blob, a + 8, rs)                                # record size (edb.py:5)
+        struct.pack_into('<H', blob, a + 20, n)                                # cap (edb.py:6)
+        struct.pack_into('<H', blob, a + 22, n)                                # rec_cnt (edb.py:6)
+        struct.pack_into('<I', blob, a + 28, len(fields))                      # nf (edb.py:7)
+        for j, (name, foff, bits) in enumerate(fields):
+            f = a + 40 + 16 * j
+            struct.pack_into('<II', blob, f, 3, foff)                          # type 3, bit offset (edb.py:10)
+            blob[f + 8:f + 12] = name.encode('latin1')
+            struct.pack_into('<I', blob, f + 12, bits)                         # width
+
+    d = DB(blob)
+    roles = _roles_by_row()
+    for i in range(d.P.n):
+        t0 = i // PLAYERS_PER_TEAM
+        local = i % PLAYERS_PER_TEAM
+        d.player_put(i, 'wBIz', PLAYER_ID0 + i)
+        d.player_put(i, 'dXSB', t0 + 1)
+        d.player_put(i, 'dbBW', t0 + 1)
+        d.player_put(i, 'sVRt', local + 1)
+        d.player_put(i, 'TBmW', 1)
+        d.player_put(i, 'dXei', 0)
+        # one eGlu roster row per player; row i is the row of player i
+        d.put(d.E, d.ef, i, 'dXSB', t0)
+        d.put(d.E, d.ef, i, 'toWX', 1)
+        d.put(d.E, d.ef, i, 'XSWT', KEY_ID0 + i)
+        d.put(d.E, d.ef, i, 'sVRt', local + 1)
+        d.put(d.E, d.ef, i, DRESSED_TAG, 1 if local < DRESSED else 0)
+        for tag in roles.get(local, []):
+            d.put(d.E, d.ef, i, tag, 1)
+        # ZBac key i belongs to player i (rostermod.py:46, 52-59)
+        d.put(d.L, d.lf, i, 'ykFq', PLAYER_ID0 + i)
+        d.put(d.L, d.lf, i, 'vfEq', KEY_ID0 + i)
+
+    for i in range(d.P.n):
+        o = d.P.rec0 + i * d.P.rs
+        first = 'Test%02d' % (i + 1)
+        last = 'Skater%02d' % (i + 1)
+        blob[o + NAME_OFFSETS[0]:o + NAME_OFFSETS[0] + NAME_LEN] = first.encode('latin1').ljust(NAME_LEN, b'\0')
+        blob[o + NAME_OFFSETS[1]:o + NAME_OFFSETS[1] + NAME_LEN] = last.encode('latin1').ljust(NAME_LEN, b'\0')
+
+    nhlsave.update_tdb_crcs(blob)  # fills every CRC field the way a real save gets them (nhlsave.py:28)
+    return blob
