@@ -38,3 +38,4 @@ Files here are published to GitHub by `scripts/publish_issues.py`. After publish
 | 32 | [Packaging: one-click Windows distribution](32-packaging-one-click-windows-distribution.md) | M5 Packaging and release |
 | 33 | [In-game verification checklist and results log](33-in-game-verification-checklist-and-results-log.md) | M5 Packaging and release |
 | 34 | [Global player search and filters across leagues](34-global-player-search-and-filters-across-leagues.md) | M1 Multi-league core |
+| 35 | [Tests: synthetic save fixture and line round-trip](35-synthetic-save-fixture-and-line-round-trip-tests.md) | M0 Foundations |
