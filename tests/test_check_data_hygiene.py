@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.join(REPO_ROOT, "tool", "gui"))
 
 from check_data_hygiene import find_violations, normalize_path, MAX_FILE_SIZE_BYTES
 import model
+import nhlapi
 import ops
 
 
@@ -231,6 +232,40 @@ class TestExportPackageHygiene(unittest.TestCase):
         self.assertNotIn("DATA.bak_old", entry_basenames)
         self.assertNotIn("config.json", entry_basenames)
         self.assertNotIn(".hidden", entry_basenames)
+
+
+class TestMissingCacheDegradation(unittest.TestCase):
+    """Verify that absent cache files degrade gracefully without exceptions."""
+
+    def test_nhlapi_load_cache_on_missing_path(self):
+        missing_txt = os.path.join(REPO_ROOT, "data", "nonexistent_cache_test.txt")
+        missing_json = os.path.join(REPO_ROOT, "data", "nonexistent_cache_test.json")
+
+        self.assertFalse(os.path.exists(missing_txt))
+        self.assertFalse(os.path.exists(missing_json))
+
+        # Must return empty dict with no exception
+        res_txt = nhlapi.load_cache(missing_txt)
+        self.assertEqual(res_txt, {})
+
+        res_json = nhlapi.load_cache(missing_json)
+        self.assertEqual(res_json, {})
+
+    def test_ops_real_rosters_with_missing_cache(self):
+        orig_api_txt = ops.API_TXT
+        try:
+            missing_path = os.path.join(REPO_ROOT, "data", "nonexistent_api32_test.txt")
+            self.assertFalse(os.path.exists(missing_path))
+            ops.API_TXT = missing_path
+
+            # With refresh=False, must not attempt download and must return empty result without error
+            rosters, info = ops.real_rosters(refresh=False)
+            self.assertEqual(rosters, {})
+            self.assertEqual(info.get("source"), "saved")
+            self.assertEqual(info.get("as_of"), "never")
+            self.assertTrue(len(info.get("warning", "")) > 0)
+        finally:
+            ops.API_TXT = orig_api_txt
 
 
 if __name__ == "__main__":
