@@ -3,7 +3,7 @@ import os, sys, shutil, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.abspath(os.path.join(HERE, '..'))
 sys.path.insert(0, TOOL)
-import nhlsave, sync, eaattr, newplayers
+import nhlsave, sync, eaattr, newplayers, ovr_calc
 from rostermod import DB
 import verify_crc
 
@@ -317,6 +317,7 @@ class Model:
         s['xf'] = {'gold': gold, 'silver': [c for c in sil if c]}
         s['xf_slots'] = {'silver': len(GOALIE_SILVER if kind == 'G' else SKATER_SILVER)}
         s['pot_raw'] = self.g(kind, r, 'mBef')
+        s['ovr_check'] = self.ovr_check(i, s['ovr'], s['attrs'])
         s['role_labels'] = role_labels(kind, s['pos'])
         s['bio'] = {'number': d.player_get(i, 'sVRt'), 'birth_year': d.player_get(i, 'qFnd') + 1900,
                     'draft_year': d.player_get(i, 'YKzW') + 1900, 'draft_round': d.player_get(i, 'ccjU'), 'draft_pick': d.player_get(i, 'tTfW')}
@@ -333,6 +334,22 @@ class Model:
         if key in self.snap:
             off = T.rec0 + r * T.rs; self.d.db[off:off + T.rs] = self.snap.pop(key)
         self.edited.discard(i); self.log = [l for l in self.log if l[0] != i]
+
+    def ovr_check(self, i, ovr, attrs):
+        """Derived overall (our own approximation, tool/ovr_calc.py) and a non-blocking warning when `ovr` is far from it."""
+        kind, _ = self.rows(i); pos = POS.get(self.d.player_get(i, 'gkKW'), '?')
+        try: return {'derived': ovr_calc.derive_ovr(kind, pos, attrs), 'warning': ovr_calc.check_ovr(kind, pos, ovr, attrs)}
+        except ValueError: return {'derived': None, 'warning': None}
+
+    def preview_ovr(self, i, attrs, typed=None):
+        """What the overall would be after changing `attrs` (a partial {attribute: value} dict) with the delta rule, plus the warning.
+        Nothing is changed. If `typed` is given it is used as the overall instead (and checked)."""
+        kind, r = self.rows(i)
+        if not kind: raise ValueError('player has no rating row')
+        cols = eaattr.GOALIE if kind == 'G' else eaattr.SKATER; pos = POS.get(self.d.player_get(i, 'gkKW'), '?')
+        old = {k: self.g(kind, r, c) for k, c in cols.items()}; new = {**old, **{k: int(v) for k, v in attrs.items() if k in cols}}
+        cur = self.g(kind, r, 'hFLF'); ovr = int(typed) if typed is not None else ovr_calc.apply_delta(cur, pos, old, new)
+        return {'ovr': ovr, **self.ovr_check(i, ovr, new)}
 
     def edit(self, i, ch):
         kind, r = self.rows(i)
@@ -362,6 +379,7 @@ class Model:
             if len(sil) > len(silver_cols): raise ValueError(f'at most {len(silver_cols)} silver abilities for this player type')
         self._snapshot(kind, r)
         changes = []
+        old_attrs = {k: d.get(T, f, r, c) for k, c in cols.items()}
         if 'attrs' in ch:
             deltas = []
             for k, v in ch['attrs'].items():
@@ -372,6 +390,13 @@ class Model:
                 dm = sum(deltas) / len(deltas)
                 for c in hidden:
                     if c in f: d.put(T, f, r, c, eaattr._clamp(d.get(T, f, r, c) + dm))
+        if 'ovr' not in ch and 'attrs' in ch and kind:
+            # Delta rule: an existing player keeps his stored overall; an attribute edit moves it by the change in our derived value,
+            # so the stored number does not go stale. Only edited players are touched. Falls back to leaving it alone if unknown.
+            try:
+                pos = POS.get(d.player_get(i, 'gkKW'), '?'); new_attrs = {k: d.get(T, f, r, c) for k, c in cols.items()}
+                ch = {**ch, 'ovr': ovr_calc.apply_delta(d.get(T, f, r, 'hFLF'), pos, old_attrs, new_attrs)}
+            except ValueError: pass
         if 'ovr' in ch:
             old = d.get(T, f, r, 'hFLF')
             if old != int(ch['ovr']): d.put(T, f, r, 'hFLF', int(ch['ovr'])); changes.append(f'overall {old}->{int(ch["ovr"])}')

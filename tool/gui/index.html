@@ -30,6 +30,8 @@ label.f input,label.f select{color:var(--ink);font-size:14px}
 .attrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 14px}
 .attr{display:grid;grid-template-columns:1fr 62px;gap:6px;align-items:center}.attr span{font-size:13px}.attr input{width:62px;text-align:right}
 .attr.chg input{border-color:var(--accent)}
+.ovrwarn{margin:8px 0 0;padding:8px 12px;border-radius:8px;font-size:13px}.ovrwarn.soft{background:var(--warnbg);color:var(--warn)}.ovrwarn.loud{background:var(--badbg);color:var(--bad);font-weight:600;border:1px solid var(--bad)}
+.ovrnote{color:var(--mute);font-size:12px;margin-top:2px}
 h3{margin:18px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
 .xf label.f span.g{color:var(--gold)}
 .bar{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
@@ -352,20 +354,30 @@ function render(){
   <div class="sub">${p.team||((p.parent?p.parent+({pros:' prospect',ahl:' AHL',other:' rights'}[p.lvl]||'')+' · ':'')+(p.club||'no NHL team'))} · ${p.pos} · age ${p.age} · #${p.bio.number} · born ${p.bio.birth_year} · drafted ${p.bio.draft_year} (round ${p.bio.draft_round}, pick ${p.bio.draft_pick})</div>
   <div style="margin-top:6px"><label class="btnlike" for="pPick" title="Choose an image file from your computer to use as this player's portrait">Upload photo</label><input type="file" id="pPick" accept="image/*" style="display:none"> <span class="sub">or drop an image anywhere on this panel, or paste one with Ctrl+V</span></div></div></div>
   <div class="grid2">
-    <label class="f">Overall<input id="ovr" type="number" min="40" max="99" value="${p.ovr}"></label>
+    <label class="f">Overall<input id="ovr" type="number" min="40" max="99" value="${p.ovr}"><span class="ovrnote" id="ovrNote">follows the attributes you edit</span></label>
     <label class="f">Role (word under POTENTIAL)<select id="role">${roles}</select></label>
     <label class="f">Potential tag<select id="pot">${['HIGH','MED','LOW'].map(t=>`<option${t===p.pot?' selected':''}>${t}</option>`).join('')}</select></label>
   </div>
+  <div class="ovrwarn" id="ovrWarn" style="display:none"></div>
   <h3>X-Factors</h3>
   <div class="grid2 xf"><label class="f"><span class="g">Gold (zone) ability</span><select id="gold">${abilOpts(p.kind,p.xf.gold)}</select></label>${sil}</div>
   <div class="sub" style="margin-top:6px">${g?'Goalies show one gold and up to 4 silver.':'Skaters show one gold and up to 5 silver.'} Only abilities the game itself uses are listed.</div>
   <h3>${g?'Goalie':'Skater'} attributes</h3><div class="attrs">${attrs}</div>
-  <div class="sub" style="margin-top:8px">Overall is stored separately from the attributes; the game does not recalculate it, so set both.</div>
+  <div class="sub" style="margin-top:8px">The game does not recalculate overall, so this tool does it for you: editing an attribute moves the overall by the change our own estimate of the formula predicts. You can still type an overall; a warning shows when it does not fit the attributes.</div>
   <div class="bar"><button class="primary" id="apply" title="Write the edits on this screen to the player in memory. Use Save in the top bar to write them to the game file.">Apply to this player</button><button id="rev" title="Discard the edits you made on this screen and reload the player's current values.">Undo changes to this player</button><button id="tradeBtn" title="Move this player to another team (opens a team picker). Dressed status and lines are fixed up for you.">Trade</button><button id="replBtn" title="Put a different player in this player's place on the roster, so the new one inherits the roster spot and lines.">Swap in another player</button><button id="relBtn" title="Release this player to free agency (opens a confirmation first).">Release</button><button id="portBtn" title="Add, replace or remove this player's portrait image.">Portrait</button></div>`;
   $('#pPick').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)doPortrait(f)};$('#pThumb').onclick=()=>$('#pPick').click();fillThumb();$('#relBtn').onclick=()=>doRelease();$('#portBtn').onclick=()=>doPortrait();$('#tradeBtn').onclick=()=>doTrade();$('#replBtn').onclick=()=>doReplace();
-  document.querySelectorAll('.attr input').forEach(i=>i.oninput=()=>i.parentElement.classList.toggle('chg',i.value!==i.dataset.orig));
+  document.querySelectorAll('.attr input').forEach(i=>i.oninput=()=>{i.parentElement.classList.toggle('chg',i.value!==i.dataset.orig);ovrPreview(false)});
+  $('#ovr').oninput=()=>ovrPreview(true);showOvrWarn(p.ovr_check&&p.ovr_check.warning);
   $('#apply').onclick=apply;$('#rev').onclick=async()=>{try{const r=await api('/api/player/'+SEL,{revert:true});CUR=r.player;render();setStatus(r);refresh();say('Reverted')}catch(e){say(e.message,'err')}};
 }
+function showOvrWarn(w){const el=$('#ovrWarn');if(!el)return;el.style.display=w?'':'none';el.className='ovrwarn '+(w?w.level:'');el.textContent=w?(w.level==='loud'?'Warning: ':'Note: ')+w.message:''}
+let ovrTimer=null;
+// live overall: the server applies the same delta rule as the save (tool/ovr_calc.py), so there is one formula.
+function ovrPreview(typed){clearTimeout(ovrTimer);ovrTimer=setTimeout(async()=>{
+  const at={};document.querySelectorAll('.attr').forEach(el=>{at[el.dataset.k]=+el.querySelector('input').value});
+  try{const r=await api('/api/ovrpreview/'+SEL,typed?{attrs:at,ovr:+$('#ovr').value}:{attrs:at});
+    if(!typed){$('#ovr').value=r.ovr;$('#ovrNote').textContent='follows the attributes you edit'}else $('#ovrNote').textContent='typed by hand';
+    showOvrWarn(r.warning)}catch(e){}},150)}
 async function apply(){
   const p=CUR,ch={};
   const ovr=+$('#ovr').value;if(ovr!==p.ovr)ch.ovr=ovr;
