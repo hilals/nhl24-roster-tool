@@ -7,7 +7,8 @@ Run on your own PC (uses your gh login):
     python scripts/publish_issues.py --repo hilals/nhl24-roster-tool --dry-run
     python scripts/publish_issues.py --repo hilals/nhl24-roster-tool
 
-Safe to re-run: issues whose title already exists are skipped (their number is reused for links).
+Safe to re-run: issues whose title already exists are skipped (their number is reused for links), and an existing
+project with the same title is reused instead of creating another board.
 Issue file format: a front-matter block (id, title, milestone, labels, depends) then a markdown body.
 Inside bodies, {#NN} is replaced by the real GitHub issue number of plan item NN.
 """
@@ -113,7 +114,13 @@ def main():
     if not a.no_project:
         try:
             owner = repo.split('/')[0]
-            pr = json.loads(gh('project', 'create', '--owner', owner, '--title', a.project_title, '--format', 'json'))
+            # reuse a project with the same title: re-running used to create a duplicate board each time
+            have = [x for x in json.loads(gh('project', 'list', '--owner', owner, '--limit', '100', '--format', 'json'))['projects']
+                    if x['title'] == a.project_title and not x.get('closed')]
+            if have:
+                pr = min(have, key=lambda x: x['number']); print('reusing project #%d' % pr['number'])
+            else:
+                pr = json.loads(gh('project', 'create', '--owner', owner, '--title', a.project_title, '--format', 'json'))
             for i in items:
                 gh('project', 'item-add', str(pr['number']), '--owner', owner, '--url', urls[i['id']])
             gh('project', 'link', str(pr['number']), '--owner', owner, '--repo', repo, check=False)
