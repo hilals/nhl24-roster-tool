@@ -5,7 +5,10 @@ Usage: python3 dfo_apply.py <slot> [--dry] [--teams ANA,BOS]   (without --dry th
 import sys, os, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, 'gui')); sys.path.insert(0, os.path.join(HERE, '..', 'data'))
 import model, sync, lineup, nhlapi
-from dfo_lines import LINES
+try:
+    from dfo_lines import LINES
+except ImportError:
+    LINES = {}
 from dfo_match import Matcher, norm
 
 DEFQ = {'F': 9, 'D': 4}

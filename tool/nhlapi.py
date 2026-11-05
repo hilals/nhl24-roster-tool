@@ -1,5 +1,5 @@
 """Fetch current NHL rosters from the public NHL web API (api-web.nhle.com)."""
-import json, urllib.request
+import os, json, urllib.request
 
 TEAMS = "ANA BOS BUF CAR CBJ CGY CHI COL DAL DET EDM FLA LAK MIN MTL NJD NSH NYI NYR OTT PHI PIT SEA SJS STL TBL TOR UTA VAN VGK WPG WSH".split()
 
@@ -23,6 +23,8 @@ def fetch_all(progress=None):
     return res
 
 def load_cache(path):
+    if not os.path.isfile(path):
+        return {}
     if path.endswith('.json'):
         return json.load(open(path, encoding='utf8'))
     res = {}   # simple text format: TRI|id,first,last,num,pos,dob;...

@@ -78,7 +78,7 @@ Decision: keep the local web UI (Python server + browser page); React/Flutter wo
 
 ## Open items / known limits
 - PORTRAITS OF CREATED PLAYERS: SOLVED 2026-10-29 (confirmed in game with Test B on MTL). Two causes: (1) the face/silhouette flags on created players (cleaned 2026-10-24, so the game now draws the silhouette slot for them); (2) the emulator (`texture_cache.cpp`, `DetectSelectedPlayerId`) only tracks "which player's card is open" for ids that have a `<id>.dds` file in `user/portrait_override`, so a created player without a file is invisible and it keeps showing the last known picture (Demidov's). Fix needs NO emulator change: an EMPTY `<id>.dds` placeholder makes the emulator track him and fall back to the grey silhouette. Tool: `model.ensure_portrait_placeholders` (every player with wBIz >= 56000), called after Save and after Copy; `tool/make_portrait_placeholders.py [slots]` for existing rosters (run 2026-10-29: 882 placeholder files); `portrait_info` ignores files <= 128 bytes; `portrait_remove` leaves a placeholder. NOT yet checked: native (base-game) players with no photo and no file may show a wrong picture the same way; if seen, add placeholders for them too (the emulator restart is needed after new files).
-- Power play / penalty kill slot columns still not decoded.
+- Power play / penalty kill slot columns: decoded 2026-10-30 (`tool/slotmap.py`). Remaining work is tracked in ROADMAP.md and the GitHub issues.
 - In-game verification (1.7, 2.5, 3.4) still not done for most roster work.
 - Minor roster items: Mitchell (ANA) / Melanson (SEA) affiliation, Texas AHL lines (one goalie row), Joe Fleming is RD in game (real RW).
 - Sharing: see Stage 4.
@@ -143,3 +143,6 @@ Decision: keep the local web UI (Python server + browser page); React/Flutter wo
   1. Updated newplayers.add_skater and add_goalie to explicitly set ywRO=1, dCnv=1, WlYF=0, mHoV=0, TBmW=1, pPaD=60019, CbNl=60019, zeroing all 3D cyberface customization fields (kKhd, zutv, CCKM, ROYS, ytAj, zQrx, SvcL, VpIM, FwSS, BXgY, DECd, IhDG, AQdN, tmHg, oUIh, qgwv, NDxv, Upwy) and xmja appearance flags (vwKT=0, DUUx=0).
   2. Updated gui/ops.portrait_set so uploading a portrait automatically enforces the same clean silhouette presentation attributes.
   3. Created and executed tool/fix_created_portraits.py across RosterCustom4, RosterCustom5, and RosterCustom6. All 252 created players batch-cleaned and saved with verified CRCs. Demidov (56838) now has a completely clean silhouette presentation matching Lane Hutson in all active slots.
+
+- 2026-11-04: planning package added: ROADMAP.md, AGENTS.md, issues/ (34 planned issues), scripts/publish_issues.py. Plan: multi-league support, lines for all leagues, AHL-first sync, X-Factor hover text, QoL features.
+- 2026-11-04 (data hygiene, issue 05): audited data/, created DATA_POLICY.md and data/README.md, untracked EA game data/ratings and scraped datasets, added scripts/check_data_hygiene.py with tests, updated tools for graceful degradation when optional cache files are missing.

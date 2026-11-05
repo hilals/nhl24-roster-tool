@@ -11,6 +11,8 @@ def load(path=None):
     """-> {norm('First Last'): dict(ovr, pos, team, nat, abilities, id, first, last, jersey)}"""
     path = path or os.path.join(HERE, '..', 'data', 'ea300.txt')
     out = {}
+    if not os.path.isfile(path):
+        return out
     for line in open(path, encoding='utf8'):
         p = line.rstrip('\n').split('|')
         if len(p) < 9: continue

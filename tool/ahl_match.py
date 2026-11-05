@@ -2,7 +2,10 @@
 import sys, os, collections, unicodedata, re
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, 'gui')); sys.path.insert(0, os.path.join(HERE, '..', 'data'))
 import model, sync, lineup, nhlapi
-from dfo_lines import LINES
+try:
+    from dfo_lines import LINES
+except ImportError:
+    LINES = {}
 from dfo_match import Matcher, norm
 
 # game AHL team (dXSB-1 index, tname) <-> roster file section
@@ -11,6 +14,7 @@ FIRST_ALIASES = {'jj': 'johnjason', 'tj': 'thomas', 'aj': 'andrew', 'dj': 'donal
 
 def load_ahl(path=None):
     path = path or os.path.join(HERE, '..', 'data', 'ahl_rosters.txt'); out = collections.OrderedDict(); cur = None
+    if not os.path.isfile(path): return out
     for line in open(path, encoding='utf8'):
         line = line.rstrip('\n')
         if line.startswith('=='): cur = line[2:].strip().split(' !')[0].strip(); out[cur] = []; continue

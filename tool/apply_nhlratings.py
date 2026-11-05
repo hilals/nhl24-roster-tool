@@ -12,7 +12,10 @@ SKIP = {'Jacob Fowler', 'Samuel Montembeault'}
 
 def load_nr():
     out = {}
-    for line in open(os.path.join(HERE, '..', 'data', 'nhlratings.txt'), encoding='utf8'):
+    p = os.path.join(HERE, '..', 'data', 'nhlratings.txt')
+    if not os.path.isfile(p):
+        return out
+    for line in open(p, encoding='utf8'):
         if line.startswith('#') or '|' not in line: continue
         n, o = line.rstrip('\n').rsplit('|', 1)
         try: out.setdefault(norm(n), []).append((n, int(o)))

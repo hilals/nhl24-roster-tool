@@ -42,7 +42,7 @@ Select a player to change overall, role, potential, X-Factors (1 gold + silver s
 - *"Python was not found"*: install Python (step 1) and run `run_gui.bat` again.
 - *"Port 8765 is already in use"*: an old copy is still running; close its window or run `taskkill /F /IM python.exe`.
 - *"Where is your NHL 24 game?" keeps appearing or "couldn't find any roster saves"*: pick the folder that has `user\home\<id>\savedata\<title id>\RosterCustom...` inside it (the game folder), or the folder holding the `RosterCustom` folders directly.
-- *Could not download the NHL rosters*: you are offline or the NHL site blocked the request; the check uses the last saved copy and says how old it is.
+- *Could not download the NHL rosters*: you are offline or the NHL site blocked the request; the check uses the last saved copy and says how old it is (or explains to connect and run the check if no prior copy exists).
 - Browse... does nothing: the folder window needs Python's tkinter; paste the path instead.
 
 ## Known limits

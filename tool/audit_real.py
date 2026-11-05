@@ -5,6 +5,9 @@ import model, nhlapi, lineup
 from dfo_match import Matcher, norm
 m = model.Model(sys.argv[1]); mt = Matcher(m); d = m.d
 api = nhlapi.load_cache(os.path.join(HERE, '..', 'data', 'api32.txt'))
+if not api:
+    print('No NHL roster data found in data/api32.txt. Run the GUI Tools check or nhlapi.py first.')
+    sys.exit(0)
 where = {}
 for tri, pl in api.items():
     for rec in pl: where[norm(rec[1] + rec[2])] = tri
