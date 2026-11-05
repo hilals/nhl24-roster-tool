@@ -79,7 +79,7 @@ touched on this code path):
   20 `MODES` entries, `G_TAGS` line 49, `OTHER_TAGS` line 50). They must
   resolve in `d.ef` exactly as the real-save check does
   (tests/test_real_save.py:38-45).
-- **The dressed bit is positional.** `Team` takes the 67st one-bit field of the
+- **The dressed bit is positional.** `Team` takes the 67th one-bit field of the
   table's field list as the "on" flag: `self.on = self.bits[66]` (lineup.py:16).
   In a real save the dressed column's tag is not in slotmap and is unknown to
   us, so the synthetic table uses a made-up tag `TOnD` (absent from every
@@ -93,9 +93,23 @@ touched on this code path):
 Fixture invariants the line round-trip depends on (per team, team0 = 0 and 1):
 20 dressed rows + 2 scratch rows, one `eGlu` row per player (`toWX` = 1), each
 row's `XSWT` → its `ZBac` row's `ykFq` → the player's `wBIz` (unique chain),
-every one of the 94 role columns held by exactly one of the 20 dressed rows
-(same well-formedness `_tag_rows` requires, lineup.py:87-94), dressed rows
-`on` = 1, scratch rows `on` = 0 and no role bits.
+dressed rows `on` = 1, scratch rows `on` = 0 and no role bits. Every one of
+the 94 role columns is held by exactly one of the 20 dressed rows (the same
+well-formedness `_tag_rows` requires, lineup.py:87-94), dealt role-aware rather
+than by plain round-robin:
+
+- the 12 `EVF` tags go to dressed rows 0-11, the 6 `EVD` tags to rows 12-17,
+  and the 2 `G_TAGS` to rows 18-19 (so the F / D / G players `read_lines`
+  returns are 20 distinct players — `set_all` rejects a dressed list with
+  duplicates at lineup.py:129);
+- the remaining 74 role tags go round-robin (tag index j → row j % 20) over
+  all 20 dressed rows.
+
+A plain round-robin over all 94 tags would not do: `ALL_TAGS` (lineup.py:85)
+puts `G_TAGS` at indices 85 and 86, so round-robin gives the goalie columns to
+rows 5 and 6, which already hold forward slots; `read_lines` would then return
+the same players in both `F` and `G`, and `set_all` would raise
+(lineup.py:129).
 
 ### Proof that `m.summary` is never called on a clean round-trip
 
@@ -166,18 +180,20 @@ def make_synthetic_db() -> bytearray:
   `ubPc` (6 fields, rs 104, 44 records), `ZBac` (2 fields, rs 8, 44), `eGlu`
   (99 fields: 4 multi-bit + 95 one-bit, rs 18, 44), then 49 filler tables
   (nf=0, cap=0, rs 1). Blob is ~10 KB.
-- `ubPc` field layout (bit offsets within the record): `wBIz` 0/24 (straddles
-  record bytes 0-2), `dXSB` 24/8, `dbBW` 32/8, `sVRt` 40/8, `TBmW` 48/2,
-  `dXei` 50/1. Names: first at bytes 51-75, last at 76-100, NUL-padded.
+- `ubPc` field layout (bit offsets within the record, chosen so two fields
+  straddle byte boundaries): `wBIz` 4/24 (starts mid-byte 0, ends mid-byte 3),
+  `dXSB` 28/8 (straddles bytes 3/4), `dbBW` 36/8, `sVRt` 44/8, `TBmW` 52/2,
+  `dXei` 54/1. Names: first at bytes 51-75, last at 76-100, NUL-padded.
 - `eGlu`: `dXSB` 0/8, `toWX` 8/8, `XSWT` 16/24, `sVRt` 40/8; one-bit fields
   start at bit 48, one bit each, in the order fixed in section (b).
 - `ZBac`: `ykFq` 0/24, `vfEq` 24/24.
 - Data: two teams (team0 0 and 1, `dXSB`/`dbBW` = 1 and 2), 22 players each —
   ids 900001+, jerseys 1+, fake names ("Test…/Skater…"); 20 dressed rows per
-  team holding all 94 role columns (round-robin over the 20 dressed rows), 2
-  scratch rows; 44 `ZBac` keys (ids 500001+) chained per the invariant in
-  section (b). All values are fixed constants; no randomness, no time —
-  rebuilding is byte-identical.
+  team holding all 94 role columns, dealt as in section (b): `EVF` tags to
+  dressed rows 0-11, `EVD` to 12-17, `G_TAGS` to 18-19, the other 74
+  round-robin over all 20; 2 scratch rows; 44 `ZBac` keys (ids 500001+)
+  chained per the invariant in section (b). All values are fixed constants; no
+  randomness, no time — rebuilding is byte-identical.
 - Construction order: write directory + headers + zeroed records → build
   `rostermod.DB` on the blob and set field values with `DB.put` (guarantees
   the writer and reader agree on bit order) → write name strings →
