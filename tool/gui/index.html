@@ -132,35 +132,35 @@ header .pill{white-space:nowrap;flex:none}
 </style></head><body>
 <header>
   <h1>NHL 24 <b>Roster Editor</b></h1>
-  <span class="tabs"><button id="tabP" class="on">Players</button><button id="tabT">Teams</button><button id="tabX">Tools</button></span>
+  <span class="tabs"><button id="tabP" class="on" title="Search and edit individual players">Players</button><button id="tabT" title="Browse NHL teams, check rosters and edit lines">Teams</button><button id="tabX" title="Roster checks, Daily Faceoff sync, player creation, CSV import, sharing and settings">Tools</button></span>
   <span class="spacer"></span>
   <label class="hl">Roster <select id="src"></select></label>
-  <button id="loadBtn">Load</button>
+  <button id="loadBtn" title="Load the selected roster slot from the game save">Load</button>
   <span id="loaded" class="pill">nothing loaded</span>
   <span class="vsep"></span>
   <span id="editedCount" class="pill">0 players edited</span>
   <label class="hl">Save to <select id="target"></select></label>
-  <button id="saveBtn" class="primary" disabled>Save</button>
-  <button id="discardBtn" disabled>Discard</button>
-  <button id="copyToggle" title="Copy a roster into another slot, or restore a backup">Copy…</button>
+  <button id="saveBtn" class="primary" disabled title="Write all pending edits to the save file (a backup is made first)">Save</button>
+  <button id="discardBtn" disabled title="Throw away all unsaved edits and reload from the save">Discard</button>
+  <button id="copyToggle" title="Copy a roster into another slot, or restore a backup">Copy</button>
 </header>
 <div id="copyPanel" class="panel" style="display:none;margin:10px 16px 0;padding:12px 14px">
   <b>Copy a roster into another slot</b> <span class="sub">(backs up the target first; you can also pick a backup to restore it)</span>
   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px">
     <label>Copy from <select id="copySrc"></select></label>
     <label>into <select id="copyDst"></select></label>
-    <button id="copyBtn" class="primary">Copy</button>
-    <button id="copyCancel">Cancel</button>
+    <button id="copyBtn" class="primary" title="Copy the chosen source roster into the chosen target slot (a backup is made first)">Copy</button>
+    <button id="copyCancel" title="Close without copying">Cancel</button>
   </div>
 </div>
 <div id="modal"></div>
 <div id="setup"><div class="box">
   <h2 id="setupTitle">Where is your NHL 24 game?</h2>
   <p id="setupSub">The editor needs to know where your roster saves live. Pick your NHL 24 game folder (the one that contains the <code>user</code> folder). You only do this once; the choice is remembered.</p>
-  <div class="pr"><input id="setupPath" placeholder="For example  D:\Games\NHL 24" spellcheck="false"><button id="setupBrowse">Browse…</button></div>
+  <div class="pr"><input id="setupPath" placeholder="For example  D:\Games\NHL 24" spellcheck="false"><button id="setupBrowse" title="Open a folder picker to choose your NHL 24 game folder">Browse</button></div>
   <div class="err" id="setupErr"></div>
   <details id="setupLookedBox"><summary>Where I already looked</summary><div id="setupLooked"></div></details>
-  <div class="acts"><button id="setupCancel">Cancel</button><button class="primary" id="setupGo">Use this folder</button></div>
+  <div class="acts"><button id="setupCancel" title="Close without changing the game folder">Cancel</button><button class="primary" id="setupGo" title="Use the folder typed above as your NHL 24 game folder">Use this folder</button></div>
 </div></div>
 <div id="msg" class="msg"></div>
 <main>
@@ -178,45 +178,45 @@ header .pill{white-space:nowrap;flex:none}
 </main>
 <main id="toolsMain">
   <nav id="toolsNav">
-    <button data-sec="check" class="on"><b>Check real rosters</b><span>Compare with the NHL, move or create players</span></button>
-    <button data-sec="dfo"><b>Sync with Daily Faceoff</b><span>Lines, power play and penalty kill</span></button>
-    <button data-sec="fix"><b>Fix roster problems</b><span>Lines and leftover players</span></button>
-    <button data-sec="create"><b>Create a player</b><span>New free agent, or take a spot</span></button>
-    <button data-sec="csv"><b>Export / import</b><span>Edit ratings in a spreadsheet</span></button>
-    <button data-sec="share"><b>Share roster</b><span>Zip with an installer</span></button>
-    <button data-sec="settings"><b>Game folder</b><span>Where your saves are found</span></button>
+    <button data-sec="check" title="Check rosters against the real NHL" class="on"><b>Check real rosters</b><span>Compare with the NHL, move or create players</span></button>
+    <button data-sec="dfo" title="Sync lines from Daily Faceoff"><b>Sync with Daily Faceoff</b><span>Lines, power play and penalty kill</span></button>
+    <button data-sec="fix" title="Repair rosters and lines"><b>Fix roster problems</b><span>Lines and leftover players</span></button>
+    <button data-sec="create" title="Create a new player"><b>Create a player</b><span>New free agent, or take a spot</span></button>
+    <button data-sec="csv" title="Export and import a CSV"><b>Export / import</b><span>Edit ratings in a spreadsheet</span></button>
+    <button data-sec="share" title="Share the tool with a friend"><b>Share roster</b><span>Zip with an installer</span></button>
+    <button data-sec="settings" title="Game folder and other settings"><b>Game folder</b><span>Where your saves are found</span></button>
   </nav>
   <div id="toolsBody">
   <section class="panel card tsec" data-sec="settings"><h3>Game folder</h3>
     <div class="sub">The editor reads and writes your NHL 24 roster saves here. Every save first copies what was there into the backups folder.</div>
     <div class="kv" id="pathsInfo"></div>
-    <div class="bar" style="margin-top:0"><button id="changeFolder">Change game folder…</button></div></section>
+    <div class="bar" style="margin-top:0"><button id="changeFolder" title="Pick a different NHL 24 game folder">Change game folder</button></div></section>
   <section class="panel card tsec" data-sec="share"><h3>Share roster</h3>
     <div class="sub">Makes a zip of the open roster as it is saved, named with today's date, with an installer: the person you send it to double-clicks <b>install-roster.bat</b>, enters their game folder and picks a free Custom Roster slot (their old roster in that slot is backed up first). Save your edits first, because the zip contains what is saved, not unsaved edits.</div>
-    <div class="bar" style="margin-top:0"><input id="shareTitle" placeholder="Optional name, e.g. Utah Mammoth + Roster Update" style="min-width:320px"><button id="shareBtn">Download zip</button></div>
+    <div class="bar" style="margin-top:0"><input id="shareTitle" placeholder="Optional name, e.g. Utah Mammoth + Roster Update" style="min-width:320px"><button id="shareBtn" title="Build a zip of the tool that you can give to someone else (contains no game data)">Download zip</button></div>
     <div id="shareOut" class="hint"></div></section>
   <section class="panel card tsec" data-sec="csv"><h3>Export / import CSV</h3>
     <div class="sub">Export every player of the open roster (ratings, role, potential, X-Factors, attributes) to a spreadsheet. Edit ovr, role, pot, gold, silver1-5 or attribute columns and import it back: you get a preview first, nothing is saved until you press Save.</div>
-    <div class="bar" style="margin-top:0"><a href="/api/export.csv"><button>Download CSV</button></a></div>
-    <div class="bar"><input type="file" id="csvFile" accept=".csv,text/csv"><button id="csvPrev">Preview import</button></div>
+    <div class="bar" style="margin-top:0"><a href="/api/export.csv"><button title="Download all players of the open roster as a CSV file you can edit and import again">Download CSV</button></a></div>
+    <div class="bar"><input type="file" id="csvFile" accept=".csv,text/csv"><button id="csvPrev" title="Show what the CSV would change, without changing anything yet">Preview import</button></div>
     <div id="csvOut"></div></section>
   <section class="panel card tsec on" data-sec="check"><h3>Check against the real NHL rosters</h3>
     <div class="sub">Downloads the current rosters of all 32 NHL teams (falls back to the last saved copy if that fails) and lists real NHL players who are on the wrong team in the open roster or missing from the game. Tick players, then <b>Move selected</b> (swaps each one with a same-position player who does not belong on that team) or <b>Create missing</b>. Nothing is saved until you press Save.</div>
-    <div class="bar" style="margin-top:0"><button id="rcBtn">Run check</button></div><div id="rcOut"></div></section>
+    <div class="bar" style="margin-top:0"><button id="rcBtn" title="Download the current NHL rosters and compare them with the game">Run check</button></div><div id="rcOut"></div></section>
   <section class="panel card tsec" data-sec="dfo"><h3>Sync lines from Daily Faceoff</h3>
     <div class="sub">Downloads the current line combinations of all 32 teams from dailyfaceoff.com and shows what each team would look like in the open roster. Nothing changes until you press <b>Apply</b>, and nothing is written to disk until you save as usual (a backup is made first).</div>
     <div class="issues" style="margin:8px 0"><b>Injured players will be scratched.</b> The game has no injuries, so players Daily Faceoff lists on injured reserve are left out of the lines and their slot goes to the best healthy player of that position on the team. If your roster has nobody else for a slot, the injured player is kept and flagged. Players Daily Faceoff lists as day-to-day stay in.</div>
     <div class="sub">Synced: forward lines, defence pairs, goalies, power play 1 and 2, penalty kill 1 and 2. The 4-man power play, penalty kill 3, 3-man penalty kill, 4 on 4, 3 on 3, extra attacker and shootout keep their current players (a player who stops dressing hands his roles to his replacement). Players Daily Faceoff lists who are not on that team in your roster are skipped and the slot is filled.</div>
-    <div class="bar" style="margin-top:0"><button id="dfoBtn">Download lines and preview</button></div><div id="dfoOut"></div></section>
+    <div class="bar" style="margin-top:0"><button id="dfoBtn" title="Download the latest lines from Daily Faceoff and show a preview; nothing is changed until you apply">Download lines and preview</button></div><div id="dfoOut"></div></section>
   <section class="panel card tsec" data-sec="fix"><h3>Fix roster problems</h3>
     <div class="sub">Two clean-up tools. Both only change the roster that is open; nothing is saved until you press Save.</div>
     <div class="cform">
       <div class="cg"><h4>Fix lines</h4>
         <div class="sub" style="margin:0 0 12px">Re-deals the default lines on every team the Teams tab flags (wrong number of dressed players, empty line spots).</div>
-        <button id="afBtn">Fix lines on flagged teams</button></div>
+        <button id="afBtn" title="Automatically rebuild the lines of every team that the check flagged">Fix lines on flagged teams</button></div>
       <div class="cg"><h4>Leftover NHL players</h4>
         <div class="sub" style="margin:0 0 12px">Finds real NHL players who are in the game but are neither on their NHL team nor on its farm team (AHL), for example free agents, and puts them on the farm team, because the game's NHL roster has no free spot for them. It also fixes the "owner" NHL club shown for players already on a farm team. You see a preview first.</div>
-        <button id="parkPrev">Send leftover NHL players to their farm team (preview)</button></div>
+        <button id="parkPrev" title="Preview moving NHL-owned players who are not on an NHL roster down to their farm team">Send leftover NHL players to their farm team (preview)</button></div>
       <div id="fixOut"></div>
     </div>
   </section>
@@ -240,8 +240,8 @@ header .pill{white-space:nowrap;flex:none}
       <div class="cg"><h4>Team spot</h4>
         <label class="opt"><input type="radio" name="cPlace" value="fa" checked><div><b>Free agent</b><span>No team yet. Put him on a team later with Trade / Replace on his player page.</span></div></label>
         <label class="opt"><input type="radio" name="cPlace" value="team"><div><b>Replace a player</b><span>He takes that player's roster spot (team, jersey number, line spot). The player he replaces becomes a free agent. Same position group only.</span></div></label>
-        <div id="cReplRow"><button id="cPick">Choose player to replace…</button><span id="cWho" class="pill">nobody chosen</span></div></div>
-      <div class="bar" style="margin:0"><button class="primary" id="cGo">Create player</button><span class="hint" style="padding:0">Nothing is saved until you press Save.</span></div>
+        <div id="cReplRow"><button id="cPick" title="Pick the existing player that the new player will take the place of">Choose player to replace</button><span id="cWho" class="pill">nobody chosen</span></div></div>
+      <div class="bar" style="margin:0"><button class="primary" id="cGo" title="Create the new player with the values above">Create player</button><span class="hint" style="padding:0">Nothing is saved until you press Save.</span></div>
     </div>
   </section>
   </div>
@@ -350,7 +350,7 @@ function render(){
   const roles=Object.entries(p.role_labels).map(([k,v])=>`<option value="${k}"${+k===p.role?' selected':''}>${k} — ${esc(v)}</option>`).join('');
   $('#detail').innerHTML=`<div class="phead"><div class="pthumb" id="pThumb" title="Click to upload a photo"><span>Upload<br>photo</span></div><div style="flex:1;min-width:0"><h2 style="margin-top:0">${esc(p.first)} ${esc(p.last)}</h2>
   <div class="sub">${p.team||((p.parent?p.parent+({pros:' prospect',ahl:' AHL',other:' rights'}[p.lvl]||'')+' · ':'')+(p.club||'no NHL team'))} · ${p.pos} · age ${p.age} · #${p.bio.number} · born ${p.bio.birth_year} · drafted ${p.bio.draft_year} (round ${p.bio.draft_round}, pick ${p.bio.draft_pick})</div>
-  <div style="margin-top:6px"><label class="btnlike" for="pPick">Upload photo…</label><input type="file" id="pPick" accept="image/*" style="display:none"> <span class="sub">or drop an image anywhere on this panel, or paste one with Ctrl+V</span></div></div></div>
+  <div style="margin-top:6px"><label class="btnlike" for="pPick" title="Choose an image file from your computer to use as this player's portrait">Upload photo</label><input type="file" id="pPick" accept="image/*" style="display:none"> <span class="sub">or drop an image anywhere on this panel, or paste one with Ctrl+V</span></div></div></div>
   <div class="grid2">
     <label class="f">Overall<input id="ovr" type="number" min="40" max="99" value="${p.ovr}"></label>
     <label class="f">Role (word under POTENTIAL)<select id="role">${roles}</select></label>
@@ -361,7 +361,7 @@ function render(){
   <div class="sub" style="margin-top:6px">${g?'Goalies show one gold and up to 4 silver.':'Skaters show one gold and up to 5 silver.'} Only abilities the game itself uses are listed.</div>
   <h3>${g?'Goalie':'Skater'} attributes</h3><div class="attrs">${attrs}</div>
   <div class="sub" style="margin-top:8px">Overall is stored separately from the attributes; the game does not recalculate it, so set both.</div>
-  <div class="bar"><button class="primary" id="apply">Apply to this player</button><button id="rev">Undo changes to this player</button><button id="tradeBtn">Trade…</button><button id="replBtn">Swap in another player…</button><button id="relBtn">Release…</button><button id="portBtn">Portrait…</button></div>`;
+  <div class="bar"><button class="primary" id="apply" title="Write the edits on this screen to the player in memory. Use Save in the top bar to write them to the game file.">Apply to this player</button><button id="rev" title="Discard the edits you made on this screen and reload the player's current values.">Undo changes to this player</button><button id="tradeBtn" title="Move this player to another team (opens a team picker). Dressed status and lines are fixed up for you.">Trade</button><button id="replBtn" title="Put a different player in this player's place on the roster, so the new one inherits the roster spot and lines.">Swap in another player</button><button id="relBtn" title="Release this player to free agency (opens a confirmation first).">Release</button><button id="portBtn" title="Add, replace or remove this player's portrait image.">Portrait</button></div>`;
   $('#pPick').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)doPortrait(f)};$('#pThumb').onclick=()=>$('#pPick').click();fillThumb();$('#relBtn').onclick=()=>doRelease();$('#portBtn').onclick=()=>doPortrait();$('#tradeBtn').onclick=()=>doTrade();$('#replBtn').onclick=()=>doReplace();
   document.querySelectorAll('.attr input').forEach(i=>i.oninput=()=>i.parentElement.classList.toggle('chg',i.value!==i.dataset.orig));
   $('#apply').onclick=apply;$('#rev').onclick=async()=>{try{const r=await api('/api/player/'+SEL,{revert:true});CUR=r.player;render();setStatus(r);refresh();say('Reverted')}catch(e){say(e.message,'err')}};
@@ -402,8 +402,8 @@ async function loadTeams(){
 }
 async function openTeam(t){
   TEAM=t;document.querySelectorAll('.trow:not(.hd)').forEach(el=>el.classList.toggle('sel',el.dataset.t===t));
-  try{const r=await api('/api/team/'+t);const G={F:'Forwards',D:'Defence',G:'Goalies'};let h=`<h2 style="margin:12px 10px 0">${t} <button id="linesBtn" style="font-size:12px;margin-left:10px">Edit lines…</button></h2><div class="sub" style="margin:0 10px">${r.players.length} players on the NHL roster · dressed ${r.dressed_skaters} skaters + ${r.dressed_goalies} goalies</div>`;
-    if(r.issues.length)h+='<div class="issues">'+r.issues.map(x=>'<div>⚠ '+esc(x)+'</div>').join('')+'<div style="margin-top:6px"><button id="fixBtn" style="font-size:12px">Fix lines</button> <small>re-deals the default 18 skaters + 2 goalies from the players who have roster rows</small></div></div>';
+  try{const r=await api('/api/team/'+t);const G={F:'Forwards',D:'Defence',G:'Goalies'};let h=`<h2 style="margin:12px 10px 0">${t} <button id="linesBtn" style="font-size:12px;margin-left:10px" title="Open the line editor for this team (forward, defence, goalie lines, power play and penalty kill)">Edit lines</button></h2><div class="sub" style="margin:0 10px">${r.players.length} players on the NHL roster · dressed ${r.dressed_skaters} skaters + ${r.dressed_goalies} goalies</div>`;
+    if(r.issues.length)h+='<div class="issues">'+r.issues.map(x=>'<div>⚠ '+esc(x)+'</div>').join('')+'<div style="margin-top:6px"><button id="fixBtn" style="font-size:12px" title="Rebuild the lines of this team automatically">Fix lines</button> <small>re-deals the default 18 skaters + 2 goalies from the players who have roster rows</small></div></div>';
     for(const g of ['F','D','G']){const L=r.players.filter(p=>p.group===g);const d=L.filter(p=>p.dressed).length;
       h+=`<div class="grp"><span>${G[g]}</span><span>${d} dressed of ${L.length}</span></div>`+L.map(p=>`<div class="prow${p.dressed?'':' off'}" data-id="${p.id}"><span class="dr" title="${p.dressed?'dressed':'not dressed (scratched)'}">${p.dressed?'●':'○'}</span><div>${esc(p.first)} ${esc(p.last)}${p.edited?' <span class="dot">●</span>':''}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('')}
     if(r.not_dressable.length)h+='<div class="grp"><span>On the team but without a roster row (cannot be dressed)</span></div>'+r.not_dressable.map(p=>`<div class="prow off" data-id="${p.id}"><span>–</span><div>${esc(p.first)} ${esc(p.last)}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('');
@@ -438,7 +438,7 @@ async function doPortrait(file){const p=CUR;let info;try{info=await api('/api/po
     <div class="grid2" style="margin-top:8px"><label class="f"><span class="g">Zoom</span><input type="range" id="pZoom" min="20" max="400" value="100"></label>
       <label class="f"><span class="g"><input type="checkbox" id="pBg"> Remove a plain background</span><input type="range" id="pTol" min="0" max="120" value="40"></label></div>
     <div class="sub">Drag the picture to move it. For the background option the colour of the top-left corner is used.</div>
-    <div class="bar"><button class="primary" id="pSave" disabled>Save portrait</button>${info.has?'<button id="pDel">Remove portrait</button>':''}<button id="mc">Close</button></div>
+    <div class="bar"><button class="primary" id="pSave" disabled title="Convert the chosen image and save it as the portrait of this player">Save portrait</button>${info.has?'<button id="pDel" title="Remove the portrait of this player and go back to the default silhouette">Remove portrait</button>':''}<button id="mc">Close</button></div>
 `);
   $('#mc').onclick=closeModal;
   const cv=$('#pCv'),cx=cv.getContext('2d',{willReadFrequently:true});let img=null,sc=1,base=1,ox=0,oy=0,bgc=[255,255,255];
@@ -468,7 +468,7 @@ async function doPortrait(file){const p=CUR;let info;try{info=await api('/api/po
   document.addEventListener('paste',e=>{const f=[...(e.clipboardData&&e.clipboardData.files||[])].find(x=>x.type.startsWith('image/'));if(!f)return;
     if($('#modal').style.display==='flex'){if(window._pasteHook&&$('#pCv')){e.preventDefault();window._pasteHook(f)}}else if(CUR&&$('#detail').querySelector('#pPick')){e.preventDefault();doPortrait(f)}})})();
 function doRelease(){const p=CUR;if(!p.team&&p.lvl!=='ahl'&&p.lvl!=='pros')return say('Only players with a roster row can be released.','warn');
-  modal(`<h3 style="margin-top:0">Release ${esc(p.first)} ${esc(p.last)}?</h3><div class="sub">He becomes a free agent (there is no way to delete a player from the game). A spare free agent of the same position takes his roster row, jersey and line spot so nothing is left empty. Use Discard before saving, or restore a backup, to undo.</div><div class="bar"><button class="primary" id="rgo">Release</button><button id="mc">Cancel</button></div>`);
+  modal(`<h3 style="margin-top:0">Release ${esc(p.first)} ${esc(p.last)}?</h3><div class="sub">He becomes a free agent (there is no way to delete a player from the game). A spare free agent of the same position takes his roster row, jersey and line spot so nothing is left empty. Use Discard before saving, or restore a backup, to undo.</div><div class="bar"><button class="primary" id="rgo" title="Release the player to free agency">Release</button><button id="mc">Cancel</button></div>`);
   $('#mc').onclick=closeModal;$('#rgo').onclick=async()=>{closeModal();try{opDone(await api('/api/release',{id:p.id}))}catch(e){say(e.message,'err')}}}
 function doTrade(){const p=CUR;if(!p.team&&p.lvl!=='ahl'&&p.lvl!=='pros')return say('Trades work between players that have a roster row (NHL / AHL / prospects).','warn');
   pickPlayer('Trade '+p.first+' '+p.last+' for…','Same position group. The two players swap teams, owning NHL clubs, jersey numbers and line spots.',GRP[p.pos],'nhl',async id=>{try{opDone(await api('/api/trade',{a:p.id,b:id}))}catch(e){say(e.message,'err')}})}
@@ -486,7 +486,7 @@ async function openLines(tri){
     modal(`<h3 style="margin-top:0">${tri} lines</h3><div class="sub">${note}</div>
       <h3>Forwards</h3><div class="lg">${F}</div><h3>Defence (3 pairs)</h3><div class="lg lg2">${D}</div><h3>Goalies</h3><div class="lg">${Gg}</div>
       ${r.modes?`<h3>Power play, penalty kill and extra lines</h3><div class="sub">Open a section to change it. Only the 20 players picked above can be used. A slot left on "(replacement takes over)" goes to whoever takes over the even-strength spot of the player who held it.</div>${SP}`:''}
-      <div class="bar"><button class="primary" id="lgo">Set lines</button><button id="mc">Cancel</button></div>`);
+      <div class="bar"><button class="primary" id="lgo" title="Apply the lines chosen above">Set lines</button><button id="mc">Cancel</button></div>`);
     const fillSp=()=>{const ids=[...document.querySelectorAll('.ls')].map(s=>+s.value);
       document.querySelectorAll('select.sp').forEach(s=>{const want=s.dataset.cur;
         s.innerHTML='<option value="">(replacement takes over)</option>'+ids.map(id=>`<option value="${id}">${esc(PL[id].name)} (${PL[id].pos} ${PL[id].hand} ${PL[id].ovr})</option>`).join('');
@@ -522,11 +522,11 @@ $('#shareBtn').onclick=async()=>{const o=$('#shareOut');o.textContent='Building 
 $('#csvPrev').onclick=async()=>{const f=$('#csvFile').files[0];if(!f)return say('Choose a CSV file first.','warn');CSVTEXT=await f.text();
   try{const r=await api('/api/import',{csv:CSVTEXT,apply:false});
     $('#csvOut').innerHTML=`<div class="sub" style="margin-top:8px">${r.players} player(s) would change${r.errors.length?', '+r.errors.length+' line(s) skipped':''}.</div>`+(r.errors.length?'<div class="issues">'+r.errors.map(x=>'<div>'+esc(x)+'</div>').join('')+'</div>':'')+
-      '<table class="tbl">'+r.changes.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(JSON.stringify(c.changes))}</td></tr>`).join('')+'</table>'+(r.players?'<div class="bar"><button class="primary" id="csvApply">Apply these changes</button></div>':'');
+      '<table class="tbl">'+r.changes.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(JSON.stringify(c.changes))}</td></tr>`).join('')+'</table>'+(r.players?'<div class="bar"><button class="primary" id="csvApply" title="Apply the previewed CSV changes to the open roster">Apply these changes</button></div>':'');
     if(r.players)$('#csvApply').onclick=async()=>{try{const a=await api('/api/import',{csv:CSVTEXT,apply:true});setStatus(a);say(a.players+' player(s) changed (not saved yet).'+(a.errors.length?' Problems: '+a.errors.join('; '):''),a.errors.length?'warn':'ok');$('#csvOut').innerHTML='';refresh()}catch(e){say(e.message,'err')}}}catch(e){say(e.message,'err')}};
 $('#afBtn').onclick=async()=>{try{const r=await api('/api/autofix',{});setStatus(r);say(r.message,r.failed.length?'warn':'ok');refresh();$('#fixOut').innerHTML=''}catch(e){say(e.message,'err')}};
 $('#parkPrev').onclick=async()=>{$('#fixOut').innerHTML='<div class="hint">Working… (about a minute)</div>';
-  try{const r=await api('/api/park',{apply:false});$('#fixOut').innerHTML=`<div class="sub">${r.moved} player(s) would be sent to their farm team, ${r.parent_fixes} farm-team player(s) would get the right owning NHL club.</div><div class="issues">${r.lines.map(x=>'<div>'+esc(x)+'</div>').join('')}</div>`+(r.moved||r.parent_fixes?'<div class="bar"><button class="primary" id="parkGo">Apply</button></div>':'');
+  try{const r=await api('/api/park',{apply:false});$('#fixOut').innerHTML=`<div class="sub">${r.moved} player(s) would be sent to their farm team, ${r.parent_fixes} farm-team player(s) would get the right owning NHL club.</div><div class="issues">${r.lines.map(x=>'<div>'+esc(x)+'</div>').join('')}</div>`+(r.moved||r.parent_fixes?'<div class="bar"><button class="primary" id="parkGo" title="Move the listed players to their farm teams">Apply</button></div>':'');
     if($('#parkGo'))$('#parkGo').onclick=async()=>{$('#fixOut').innerHTML='<div class="hint">Working…</div>';try{const a=await api('/api/park',{apply:true});setStatus(a);say(a.moved+' player(s) sent to their farm team (not saved yet).','ok');$('#fixOut').innerHTML='';refresh()}catch(e){say(e.message,'err')}}}catch(e){$('#fixOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}};
 const rc={rows:[],sel:new Set(),sort:'team',dir:1,q:'',kind:'move',info:null,busy:false};
 const rcKey=x=>x.id!=null?'p'+x.id:'a'+x.api_id;
@@ -554,9 +554,9 @@ function rcDraw(r,log){
   $('#rcOut').innerHTML=(log||'')+info+`<div class="rcsum">${r.checked} real NHL players checked: <b>${nw}</b> need a move, <b>${np}</b> are on their NHL club's farm team (no NHL roster spot), <b>${nm}</b> are missing from the game.</div>`
    +(np?'<div class="rcsum">"On farm team" is normal: the real NHL lists hold more players than the game\'s NHL teams have roster spots, so the extras are kept on the club\'s farm team (AHL). Nothing to fix there, and they cannot be moved.</div>':'')
    +(rc.rows.length?`<div class="rcbar"><input type="text" id="rcQ" placeholder="Filter by name or team…" value="${esc(rc.q)}">
-     <button class="chip" data-kind="move">Needs a move (${nw})</button><button class="chip" data-kind="missing">Missing (${nm})</button><button class="chip" data-kind="parked">On farm team (${np})</button><button class="chip" data-kind="all">All (${rc.rows.length})</button></div>
-     <div class="rcbar act"><button id="rcAll">Select all shown</button><button id="rcNone">Select none</button><span class="rcsum" id="rcCnt" style="margin:0 0 0 6px"></span>
-     <span style="flex:1"></span><button class="primary" id="rcMove" disabled>Move selected (0)</button><button class="primary" id="rcMake" disabled>Create missing (0)</button></div><div class="rcwrap" id="rcTbl"></div>`:'<div class="rcsum">Everything matches.</div>');
+     <button class="chip" data-kind="move" title="Players who play for another team in real life than in the game">Needs a move (${nw})</button><button class="chip" data-kind="missing" title="Real players who do not exist in the game yet">Missing (${nm})</button><button class="chip" data-kind="parked" title="Players already on their farm team">On farm team (${np})</button><button class="chip" data-kind="all" title="Show every row">All (${rc.rows.length})</button></div>
+     <div class="rcbar act"><button id="rcAll" title="Tick every row currently shown">Select all shown</button><button id="rcNone" title="Untick every row">Select none</button><span class="rcsum" id="rcCnt" style="margin:0 0 0 6px"></span>
+     <span style="flex:1"></span><button class="primary" id="rcMove" disabled title="Move the ticked players to the teams shown">Move selected (0)</button><button class="primary" id="rcMake" disabled title="Create the ticked players that are missing from the game">Create missing (0)</button></div><div class="rcwrap" id="rcTbl"></div>`:'<div class="rcsum">Everything matches.</div>');
   if(!rc.rows.length)return;
   const chips=()=>document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.dataset.kind===rc.kind));chips();
   document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{rc.kind=c.dataset.kind;chips();rcTable()});
@@ -615,7 +615,7 @@ function dfoDraw(r,extra){
     const lines=Object.entries(t.lines).map(([k,v])=>`<div><b>${esc(k)}</b>: ${v.map(row=>row.map(x=>esc(x)).join(' · ')).join('<br>&nbsp;&nbsp;&nbsp;')}</div>`).join('');
     return `<tr data-tri="${t.tri}"><td><input type="checkbox" class="dfoc" data-tri="${t.tri}"${dfo.sel.has(t.tri)?' checked':''}></td><td><b>${esc(t.tri)}</b> ${esc(t.name)}</td><td>${t.changed} slot(s) change</td><td>${bits.join('<br>')||'<span class="hint">no notes</span>'}<details><summary>Show the lines</summary>${lines}</details></td></tr>`}).join('');
   $('#dfoOut').innerHTML=(extra||'')+`<div class="rcsum">${info} ${ok.length} of ${r.teams.length} teams can be synced; <b>${ninj}</b> injured player(s) would be scratched.</div>
-    <div class="rcbar act"><button id="dfoAll">Select all</button><button id="dfoNone">Select none</button><span class="rcsum" id="dfoCnt" style="margin:0 0 0 6px"></span><span style="flex:1"></span><button id="dfoTxt" title="Readable report of the ticked teams">Export list (text)</button><button id="dfoCsv" title="One row per slot and note, opens in a spreadsheet">Export list (CSV)</button><button class="primary" id="dfoApply">Apply to open roster</button></div>
+    <div class="rcbar act"><button id="dfoAll" title="Tick every change">Select all</button><button id="dfoNone" title="Untick every change">Select none</button><span class="rcsum" id="dfoCnt" style="margin:0 0 0 6px"></span><span style="flex:1"></span><button id="dfoTxt" title="Readable report of the ticked teams">Export list (text)</button><button id="dfoCsv" title="One row per slot and note, opens in a spreadsheet">Export list (CSV)</button><button class="primary" id="dfoApply" title="Apply the ticked changes to the open roster (not saved to the file until you press Save)">Apply to open roster</button></div>
     <div class="rcwrap"><table>${rows}</table></div>`;
   const upd=()=>{document.querySelectorAll('.dfoc').forEach(c=>dfo.sel.has(c.dataset.tri)?c.checked=true:c.checked=false);$('#dfoCnt').textContent=dfo.sel.size+' team(s) selected';$('#dfoApply').textContent='Apply to open roster ('+dfo.sel.size+')';$('#dfoApply').disabled=!dfo.sel.size};
   document.querySelectorAll('.dfoc').forEach(c=>c.onchange=()=>{c.checked?dfo.sel.add(c.dataset.tri):dfo.sel.delete(c.dataset.tri);upd()});
