@@ -1,5 +1,5 @@
 """Fetch current NHL rosters from the public NHL web API (api-web.nhle.com)."""
-import json, urllib.request
+import os, json, urllib.request
 
 TEAMS = "ANA BOS BUF CAR CBJ CGY CHI COL DAL DET EDM FLA LAK MIN MTL NJD NSH NYI NYR OTT PHI PIT SEA SJS STL TBL TOR UTA VAN VGK WPG WSH".split()
 
