@@ -110,11 +110,14 @@ class H(BaseHTTPRequestHandler):
                     m = need(); STATE['m'] = model.Model(m.slot); return self.send(200, status())
                 if u.path == '/api/save':
                     res = need().save(b['target']); return self.send(200, {**res, **status()})
+                if u.path.startswith('/api/ovrpreview/'):
+                    return self.send(200, need().preview_ovr(int(u.path.rsplit('/', 1)[1]), b.get('attrs') or {}, b.get('ovr')))
                 if u.path.startswith('/api/player/'):
                     pid = int(u.path.rsplit('/', 1)[1]); m = need()
                     if b.get('revert'): m.revert(pid); ch = []
                     else: ch = m.edit(pid, b)
-                    return self.send(200, {'changes': ch, 'player': m.detail(pid), **status()})
+                    det = m.detail(pid)      # det['ovr_check'].warning = non-blocking "overall far from attributes" notice (tool/ovr_calc.py)
+                    return self.send(200, {'changes': ch, 'player': det, 'warning': det['ovr_check']['warning'], **status()})
             self.send(404, {'error': 'not found'})
         except Exception as e:
             traceback.print_exc(); self.send(400, {'error': str(e)})
