@@ -174,6 +174,17 @@ the anomaly (a row holding two tags) is fixed.
 - RC6: the same 11 non-NHL teams. The 9 NHL teams are a save-state property
   of RC5 only (they round-trip byte-identically on RC6).
 
+**How old the RC5 duplicates are** (measured on read-only copies of RC5's own backups,
+2026-11-06): 8 of the 9 NHL duplicate-line teams are already present in the oldest RC5
+backup (`before_copy_RosterCustom5_20261020_012236`, taken before the first GUI write to
+RC5), so they are old save state and not caused by the tool's recent edits; the backup
+taken just before the 2026-11-05 save has the same 23/9 round-trip split as the live slot.
+The ninth appears between the 2026-10-20 05:06 and 05:12 backups, when one previously
+unreadable NHL team became readable (readable NHL teams 31 -> 32); that is consistent
+with a lines repair made on RC5 that morning, but which operation did it is not known.
+For #10/#11: a repair that leaves a row holding two line tags is possible, so a write or
+repair path should check for duplicate holders before and after.
+
 ### Leagues where EVERY readable team round-trips byte-identically on both slots
 
 Enable these first (no-op writes): **czech (14/14)**, **swedish_2nd
