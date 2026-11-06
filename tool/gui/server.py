@@ -1,7 +1,7 @@
 """Local roster-editor server. Run:  python tool/gui/server.py   (opens http://127.0.0.1:8765). Standard library only."""
 import json, os, sys, threading, webbrowser, traceback
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, unquote
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import model, ops
@@ -9,6 +9,25 @@ import model, ops
 PORT = 8765
 LOCK = threading.Lock()
 STATE = {'m': None}
+
+STATIC_DIR = os.path.join(HERE, 'static')
+
+def static_path(rel):
+    """Map a /static/<path> request to a file inside tool/gui/static (issue #4).
+    Returns None for anything that could escape that directory: '..' (plain or
+    %-encoded), NUL, backslashes, absolute or drive-letter paths. The URL path
+    is decoded first, then the result is re-checked against its real path."""
+    rel = unquote(rel)
+    if not rel or '..' in rel or '\x00' in rel or '\\' in rel or rel.startswith('/'):
+        return None
+    p = os.path.realpath(os.path.join(STATIC_DIR, rel))
+    base = os.path.realpath(STATIC_DIR)
+    try:
+        if os.path.commonpath([p, base]) != base:
+            return None
+    except ValueError:
+        return None          # different drive letter (Windows)
+    return p if os.path.isfile(p) else None
 
 def need():
     if STATE['m'] is None: raise ValueError('no roster loaded yet')
@@ -40,6 +59,13 @@ class H(BaseHTTPRequestHandler):
                 if u.path in ('/', '/index.html'):
                     return self.send(200, open(os.path.join(HERE, 'index.html'), 'rb').read(), 'text/html; charset=utf-8')
                 if u.path == '/portrait.js': return self.send(200, open(os.path.join(HERE, 'portrait.js'), 'rb').read(), 'application/javascript')
+                if u.path.startswith('/static/'):
+                    fp = static_path(u.path[8:])
+                    if fp is None: return self.send(404, {'error': 'not found'})
+                    ct = ('text/css; charset=utf-8' if fp.endswith('.css')
+                          else 'application/javascript; charset=utf-8' if fp.endswith('.js')
+                          else 'application/octet-stream')
+                    return self.send(200, open(fp, 'rb').read(), ct)
                 if u.path.startswith('/api/portrait/'):
                     tail = u.path.rsplit('/', 1)[1]
                     if tail.endswith('.png'): return self.send(200, ops.portrait_png(need(), int(tail[:-4])), 'image/png')
