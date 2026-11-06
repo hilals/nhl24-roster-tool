@@ -49,6 +49,8 @@ The suite also includes synthetic-fixture tests (`tests/test_synthetic_db.py`) t
 
 The same checks (ruff, the data-hygiene check, and this test suite) run automatically in GitHub Actions on every pull request and on pushes to `main`.
 
+The UI code lives in `tool/gui/`: `index.html` is markup only, and its CSS/JS are served from `tool/gui/static/` (`app.css` + `js/*.js` classic scripts, at URLs like `/static/js/api.js`). The script load order matters (api → ui → players → teams → portraits → lines → tools; the page boots at the end of `tools.js`), which `tests/test_static_assets.py` checks along with the absence of inline `<style>`/`<script>` bodies.
+
 ## Troubleshooting
 - *"Python was not found"*: install Python (step 1) and run `run_gui.bat` again.
 - *"Port 8765 is already in use"*: an old copy is still running; close its window or run `taskkill /F /IM python.exe`.

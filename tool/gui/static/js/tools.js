@@ -1,0 +1,149 @@
+// tools tab
+const ROLES={F:{1:'Franchise',2:'Elite',3:'Top 6 F',4:'Top 9 F',5:'Bottom 6 F',6:'AHL Top 6 F',7:'AHL Bottom 6 F'},D:{1:'Franchise',2:'Elite',3:'Top 4 D',4:'Top 6 D',5:'7th D',6:'AHL Top 2 D'},G:{1:'Franchise',2:'Elite',3:'Starter',4:'Fringe Starter',5:'Backup'}};
+function fillRoles(){const g=GRP[$('#cPos').value];$('#cRole').innerHTML=Object.entries(ROLES[g]).map(([k,v])=>`<option value="${k}"${(g=='G'?5:6)==k?' selected':''}>${k} — ${v}</option>`).join('')}
+$('#cPos').onchange=()=>{fillRoles();CREPL=null;$('#cWho').textContent='nobody chosen'};fillRoles();
+$('#cDT').innerHTML='<option value="">—</option>'+['ANA','BOS','BUF','CGY','CAR','CHI','COL','CBJ','DAL','DET','EDM','FLA','LAK','MIN','MTL','NSH','NJD','NYI','NYR','OTT','PHI','PIT','SJS','SEA','STL','TBL','TOR','UTA','VAN','VGK','WSH','WPG'].map(t=>`<option>${t}</option>`).join('');
+let CREPL=null;
+$('#cPick').onclick=()=>pickPlayer('Which player does the new player replace?','He becomes a free agent; the new player gets his roster row. Use a spare, a scratch or an AHL / junior filler.',GRP[$('#cPos').value],'ahl',id=>{CREPL=id;api('/api/player/'+id).then(p=>$('#cWho').textContent=p.first+' '+p.last+' ('+(p.team||p.club)+')')});
+const placeTeam=()=>$('input[name=cPlace]:checked').value==='team';
+document.querySelectorAll('input[name=cPlace]').forEach(r=>r.onchange=()=>{$('#cReplRow').style.display=placeTeam()?'flex':'none'});
+$('#cGo').onclick=async()=>{if(placeTeam()&&CREPL===null)return say('Choose the player to replace first, or pick Free agent.','warn');
+  try{const r=await api('/api/create',{first:$('#cFirst').value,last:$('#cLast').value,pos:$('#cPos').value,dob:$('#cDob').value,number:$('#cNum').value,ovr:$('#cOvr').value,role:$('#cRole').value,pot:$('#cPot').value,
+      draft_year:$('#cDY').value,draft_pick:$('#cDP').value,draft_round:$('#cDR').value,draft_team:$('#cDT').value,replace_id:placeTeam()?CREPL:null});CREPL=null;$('#cWho').textContent='nobody chosen';setStatus(r);say(r.message+' (not saved yet)','ok');refresh()}catch(e){say(e.message,'err')}};
+document.querySelectorAll('#toolsNav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#toolsNav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tsec').forEach(s=>s.classList.toggle('on',s.dataset.sec===b.dataset.sec))});
+let CSVTEXT='';
+$('#shareBtn').onclick=async()=>{const o=$('#shareOut');o.textContent='Building the zip...';
+  try{const r=await fetch('/api/exportpkg?title='+encodeURIComponent($('#shareTitle').value));
+    if(!r.ok){const j=await r.json();throw new Error(j.error||r.statusText)}
+    const cd=r.headers.get('Content-Disposition')||'',fn=(cd.match(/filename="([^"]+)"/)||[])[1]||'roster.zip';
+    const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=fn;document.body.appendChild(a);a.click();a.remove();
+    o.textContent='Downloaded '+fn+'. Send that file; the installer is inside.'}
+  catch(e){o.textContent='';say(e.message,'warn')}};
+$('#csvPrev').onclick=async()=>{const f=$('#csvFile').files[0];if(!f)return say('Choose a CSV file first.','warn');CSVTEXT=await f.text();
+  try{const r=await api('/api/import',{csv:CSVTEXT,apply:false});
+    $('#csvOut').innerHTML=`<div class="sub" style="margin-top:8px">${r.players} player(s) would change${r.errors.length?', '+r.errors.length+' line(s) skipped':''}.</div>`+(r.errors.length?'<div class="issues">'+r.errors.map(x=>'<div>'+esc(x)+'</div>').join('')+'</div>':'')+
+      '<table class="tbl">'+r.changes.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(JSON.stringify(c.changes))}</td></tr>`).join('')+'</table>'+(r.players?'<div class="bar"><button class="primary" id="csvApply" title="Apply the previewed CSV changes to the open roster">Apply these changes</button></div>':'');
+    if(r.players)$('#csvApply').onclick=async()=>{try{const a=await api('/api/import',{csv:CSVTEXT,apply:true});setStatus(a);say(a.players+' player(s) changed (not saved yet).'+(a.errors.length?' Problems: '+a.errors.join('; '):''),a.errors.length?'warn':'ok');$('#csvOut').innerHTML='';refresh()}catch(e){say(e.message,'err')}}}catch(e){say(e.message,'err')}};
+$('#afBtn').onclick=async()=>{try{const r=await api('/api/autofix',{});setStatus(r);say(r.message,r.failed.length?'warn':'ok');refresh();$('#fixOut').innerHTML=''}catch(e){say(e.message,'err')}};
+$('#parkPrev').onclick=async()=>{$('#fixOut').innerHTML='<div class="hint">Working… (about a minute)</div>';
+  try{const r=await api('/api/park',{apply:false});$('#fixOut').innerHTML=`<div class="sub">${r.moved} player(s) would be sent to their farm team, ${r.parent_fixes} farm-team player(s) would get the right owning NHL club.</div><div class="issues">${r.lines.map(x=>'<div>'+esc(x)+'</div>').join('')}</div>`+(r.moved||r.parent_fixes?'<div class="bar"><button class="primary" id="parkGo" title="Move the listed players to their farm teams">Apply</button></div>':'');
+    if($('#parkGo'))$('#parkGo').onclick=async()=>{$('#fixOut').innerHTML='<div class="hint">Working…</div>';try{const a=await api('/api/park',{apply:true});setStatus(a);say(a.moved+' player(s) sent to their farm team (not saved yet).','ok');$('#fixOut').innerHTML='';refresh()}catch(e){say(e.message,'err')}}}catch(e){$('#fixOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}};
+const rc={rows:[],sel:new Set(),sort:'team',dir:1,q:'',kind:'move',info:null,busy:false};
+const rcKey=x=>x.id!=null?'p'+x.id:'a'+x.api_id;
+function rcVisible(){
+  const L=rc.rows.filter(x=>(rc.kind==='all'||rc.kind===x.kind)&&(!rc.q||(x.name+' '+x.team+' '+x.where+' '+(x.pos||'')).toLowerCase().includes(rc.q)));
+  const k=rc.sort;L.sort((a,b)=>(String(a[k]||'').localeCompare(String(b[k]||''),undefined,{sensitivity:'base'})*rc.dir)||a.name.localeCompare(b.name));return L}
+function rcCounts(){let mv=0,cr=0;rc.rows.forEach(x=>{if(rc.sel.has(rcKey(x)))x.kind==='missing'?cr++:mv++});return{mv,cr}}
+function rcTable(){
+  const V=rcVisible(),H=[['name','Player'],['pos','Pos'],['team','Should be on'],['where','Currently on']];
+  const SV=V.filter(x=>x.kind!=='parked');const allOn=SV.length&&SV.every(x=>rc.sel.has(rcKey(x)));
+  $('#rcTbl').innerHTML='<table><thead><tr><th style="width:30px;cursor:default"><input type="checkbox" id="rcHead"'+(allOn?' checked':'')+'></th>'+H.map(h=>`<th data-k="${h[0]}" class="${rc.sort===h[0]?'on':''}">${h[1]}${rc.sort===h[0]?(rc.dir>0?' ▲':' ▼'):''}</th>`).join('')+'</tr></thead><tbody>'
+   +V.map(x=>{const k=rcKey(x);return `<tr class="rcrow${rc.sel.has(k)?' on':''}${x.kind==='parked'?' parked':''}" data-key="${k}"><td>${x.kind==='parked'?'':'<input type="checkbox"'+(rc.sel.has(k)?' checked':'')+'>'}</td><td>${esc(x.name)}</td><td>${esc(x.pos||'')}</td><td>${esc(x.team)}</td><td class="${x.id==null?'miss':''}">${x.id==null?'not in the game':esc(x.where)}${x.kind==='parked'?' <span class="hint">- no NHL roster spot</span>':''}</td></tr>`}).join('')+'</tbody></table>';
+  const c=rcCounts();$('#rcMove').textContent='Move selected ('+c.mv+')';$('#rcMove').disabled=rc.busy||!c.mv;
+  $('#rcMake').textContent='Create missing ('+c.cr+')';$('#rcMake').disabled=rc.busy||!c.cr;
+  $('#rcCnt').textContent=V.length+' shown, '+(c.mv+c.cr)+' selected';
+  $('#rcHead').onchange=e=>{SV.forEach(x=>e.target.checked?rc.sel.add(rcKey(x)):rc.sel.delete(rcKey(x)));rcTable()};
+  $('#rcTbl').querySelectorAll('th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(rc.sort===k)rc.dir=-rc.dir;else{rc.sort=k;rc.dir=1}rcTable()});
+  $('#rcTbl').querySelectorAll('tr.rcrow:not(.parked)').forEach(tr=>tr.onclick=()=>{const k=tr.dataset.key;rc.sel.has(k)?rc.sel.delete(k):rc.sel.add(k);rcTable()});
+}
+function rcDraw(r,log){
+  rc.rows=r.not_on_team;rc.info=r;const keep=new Set(rc.rows.map(rcKey));rc.sel=new Set([...rc.sel].filter(k=>keep.has(k)));
+  const nm=rc.rows.filter(x=>x.kind==='missing').length,np=rc.rows.filter(x=>x.kind==='parked').length,nw=rc.rows.length-nm-np;if(rc.kind==='move'&&!nw)rc.kind='all';
+  const info=(r.source==='live'?'<div class="rcsum">Compared with the NHL rosters downloaded just now ('+esc(r.as_of)+').</div>':'<div class="issues">'+esc(r.warning)+' Saved copy from '+esc(r.as_of)+'.</div>')
+    +(r.changes&&r.changes.length?'<div class="rcsum">Changes since the previous saved copy: '+r.changes.map(c=>esc(c.name)+' '+esc(c.from)+' → '+esc(c.to)).join(', ')+'.</div>':'');
+  $('#rcOut').innerHTML=(log||'')+info+`<div class="rcsum">${r.checked} real NHL players checked: <b>${nw}</b> need a move, <b>${np}</b> are on their NHL club's farm team (no NHL roster spot), <b>${nm}</b> are missing from the game.</div>`
+   +(np?'<div class="rcsum">"On farm team" is normal: the real NHL lists hold more players than the game\'s NHL teams have roster spots, so the extras are kept on the club\'s farm team (AHL). Nothing to fix there, and they cannot be moved.</div>':'')
+   +(rc.rows.length?`<div class="rcbar"><input type="text" id="rcQ" placeholder="Filter by name or team…" value="${esc(rc.q)}">
+     <button class="chip" data-kind="move" title="Players who play for another team in real life than in the game">Needs a move (${nw})</button><button class="chip" data-kind="missing" title="Real players who do not exist in the game yet">Missing (${nm})</button><button class="chip" data-kind="parked" title="Players already on their farm team">On farm team (${np})</button><button class="chip" data-kind="all" title="Show every row">All (${rc.rows.length})</button></div>
+     <div class="rcbar act"><button id="rcAll" title="Tick every row currently shown">Select all shown</button><button id="rcNone" title="Untick every row">Select none</button><span class="rcsum" id="rcCnt" style="margin:0 0 0 6px"></span>
+     <span style="flex:1"></span><button class="primary" id="rcMove" disabled title="Move the ticked players to the teams shown">Move selected (0)</button><button class="primary" id="rcMake" disabled title="Create the ticked players that are missing from the game">Create missing (0)</button></div><div class="rcwrap" id="rcTbl"></div>`:'<div class="rcsum">Everything matches.</div>');
+  if(!rc.rows.length)return;
+  const chips=()=>document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.dataset.kind===rc.kind));chips();
+  document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{rc.kind=c.dataset.kind;chips();rcTable()});
+  $('#rcQ').oninput=e=>{rc.q=e.target.value.trim().toLowerCase();rcTable()};
+  $('#rcAll').onclick=()=>{rcVisible().filter(x=>x.kind!=='parked').forEach(x=>rc.sel.add(rcKey(x)));rcTable()};
+  $('#rcNone').onclick=()=>{rc.sel.clear();rcTable()};
+  const run=async(url,body,label)=>{rc.busy=true;rcTable();$('#rcCnt').textContent=label;
+    try{const a=await api(url,body);setStatus(a);const n=a.moved??a.created;say(n+' player(s) '+(a.moved!==undefined?'moved':'created')+' (not saved yet).'+(a.failed.length?' '+a.failed.length+' could not be done.':''),a.failed.length?'warn':'ok');refresh();
+      rc.sel.clear();rc.busy=false;const rr=await api('/api/realcheck?refresh=0');
+      rcDraw(rr,(a.lines.length?'<div class="rcok">'+a.lines.map(l=>'<div>'+esc(l)+'</div>').join('')+'</div>':'')+(a.failed.length?'<div class="issues"><div><b>'+a.failed.length+' could not be done</b> (usually because neither that NHL team nor its AHL team has a spare player at the position):</div><details><summary>Show the list</summary>'+a.failed.map(f=>'<div>'+esc(f)+'</div>').join('')+'</details></div>':''))}
+    catch(e){rc.busy=false;say(e.message,'err');rcTable()}};
+  $('#rcMove').onclick=()=>run('/api/realmoves',{ids:rc.rows.filter(x=>x.id!=null&&rc.sel.has(rcKey(x))).map(x=>x.id)},'Moving…');
+  $('#rcMake').onclick=()=>run('/api/realcreate',{api_ids:rc.rows.filter(x=>x.id==null&&rc.sel.has(rcKey(x))).map(x=>x.api_id)},'Creating players… (this can take a minute)');
+  rcTable();
+}
+const dfo={rows:[],sel:new Set(),info:{}};
+const DFO_SLOTS={'Power play 1':['C','LD','LW','RW','RD'],'Power play 2':['C','LD','LW','RW','RD'],'Penalty kill 1':['C','LW','LD','RD'],'Penalty kill 2':['C','LW','LD','RD']};
+const DFO_NOTES=[['injured','Scratched (injured)'],['dropped','Scratched (not in the Daily Faceoff lines)'],['kept_injured','Kept although injured'],['missing','Not found on this team in your roster'],['filled','Slot filled']];
+const dfoClean=x=>String(x).replace(/ \(not on this team in your roster\)$/,'').replace(/ \(injured, but your roster has nobody else for this slot\)$/,'');
+function dfoSlotRows(t){ // [section, slot, "Name (pos ovr)"] for every lineup slot of a team
+  const out=[];
+  (t.lines['Forwards']||[]).forEach((row,k)=>row.forEach((x,j)=>out.push(['Forwards','Line '+(k+1)+' '+['LW','C','RW'][j],x])));
+  (t.lines['Defence']||[]).forEach((row,k)=>row.forEach((x,j)=>out.push(['Defence','Pair '+(k+1)+' '+['LD','RD'][j],x])));
+  (t.lines['Goalies']||[]).forEach(row=>row.forEach((x,j)=>out.push(['Goalies',['Starter','Backup'][j],x])));
+  Object.keys(DFO_SLOTS).forEach(k=>(t.lines[k]||[]).forEach(row=>row.forEach((x,j)=>out.push([k,DFO_SLOTS[k][j],x]))));
+  return out}
+function dfoReportText(rows,sel,info){
+  const L=['Daily Faceoff sync report','=========================','Source: '+(info.source==='live'?'downloaded ':'saved copy from ')+(info.as_of||''),'Teams: '+rows.filter(t=>sel.has(t.tri)&&t.status==='ok').length,''];
+  rows.filter(t=>sel.has(t.tri)&&t.status==='ok').forEach(t=>{
+    L.push(t.tri+'  '+t.name+(t.updated?'   (site updated '+t.updated.replace('T',' ').slice(0,16)+')':''),'-'.repeat(60));
+    DFO_NOTES.forEach(([k,lab])=>{const v=(t.notes[k]||[]);if(v.length){L.push(lab+':');v.forEach(x=>L.push('  - '+dfoClean(x)))}});
+    L.push('Lines:');let sec='';
+    dfoSlotRows(t).forEach(([a,b,c])=>{if(a!==sec){sec=a;L.push('  '+a)}L.push('    '+b.padEnd(10)+c)});
+    L.push('')});
+  return L.join('\r\n')}
+function dfoReportCsv(rows,sel,info){
+  const q=v=>'"'+String(v).replace(/"/g,'""')+'"',out=[['Team','Team name','Section','Slot','Player','Position','Overall'].map(q).join(',')];
+  rows.filter(t=>sel.has(t.tri)&&t.status==='ok').forEach(t=>{
+    DFO_NOTES.forEach(([k,lab])=>(t.notes[k]||[]).forEach(x=>out.push([t.tri,t.name,lab,'',dfoClean(x),'',''].map(q).join(','))));
+    dfoSlotRows(t).forEach(([a,b,c])=>{const m=c.match(/^(.*) \((\S+) (\d+)\)$/);out.push([t.tri,t.name,a,b,m?m[1]:c,m?m[2]:'',m?m[3]:''].map(q).join(','))})});
+  return '\ufeff'+out.join('\r\n')}
+function dfoDownload(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+
+function dfoDraw(r,extra){
+  dfo.rows=r.teams;dfo.info=r.info;const ok=r.teams.filter(t=>t.status==='ok');dfo.sel=new Set(ok.filter(t=>t.changed>0).map(t=>t.tri));
+  const info=r.info.source==='live'?'Downloaded just now ('+esc(r.info.as_of)+').':(r.info.warning?'<span style="color:#e66">'+esc(r.info.warning)+'</span> ':'')+'Using the saved copy from '+esc(r.info.as_of)+'.';
+  const ninj=ok.reduce((a,t)=>a+t.notes.injured.length,0);
+  const rows=r.teams.map(t=>{
+    if(t.status!=='ok')return `<tr><td></td><td><b>${esc(t.tri)}</b> ${esc(t.name)}</td><td colspan="2" class="hint">Skipped: ${esc(t.reason)}</td></tr>`;
+    const n=t.notes;const bits=[];
+    if(n.injured.length)bits.push('<span style="color:#e8a23a">scratched (injured): '+n.injured.map(esc).join(', ')+'</span>');
+    if(n.kept_injured.length)bits.push('<span style="color:#e66">'+n.kept_injured.map(esc).join('; ')+'</span>');
+    if(n.dropped&&n.dropped.length)bits.push('<span style="color:#e8a23a">scratched (not in the Daily Faceoff lines): '+n.dropped.map(esc).join(', ')+'</span>');
+    if(n.missing.length)bits.push('not found: '+n.missing.map(esc).join(', '));
+    if(n.filled.length)bits.push('filled: '+n.filled.map(esc).join('; '));
+    const lines=Object.entries(t.lines).map(([k,v])=>`<div><b>${esc(k)}</b>: ${v.map(row=>row.map(x=>esc(x)).join(' · ')).join('<br>&nbsp;&nbsp;&nbsp;')}</div>`).join('');
+    return `<tr data-tri="${t.tri}"><td><input type="checkbox" class="dfoc" data-tri="${t.tri}"${dfo.sel.has(t.tri)?' checked':''}></td><td><b>${esc(t.tri)}</b> ${esc(t.name)}</td><td>${t.changed} slot(s) change</td><td>${bits.join('<br>')||'<span class="hint">no notes</span>'}<details><summary>Show the lines</summary>${lines}</details></td></tr>`}).join('');
+  $('#dfoOut').innerHTML=(extra||'')+`<div class="rcsum">${info} ${ok.length} of ${r.teams.length} teams can be synced; <b>${ninj}</b> injured player(s) would be scratched.</div>
+    <div class="rcbar act"><button id="dfoAll" title="Tick every change">Select all</button><button id="dfoNone" title="Untick every change">Select none</button><span class="rcsum" id="dfoCnt" style="margin:0 0 0 6px"></span><span style="flex:1"></span><button id="dfoTxt" title="Readable report of the ticked teams">Export list (text)</button><button id="dfoCsv" title="One row per slot and note, opens in a spreadsheet">Export list (CSV)</button><button class="primary" id="dfoApply" title="Apply the ticked changes to the open roster (not saved to the file until you press Save)">Apply to open roster</button></div>
+    <div class="rcwrap"><table>${rows}</table></div>`;
+  const upd=()=>{document.querySelectorAll('.dfoc').forEach(c=>dfo.sel.has(c.dataset.tri)?c.checked=true:c.checked=false);$('#dfoCnt').textContent=dfo.sel.size+' team(s) selected';$('#dfoApply').textContent='Apply to open roster ('+dfo.sel.size+')';$('#dfoApply').disabled=!dfo.sel.size};
+  document.querySelectorAll('.dfoc').forEach(c=>c.onchange=()=>{c.checked?dfo.sel.add(c.dataset.tri):dfo.sel.delete(c.dataset.tri);upd()});
+  const stamp=()=>new Date().toISOString().slice(0,16).replace(/[-:T]/g,'').replace(/^(\d{8})(\d{4})$/,'$1_$2');
+  $('#dfoTxt').onclick=()=>{if(!dfo.sel.size)return say('Tick at least one team to export.','warn');dfoDownload('daily_faceoff_sync_'+stamp()+'.txt',dfoReportText(dfo.rows,dfo.sel,dfo.info),'text/plain;charset=utf-8')};
+  $('#dfoCsv').onclick=()=>{if(!dfo.sel.size)return say('Tick at least one team to export.','warn');dfoDownload('daily_faceoff_sync_'+stamp()+'.csv',dfoReportCsv(dfo.rows,dfo.sel,dfo.info),'text/csv;charset=utf-8')};
+  $('#dfoAll').onclick=()=>{ok.forEach(t=>dfo.sel.add(t.tri));upd()};$('#dfoNone').onclick=()=>{dfo.sel.clear();upd()};upd();
+  $('#dfoApply').onclick=async()=>{
+    if(!confirm('Apply Daily Faceoff lines to '+dfo.sel.size+' team(s) in the open roster?\n\nInjured players will be scratched. Nothing is written to disk until you save.'))return;
+    $('#dfoApply').disabled=true;$('#dfoCnt').textContent='Applying…';
+    try{const a=await api('/api/dfoapply',{teams:[...dfo.sel]});setStatus(a);say(a.applied+' team(s) synced (not saved yet).'+(a.failed.length?' '+a.failed.length+' could not be done.':''),a.failed.length?'warn':'ok');refresh();
+      dfoDraw(await api('/api/dfo?refresh=0'),(a.failed.length?'<div class="issues">'+a.failed.map(esc).join('<br>')+'</div>':'')+'<div class="rcok">'+a.applied+' team(s) applied to the open roster. Review them in the Teams tab, then save.</div>')}
+    catch(e){say(e.message,'err');$('#dfoApply').disabled=false}}}
+$('#dfoBtn').onclick=async()=>{$('#dfoOut').innerHTML='<div class="hint">Downloading the lines from Daily Faceoff…</div>';
+  try{dfoDraw(await api('/api/dfo'))}catch(e){$('#dfoOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}};
+$('#rcBtn').onclick=async()=>{$('#rcOut').innerHTML='<div class="hint">Downloading the NHL rosters and checking… (about a minute)</div>';
+  try{rc.sel.clear();rcDraw(await api('/api/realcheck'))}catch(e){$('#rcOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}};
+
+(function(){const sp=document.getElementById('splitter'),mn=document.querySelector('main');let w=0;
+ try{w=parseInt(localStorage.getItem('lw'))||0}catch(e){}
+ const set=x=>{x=Math.max(320,Math.min(x,innerWidth-380));mn.style.setProperty('--lw',x+'px');return x};
+ if(w)set(w);
+ sp.addEventListener('pointerdown',e=>{e.preventDefault();sp.setPointerCapture(e.pointerId);sp.classList.add('drag');const l=document.getElementById('lsec').getBoundingClientRect().left;
+  const mv=ev=>{w=set(ev.clientX-l)};const up=()=>{sp.classList.remove('drag');sp.removeEventListener('pointermove',mv);sp.removeEventListener('pointerup',up);try{localStorage.setItem('lw',w)}catch(e){}};
+  sp.addEventListener('pointermove',mv);sp.addEventListener('pointerup',up)});
+ sp.addEventListener('dblclick',()=>{mn.style.removeProperty('--lw');try{localStorage.removeItem('lw')}catch(e){}});
+})();
+/* Page-boot call - the only non-verbatim change in this split (issue #4, plan item 04):
+   in the original single inline script it sat after the teams tab (old line 426);
+   it now runs last, once every classic script above it has executed. */
+init().catch(e=>say(e.message,'err'));

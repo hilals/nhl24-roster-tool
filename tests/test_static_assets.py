@@ -19,6 +19,21 @@ STATIC = os.path.join(GUI, "static")
 
 LINK_REFS = re.compile(r'<link[^>]+href="([^"]+)"')
 SCRIPT_REFS = re.compile(r'<script[^>]+src="([^"]+)"')
+# A <script> tag without a src attribute is an inline script body - none may
+# remain once the JS has moved to static/js/ (issue #4).
+INLINE_SCRIPT = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>")
+
+# The classic scripts must load in this order: each file may reference
+# identifiers from the files above it, never from the ones below it.
+EXPECTED_SCRIPT_ORDER = [
+    "static/js/api.js",
+    "static/js/ui.js",
+    "static/js/players.js",
+    "static/js/teams.js",
+    "static/js/portraits.js",
+    "static/js/lines.js",
+    "static/js/tools.js",
+]
 
 # Path portions of a /static/<path> request that must never resolve to a file
 # outside tool/gui/static (or to anything at all).
@@ -82,3 +97,26 @@ def test_no_orphan_css_files():
     for dirpath, _dirs, files in os.walk(STATIC):
         on_disk |= {f for f in files if f.endswith(".css")}
     assert on_disk == referenced, "css on disk %r vs referenced %r" % (sorted(on_disk), sorted(referenced))
+
+
+def test_script_refs_exist_on_disk_and_in_order():
+    refs = _index_refs(SCRIPT_REFS)
+    assert refs == EXPECTED_SCRIPT_ORDER, (
+        "script tags must reference static/js/ in load order; got %r" % refs)
+    for ref in refs:
+        assert os.path.isfile(os.path.join(GUI, ref)), "missing script %r" % ref
+
+
+def test_no_inline_script_left():
+    with open(INDEX, encoding="utf-8") as f:
+        html = f.read()
+    m = INLINE_SCRIPT.search(html)
+    assert m is None, "inline <script> body should have moved to static/js/: %r" % html[m.start():m.start() + 60]
+
+
+def test_no_orphan_js_files():
+    referenced = {os.path.basename(r) for r in _index_refs(SCRIPT_REFS)}
+    on_disk = set()
+    for dirpath, _dirs, files in os.walk(STATIC):
+        on_disk |= {f for f in files if f.endswith(".js")}
+    assert on_disk == referenced, "js on disk %r vs referenced %r" % (sorted(on_disk), sorted(referenced))
