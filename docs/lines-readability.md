@@ -4,6 +4,12 @@ Measured **2026-11-06** on slots **RosterCustom5 (RC5)** and **RosterCustom6 (RC
 treated as read-only: the script copies each slot to a temp folder, never writes back,
 and never calls `Roster.save()`. **RC4 (Main) was not touched.**
 
+All round-trip numbers below are from the **corrected harness**: the first run's dry-run
+DB was built over immutable `bytes`, so `set_all`'s first in-place write raised
+`TypeError` on *every* team and the whole round-trip column of that run was wrong
+(harness bug found in review, fixed and pinned by regression tests; see the Method
+section). The readable/not-readable numbers were never affected by the bug.
+
 Question answered for issue #10 (which *writes* lines to saves): *how many of the
 game's ~577 teams does the existing line reader accept as valid lines, what breaks in
 the rest, and is it safe to write lines per league?* All numbers below were measured,
@@ -24,7 +30,12 @@ not assumed.
   (`AssertionError`) — the same stub as the synthetic-fixture tests. The `eGlu` bytes
   before/after are compared: `identical` (set_all rewrote the same bytes), `changed`,
   `raised` (the write path needed a real `summary()` — special-role re-dealing), or
-  `skipped` (team has no lines). **No save is ever written.**
+  `skipped` (team has no lines). **No save is ever written.** The dry-run DB is built
+  over a **bytearray** (asserted in code): `set_all` writes the blob in place, so an
+  immutable `bytes` blob would raise `TypeError` on the first write and report every
+  team as `raised` — exactly the harness bug that invalidated the first run's
+  round-trip column (a regression test pins both directions: the fixture round-trips
+  `identical`, and a bytes-backed DB surfaces as `raised`/`TypeError`).
 - **`wBIz=0` shim (in-script only, `lineup.py` untouched):** 3,420 players share the
   empty game id `wBIz=0`, and ~3,233 `ZBac` records have no player on either end
   (`ykFq=0`; 4,069 rows sit on player-less keys across 1,024 team blocks). Without the
@@ -59,42 +70,46 @@ Both slots carry 13,300 `ubPc` players, 19,030 `eGlu` rows, 577 `kOtt` team name
 - The failure is almost never a decode problem: nearly every unreadable team fails
   because one or more of its 20 line slots are **held by another team's players**
   (or, for Circuit 396–400, the rows carry **no slot bits at all**).
-- Round-trip dry run: **0 identical, 0 changed, 271 raised** — under the stub, every
-  readable team's `set_all` hits the `summary()` fallback (special-role re-dealing),
-  so a real model (which the GUI already has) is required for any write; the dry run
-  cannot additionally prove byte-identity on real data.
-- The two slots are structurally identical (see RC5-vs-RC6); differences are
-  player-attribute driven.
+- Round-trip dry run (corrected harness): **RC5 204 identical / 67 raised, RC6 213
+  identical / 58 raised** (0 `changed`, 0 `none` in both). `identical` teams are true
+  no-ops: writing the lines back as read leaves the save byte-for-byte unchanged.
+  `raised` splits into two causes (see 'Teams that still raise'): scratch players
+  holding special-team slots (47 teams in each slot, the same set) and duplicate
+  line-slot holders (RC5: 20 teams, RC6: 11), where `set_all` refuses to write and
+  changes nothing.
+- The two slots differ only in player-attribute / save-state-driven numbers (see
+  RC5-vs-RC6): NHL slot position codes and the 9 NHL duplicate-line teams present in
+  RC5 but not RC6.
 
-## Per-league table (RC5; RC6 identical except NHL posx 58.6 → 71.6)
+## Per-league table (RC5; RC6 differs only in the nhl row: posx 58.6 → 71.6, rt 23/9 → 32/0)
 
 `readok` = teams `read_lines` accepts. `d=20` = teams with exactly 20 dressed rows.
 `ownheld%` over all counted rows of the league; `posx/posg` over the slot holders of
-the readable teams. `rt` = round-trip outcome of the readable teams
-(identical/changed/raised).
+the readable teams. `rt` = round-trip of the readable teams as `identical/raised`
+(`changed` and `none` were zero in both slots; see 'Teams that still raise').
 
 | league          | teams | with rows | readok | d=20 | ownheld% | posx% | posg% | typical failure | rt |
 |-----------------|------:|----------:|-------:|-----:|---------:|------:|------:|-----------------|---:|
-| nhl             | 32 | 32 | 32 | 32 | 100.0 | 58.6 | 100.0 | — | 32 |
-| ahl             | 32 | 32 | 32 | 32 | 99.4 | 62.8 | 99.7 | — | 32 |
-| echl            | 28 | 28 | 28 | 28 | 99.8 | 64.8 | 96.8 | — | 28 |
-| ohl             | 20 | 18 | 18 | 18 | 100.0 | 55.3 | 96.7 | 97/98 have no rows | 18 |
-| qmjhl           | 18 | 18 | 18 | 18 | 100.0 | 58.1 | 99.2 | — | 18 |
-| whl             | 22 | 22 | 22 | 22 | 100.0 | 51.1 | 95.7 | — | 22 |
-| top_prospects   | 2  | 2  | 2  | 2  | 100.0 | 65.0 | 100.0 | — | 2 |
-| swedish_2nd     | 14 | 12 | 10 | 12 | 85.8 | 57.5 | 99.5 | 159/160: rows held by other teams' players, 0 own players; 161/162 no rows | 10 |
-| shl             | 14 | 14 | 14 | 14 | 100.0 | 60.7 | 98.6 | — | 14 |
-| liiga           | 15 | 15 | 15 | 15 | 99.8 | 68.3 | 99.3 | — | 15 |
-| del             | 14 | 13 | 13 | 13 | 99.5 | 65.8 | 100.0 | 206 has no rows | 13 |
-| czech           | 14 | 14 | 14 | 14 | 99.8 | 62.9 | 99.6 | — | 14 |
-| swiss_nl        | 14 | 14 | 14 | 14 | 99.8 | 63.2 | 98.2 | — | 14 |
-| mixed_europe    | 25 | 23 | 23 | 23 | 99.8 | 60.2 | 99.3 | 249/263 have no rows | 23 |
-| classic         | 34 | 32 | 1  | 32 | 52.7 | 85.0 | 100.0 | rows cross-held by other classic teams (1–20 slots each); 277/278 no rows | 1 |
-| national        | 74 | 72 | 14 | 72 | 36.3 | 82.1 | 100.0 | rows cross-held (only 36.3% own); 316/317 no rows | 14 |
+| nhl             | 32 | 32 | 32 | 32 | 100.0 | 58.6 | 100.0 | — | 23/9 |
+| ahl             | 32 | 32 | 32 | 32 | 99.4 | 62.8 | 99.7 | — | 23/9 |
+| echl            | 28 | 28 | 28 | 28 | 99.8 | 64.8 | 96.8 | — | 25/3 |
+| ohl             | 20 | 18 | 18 | 18 | 100.0 | 55.3 | 96.7 | 97/98 have no rows | 14/4 |
+| qmjhl           | 18 | 18 | 18 | 18 | 100.0 | 58.1 | 99.2 | — | 10/8 |
+| whl             | 22 | 22 | 22 | 22 | 100.0 | 51.1 | 95.7 | — | 21/1 |
+| top_prospects   | 2  | 2  | 2  | 2  | 100.0 | 65.0 | 100.0 | — | 2/0 |
+| swedish_2nd     | 14 | 12 | 10 | 12 | 85.8 | 57.5 | 99.5 | 159/160: rows held by other teams' players, 0 own players; 161/162 no rows | 10/0 |
+| shl             | 14 | 14 | 14 | 14 | 100.0 | 60.7 | 98.6 | — | 7/7 |
+| liiga           | 15 | 15 | 15 | 15 | 99.8 | 68.3 | 99.3 | — | 6/9 |
+| del             | 14 | 13 | 13 | 13 | 99.5 | 65.8 | 100.0 | 206 has no rows | 10/3 |
+| czech           | 14 | 14 | 14 | 14 | 99.8 | 62.9 | 99.6 | — | 14/0 |
+| swiss_nl        | 14 | 14 | 14 | 14 | 99.8 | 63.2 | 98.2 | — | 10/4 |
+| mixed_europe    | 25 | 23 | 23 | 23 | 99.8 | 60.2 | 99.3 | 249/263 have no rows | 18/5 |
+| classic         | 34 | 32 | 1  | 32 | 52.7 | 85.0 | 100.0 | rows cross-held by other classic teams (1–20 slots each); 277/278 no rows | 0/1 |
+| national        | 74 | 72 | 14 | 72 | 36.3 | 82.1 | 100.0 | rows cross-held (only 36.3% own); 316/317 no rows | 10/4 |
 | chel            | 4  | 4  | 0  | 4  | 1.1 | — | — | every row held by national-team players | 0 |
 | circuit         | 40 | 15 | 0  | 8  | 14.6 | — | — | 386–395 rows cross-held (mostly national); 396–400 rows have no slot bits at all; 394–395 mostly own-held | 0 |
 | circuit_9       | 2  | 0  | 0  | 0  | — | — | — | no rows at all (22 players each, all row-less) | 0 |
-| unknown         | 159 | 5 | 1 | 5 | 22.3 | 75.0 | 95.0 | 33–36 division rows held by NHL players; rest have no rows (shells) | 1 |
+| unknown         | 159 | 5 | 1 | 5 | 22.3 | 75.0 | 95.0 | 33–36 division rows held by NHL players; rest have no rows (shells) | 1/0 |
 
 Readable teams per league: nhl 32/32, ahl 32/32, echl 28/28, ohl 18/20 (not 97, 98),
 qmjhl 18/18, whl 22/22, top_prospects 2/2 (157/158), swedish_2nd 10/14 (163–172),
@@ -107,6 +122,66 @@ circuit_9 0/2, unknown **1/159 = n=379 Mascots East**.
 The `<1` ownheld% leaks in otherwise-clean leagues (AHL 99.4, ECHL 99.8, Liiga 99.8,
 …) are the scattered `2+ occupants` rows (shared `wBIz` ids, below) — a handful of
 rows per league, not a league-wide pattern.
+
+## Teams that still raise (round-trip)
+
+Two distinct causes, both measured on both slots (a one-off probe classifying
+the occupant of every slot column of every readable team; probe kept out of
+the repo per DATA_POLICY):
+
+### Cause 1 — scratch players hold special-team slots (47 teams, same set on both slots)
+
+`set_all` re-deals every non-line tag a row still holds (power-play,
+penalty-kill and hidden role columns): when the player who held such a tag is
+not among the new 20 line-slot players, the writer asks the model for that
+player's `summary()` to re-deal the role to the best-OVR candidate of the same
+position group. In the dry run the stub's `summary()` raises `AssertionError`,
+so those teams report `raised`.
+
+**Hypothesis confirmed from the data** (it was the suspected cause before
+re-measuring): in both slots, *every* slot column that triggers the fallback
+(57 per slot) is held by a **scratch player** — a player of the team itself,
+not among the 20 line-slot players, whose row is not dressed. No column is
+triggered by an empty row, a cross-team occupant, or an unresolvable
+occupant. In these teams the game has simply assigned PP/PK/hidden roles to
+players who sit out of the lines.
+
+Teams (both slots): minors 77, 83, 95, 101, 106, 108, 113, 120, 121, 123,
+124, 125, 128, 129, 130; SHL/Liiga/DEL 178, 180, 181, 182, 184, 185, 186,
+189, 190, 191, 192, 194, 195, 197, 198, 201, 202, 204, 205; swiss_nl /
+mixed_europe 236, 237, 238, 239, 244, 246, 247, 252; classic 279 (Edmonton);
+national 369 (France), 371 (Germany), 375 (Switzerland), 377 (China).
+
+**What a write with the real model does** (dry run where a stub stand-in
+returns a placeholder rating instead of raising: exactly those 47 teams come
+out `changed`, the rest `identical`, zero mismatches): the even-strength
+lines are written exactly as read; the PP/PK/hidden roles held by the scratch
+players are re-dealt to the line-slot players (best OVR of the same position
+group), so the save's bytes change on those 47 teams. That is the documented
+`set_all` behaviour — the same re-dealing that happens today when editing NHL
+lines — not corruption.
+
+### Cause 2 — duplicate line-slot holders (RC5: 20 teams, RC6: 11)
+
+One roster row holds **two** line tags, so the 20 line slots do not hold 20
+distinct players. `set_all` refuses *before* writing anything: `ValueError`
+("pick 12 different forwards, 6 defencemen and 2 goalies"). The save is left
+untouched — a safe failure, but no lines can be written for these teams until
+the anomaly (a row holding two tags) is fixed.
+
+- RC5: nhl 4, 11, 15, 21, 22, 24, 26, 30, 31; ahl 37, 39, 41, 44, 45, 52,
+  57, 62, 66; whl 141; mixed_europe 248.
+- RC6: the same 11 non-NHL teams. The 9 NHL teams are a save-state property
+  of RC5 only (they round-trip byte-identically on RC6).
+
+### Leagues where EVERY readable team round-trips byte-identically on both slots
+
+Enable these first (no-op writes): **czech (14/14)**, **swedish_2nd
+(10/10)**, **top_prospects (2/2)**, plus n=379 Mascots East (unknown bucket,
+cosmetic). Mixed leagues, `identical`/readable: nhl and ahl — all readable
+teams except the duplicate-line ones; echl 25/28, ohl 14/18, qmjhl 10/18,
+whl 21/22, shl 7/14, liiga 6/15, del 10/13, swiss_nl 10/14, mixed_europe
+18/23, classic 0/1 (279 raises), national 10/14 (369, 371, 375, 377 raise).
 
 ## Special blocks
 
@@ -235,23 +310,28 @@ roster page can act on — relevant to #10/#12: any per-league UI logic that ass
 ## RC5 vs RC6 (same measurement, both slots)
 
 Structurally **identical**: same row/holder/readability numbers, same anomalies, same
-national-block holder mix, same cross-check, same round-trip split (271 raised /
-306 skipped), same timings shape. Only player-attribute-driven differences:
+national-block holder mix, same cross-check, same 47 scratch-slot round-trip
+teams, and the same set of duplicate-line teams outside the NHL. Only
+player-attribute / save-state-driven differences:
 
-- **NHL `pos.exact`** on 28 of 32 teams (league average 58.6% → 71.6%): the slots'
+- **NHL `pos.exact`** on 26 of 32 teams (league average 58.6% → 71.6%): the slots'
   position codes (`gkKW`) differ between the slots' player sets, so the "slot holds
   the right position" rate moves; slot *structure* is unchanged.
-- **Round-trip exception type** on 9 NHL teams (4, 11, 15, 21, 22, 24, 26, 30, 31)
-  flips ValueError → TypeError: a player-attribute difference changes which
-  special-role re-dealing fallback in `set_all` fires first. No effect on
-  recommendation: both mean "a real model is required to write".
+- **NHL round-trip**: the 9 duplicate-line teams of RC5 (n=4, 11, 15, 21, 22, 24,
+  26, 30, 31 — see 'Teams that still raise') raise `ValueError` on RC5 but
+  round-trip byte-identically on RC6 — a save-state property (a row holding two
+  line tags in RC5), not a tool difference. Hence the league split differs only
+  for NHL: 23/9 (RC5) vs 32/0 (RC6).
+- Overall round-trip split: **RC5 204 identical / 67 raised, RC6 213 identical /
+  58 raised** (0 `changed`, 0 `none` in both); the other 15 leagues are identical
+  between the slots.
 
-Timings: RC5 total 19.34 s (pre-scan 0.1 s / readability 10.0 s / round-trip 8.7 s);
-RC6 17.93 s (0.1 / 9.5 / 7.9).
+Timings: RC5 total 17.4 s (pre-scan 0.1 s / readability 9.1 s / round-trip 7.8 s);
+RC6 17.6 s (0.1 / 9.2 / 8.0).
 
 ## Timing vs issue #11 (<10 s full-league check)
 
-A full 577-team scan takes **19.3 s (RC5) / 17.9 s (RC6)** — over the #11 target.
+A full 577-team scan takes **17.4 s (RC5) / 17.6 s (RC6)** — over the #11 target.
 The dominant avoidable cost is the `wBIz=0` pathology: *without* the shim the same
 scan takes ≈220 min (≈3.5 h: 3,420 empty-id players × ~3.9 s each). If #11 makes
 `DB.roster_row` (or the `lineup.py` row lookup it uses) handle `w==0` keys in O(1)
@@ -266,10 +346,15 @@ or any full-league scan will hang.
    whl, top_prospects, swedish_2nd, shl, liiga, del, czech, swiss_nl,
    mixed_europe. All their readable teams are fully or near-fully own-held,
    `read_lines` works, and the write path (`set_all`) is the same one already used
-   for NHL lines. Note the measured caveat: the stub dry run raises on *every*
-   readable team because special roles are re-dealt via `summary()` — with the real
-   GUI model this is exactly the (working) NHL write path, so this is expected, not
-   a blocker.
+   for NHL lines. Measured round-trip behaviour (corrected harness, both slots):
+   **czech, swedish_2nd and top_prospects round-trip byte-identical for ALL their
+   readable teams** (no-op writes — enable these first); in the other leagues,
+   writing a team whose scratch players hold special-team slots succeeds with the
+   real model but re-deals those PP/PK/hidden roles to the line-slot players
+   (bytes change, even-strength lines as written); and the duplicate-line teams
+   (20 on RC5, 11 on RC6 — see 'Teams that still raise') make `set_all` raise
+   `ValueError` before any write — the GUI must surface that as "this team's slot
+   columns are not in a writable state" rather than crash.
 2. **Do not allow line writing for:** classic (271–304), national (305–378), chel
    (382–385), circuit (386–425), circuit_9 (501–502, no rows exist), and the rest
    of the unknown bucket. Their rows are cross-held by other teams' players
@@ -280,7 +365,9 @@ or any full-league scan will hang.
 3. **n=279 Edmonton and the 14 readable national teams** read as all-own lines;
    they *could* be written without touching other teams' players, but the game's
    behaviour for these blocks is UNCONFIRMED — keep them read-only until the
-   in-game checklist passes.
+   in-game checklist passes. Note that n=279 Edmonton and the national teams
+   369/371/375/377 fall in the scratch-slot re-deal category (see 'Teams that
+   still raise'), so a real write would also change their special-team roles.
 4. Fix `roster_row` `w==0` handling (per #11) before any full-league line check.
 
 ### In-game verification checklist (Hilal, on a test slot — never RC4)
@@ -297,6 +384,9 @@ or any full-league scan will hang.
      them; no crash on team select; the slot loads without a corrupt warning.
 3. Save in game (or at least load fully), then dump the slot again with this script
    and diff: the only changed rows must be Edmonton's/ Norway's own rows.
+4. Check a duplicate-line team (e.g. RC5 n=4 Buffalo) in game: what does the game
+   show and write there? The tool refuses to write its lines (one of its roster
+   rows holds two line tags, so `set_all` raises `ValueError` before any write).
 
 ## Reproducing
 
