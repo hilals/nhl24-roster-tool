@@ -52,6 +52,14 @@ for _key, _label, _names, _tags in slotmap.MODES:
 EXPECT_POS.update({t: 'G' for t in slotmap.G_TAGS})
 LINE_TAGS = list(lineup.F_TAGS) + list(lineup.D_TAGS) + list(slotmap.G_TAGS)
 
+#: tag -> (mode, slot index in that mode's tag list); read_all's output lists
+#: are ordered exactly like the tag lists (lineup.read_all)
+TAG_SLOT = {}
+for _mode, _tags in (('EVF', lineup.F_TAGS), ('EVD', lineup.D_TAGS),
+                     ('G', lineup.G_TAGS)):
+    for _j, _t in enumerate(_tags):
+        TAG_SLOT[_t] = (_mode, _j)
+
 
 class StubModel:
     """lineup code only ever uses m.d (a rostermod.DB); read_all/read_lines/set_all
@@ -365,8 +373,8 @@ def measure_team(stub, d, t0, number, stats, holder):
     # position match: does each EVF/EVD/G slot hold a player of the slot's position?
     exact = group = tot = unk = 0
     for tag in LINE_TAGS:
-        pi = (a['EVF'] if tag in lineup.F_TAGS else a['EVD'] if tag in lineup.D_TAGS
-              else a['G'][lineup.G_TAGS.index(tag)])
+        mode, j = TAG_SLOT[tag]
+        pi = a[mode][j]
         if pi is None:
             continue
         pos = POS.get(holder['pos_code'][pi], '?')
@@ -374,6 +382,7 @@ def measure_team(stub, d, t0, number, stats, holder):
         tot += 1
         if pos == '?':
             unk += 1
+            continue                       # unknown position: no group claim
         if pos == exp:
             exact += 1
         if pos_group(pos) == pos_group(exp):

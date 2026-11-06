@@ -218,6 +218,37 @@ class TestRoundTrip(unittest.TestCase):
         self.assertEqual(eglu_bytes(d), before)
 
 
+class TestMeasureTeam(unittest.TestCase):
+    def test_position_loop_reads_slot_holders(self):
+        """Regression: the pos loop must index each mode's slot list by the
+        tag's slot position - an earlier draft indexed with the whole a['EVF']
+        list, which crashed on the first readable team of a real save.
+
+        The fixture has no gkKW field, so pos_code is set to 0 for every
+        player: each of the 20 slot holders counts as an unknown position."""
+        d, m = fresh()
+        E, ef = d.E, d.ef
+        row_key, zby_key, wbi2players, team_of = {}, {}, {}, {}
+        for i in range(22):                       # team 0 (number 1)
+            w = d.player_get(i, 'wBIz')
+            row_key[i] = d.get(E, ef, i, 'XSWT')
+            zby_key[row_key[i]] = [w]
+            wbi2players[w] = [i]
+            team_of[i] = 1
+        stats = {'rows_by_team': {0: list(range(22))}, 'dressed_by_team': {0: 20},
+                 'players_by_num': {1: list(range(22))}}
+        holder = {'zby_key': zby_key, 'wbi2players': wbi2players,
+                  'team_of': team_of, 'pos_code': dict.fromkeys(range(22), 0),
+                  'row_key': row_key, 'row_on': dict.fromkeys(range(22), 1)}
+        out = dlr.measure_team(m, d, 0, 1, stats, holder)
+        self.assertTrue(out['lines_ok'])
+        self.assertEqual(out['holders']['own'], 22)
+        # every position is unknown (no gkKW in the fixture), so no exact and
+        # no group matches; all 20 slot holders count as unknown
+        self.assertEqual(out['pos'], {'exact': 0, 'group': 0,
+                                      'total': 20, 'unknown': 20})
+
+
 class TestRosterRowShim(unittest.TestCase):
     """wBIz=0 players share the empty-id bucket with the empty ZBac records
     (ykFq=0); on real saves that makes DB.roster_row() quadratic (~4 s per
