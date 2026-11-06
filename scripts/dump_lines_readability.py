@@ -326,7 +326,9 @@ def team_holders(stats, holder, t0, number):
         kind, occ = classify_row_holder(holder['row_key'][r], zby, wbi, team_of, number)
         out[kind] += 1
         if kind == 'other':
-            buckets[holder_bucket(team_of[occ[0]])] += 1
+            # classify_row_holder returns the single occupant as a bare player id
+            # for 'own'/'other' and a list for 'multi'
+            buckets[holder_bucket(team_of[occ])] += 1
     out['other_by_bucket'] = dict(buckets)
     return out
 

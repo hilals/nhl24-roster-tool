@@ -235,6 +235,15 @@ class TestMeasureTeam(unittest.TestCase):
             zby_key[row_key[i]] = [w]
             wbi2players[w] = [i]
             team_of[i] = 1
+        # holder maps are hand-built for team_holders: row 20 has no ZBac key at
+        # all ('none'), row 21's key is held by a team 1 player ('other'). The
+        # readability numbers still come from the real reader on the fixture.
+        w_other = d.player_get(25, 'wBIz')
+        row_key[20] = 0
+        row_key[21] = 777
+        zby_key[777] = [w_other]
+        wbi2players[w_other] = [25]
+        team_of[25] = 2
         stats = {'rows_by_team': {0: list(range(22))}, 'dressed_by_team': {0: 20},
                  'players_by_num': {1: list(range(22))}}
         holder = {'zby_key': zby_key, 'wbi2players': wbi2players,
@@ -242,7 +251,8 @@ class TestMeasureTeam(unittest.TestCase):
                   'row_key': row_key, 'row_on': dict.fromkeys(range(22), 1)}
         out = dlr.measure_team(m, d, 0, 1, stats, holder)
         self.assertTrue(out['lines_ok'])
-        self.assertEqual(out['holders']['own'], 22)
+        self.assertEqual(out['holders'], {'own': 20, 'other': 1, 'none': 1,
+                                          'multi': 0, 'other_by_bucket': {'nhl': 1}})
         # every position is unknown (no gkKW in the fixture), so no exact and
         # no group matches; all 20 slot holders count as unknown
         self.assertEqual(out['pos'], {'exact': 0, 'group': 0,
