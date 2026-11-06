@@ -138,6 +138,48 @@ def expect_pos(tag):
     return EXPECT_POS[tag]
 
 
+def zero_key_rows(d):
+    """team0 -> eGlu rows whose XSWT key is a 'player-less' ZBac key: a key that
+    at least one ZBac record links with ykFq == 0 (no occupant), including key 0.
+
+    RC5/RC6 hold ~3,200 empty ZBac records (ykFq=0, vfEq=0) and thousands of
+    empty rows (XSWT=0), and thousands of players share the empty id wBIz=0, so
+    DB.roster_row() on such a player walks the cross product of those two
+    buckets - measured at 3.9 s per player on RC5, ~3.5 h for all of them. For a
+    wBIz=0 player the original method returns exactly this team's rows, so the
+    spike precomputes them once. toWX/dXSB filtering is deliberately not done
+    here: roster_row's callers do it (lineup.Team.row_of).
+    """
+    L, lf, E, ef = d.L, d.lf, d.E, d.ef
+    k0 = set()
+    for z in range(L.n):
+        if d.get(L, lf, z, 'ykFq') == 0:
+            k0.add(d.get(L, lf, z, 'vfEq'))
+    out = {}
+    for r in range(E.n):
+        if d.get(E, ef, r, 'XSWT') in k0:
+            out.setdefault(d.get(E, ef, r, 'dXSB'), []).append(r)
+    return out
+
+
+def install_roster_row_shim(d, zero_rows):
+    """Make d.roster_row() fast for wBIz=0 players (see zero_key_rows) while
+    returning exactly the rows the original method would return. w!=0 players
+    go through the original method (fast on real saves: ~0.07 s for all of
+    them on RC5). In-memory only, on a temp copy of the slot. #51"""
+    orig = d.roster_row
+
+    def roster_row(i, team0=None):
+        if d.player_get(i, 'wBIz') == 0:
+            if team0 is None:
+                team0 = d.player_get(i, 'dXSB') - 1
+            return list(zero_rows.get(team0, ()))
+        return orig(i, team0)
+
+    d.roster_row = roster_row
+    return d
+
+
 def pos_group(pos):
     """Coarse group of a position letter: G / D (LD, RD) / F (everything else)."""
     return 'G' if pos == 'G' else ('D' if pos in ('LD', 'RD') else 'F')
@@ -194,14 +236,25 @@ def precompute(d, n_teams):
             dressed_by_team[t0] += 1
         row_key[r] = d.get(E, ef, r, 'XSWT')
         row_on[r] = d.get(E, ef, r, on)
+    row_t0 = {r: t0 for t0, rs in rows_by_team.items() for r in rs}
 
     players_by_num = collections.defaultdict(list)
-    team_of, wbi2players, pos_code = {}, {}, {}
+    team_of, wbi, wbi2players, pos_code = {}, {}, {}, {}
+    wbi0_by_team = collections.Counter()
     for i in range(P.n):
-        team_of[i] = d.player_get(i, 'dXSB')
-        players_by_num[team_of[i]].append(i)
-        wbi2players.setdefault(d.player_get(i, 'wBIz'), []).append(i)
+        w = d.player_get(i, 'wBIz')
+        team_of[i] = team_of0 = d.player_get(i, 'dXSB')
+        wbi[i] = w
+        players_by_num[team_of0].append(i)
         pos_code[i] = d.player_get(i, 'gkKW')
+        if w:
+            wbi2players.setdefault(w, []).append(i)
+        else:
+            # the empty game id (wBIz = 0) is shared by thousands of players and
+            # by the empty ZBac records; it is a 'no occupant' marker, not an id
+            # a row can be held through (see zero_key_rows), so it is kept out of
+            # wbi2players and only counted here
+            wbi0_by_team[team_of0] += 1
 
     zby_key = {}
     for z in range(L.n):
@@ -210,24 +263,31 @@ def precompute(d, n_teams):
             zby_key.setdefault(k, []).append(d.get(L, d.lf, z, 'ykFq'))
 
     # occupant anomalies (aggregate only; see the issue): a ZBac key resolving to
-    # 2+ rows, a wBIz used by 2+ players, a player holding 2+ real rows on one team
+    # 2+ rows, a wBIz used by 2+ players, a player holding 2+ real rows on one
+    # team. The last is derived from the precomputed key maps (DB.roster_row is
+    # O(huge) for wBIz=0 players on real saves, see zero_key_rows).
     k2rows = collections.defaultdict(list)
     for r, k in row_key.items():
         if k:
             k2rows[k].append(r)
     keys_multi = {k: rs for k, rs in k2rows.items() if len(rs) > 1}
     wbi_multi = {w: ps for w, ps in wbi2players.items() if len(ps) > 1}
-    players_multi_rows = {}  # player -> one of the team0 blocks where they hold 2+ rows
+    rows_by_w = {}  # nonzero wBIz -> {team0: real rows (toWX > 0) its keys hold}
+    for k, ws in zby_key.items():
+        for w in set(ws):
+            if w:
+                rows_by_w.setdefault(w, collections.Counter())
+    for r, k in row_key.items():
+        if k:
+            for w in set(zby_key.get(k, ())):
+                if w:
+                    rows_by_w[w][row_t0[r]] += 1
+    players_multi_rows = {}  # player -> their team0 (where they hold 2+ rows)
     for i in range(P.n):
-        seen = {}
-        for r in d.roster_row(i):  # all blocks; filtered like lineup.row_of (toWX > 0)
-            if d.get(E, ef, r, 'toWX') > 0:
-                t0 = d.get(E, ef, r, 'dXSB')
-                if t0 in rows_by_team:
-                    seen.setdefault(t0, []).append(r)
-        for t0, rs in seen.items():
-            if len(rs) >= 2:
-                players_multi_rows[i] = t0
+        own = team_of[i] - 1
+        c = rows_by_w.get(wbi[i], {})
+        if c.get(own, 0) >= 2:
+            players_multi_rows[i] = own
 
     stats = {
         'rows_total': sum(len(v) for v in rows_by_team.values()),
@@ -236,6 +296,8 @@ def precompute(d, n_teams):
         'players_by_num': players_by_num,
         'keys_multi': keys_multi, 'wbi_multi': wbi_multi,
         'players_multi_rows': players_multi_rows,
+        'wbi0_by_team': dict(wbi0_by_team),
+        'zero_rows': zero_key_rows(d),
     }
     holder = {'zby_key': zby_key, 'wbi2players': wbi2players, 'team_of': team_of,
               'pos_code': pos_code, 'row_key': row_key, 'row_on': row_on}
@@ -407,6 +469,10 @@ def run(d, slot_label, teams_flag, json_path, t_start):
     t0_ = time.perf_counter()
     stats, holder = precompute(d, n_teams)
     t_pre = time.perf_counter() - t0_
+    # DB.roster_row is quadratic for wBIz=0 players on real saves (see
+    # zero_key_rows); answer that case from the precomputed table for the rest
+    # of the run. Results are unchanged (the shim returns the same rows).
+    install_roster_row_shim(d, stats['zero_rows'])
 
     names = {}
     for k in range(K.n):
@@ -423,14 +489,18 @@ def run(d, slot_label, teams_flag, json_path, t_start):
         teams.append(t)
     t_read = time.perf_counter() - t0_
 
-    # round-trip dry run on a FRESH DB over the same copy: only successful set_all
-    # calls mutate (the exception / None paths bail before the clear-and-write),
-    # and different teams touch disjoint eGlu rows, so one shared fresh DB is safe.
+    # round-trip dry run on a FRESH DB over the same bytes: the dry-run stub
+    # points at `fresh` (set_all mutates it), and only that DB's bytes are
+    # compared before/after. One shared fresh DB is safe because the write path
+    # bails before touching rows when it raises / returns None, and different
+    # teams touch disjoint eGlu rows.
     fresh = type(d)(bytes(d.db))
+    install_roster_row_shim(fresh, stats['zero_rows'])
+    stub_rt = StubModel(fresh)
     t0_ = time.perf_counter()
     for t in teams:
         if t['lines_ok']:
-            st, det = round_trip(stub, fresh, t['team0'], t['lines'])
+            st, det = round_trip(stub_rt, fresh, t['team0'], t['lines'])
             t['rt'] = st
             if st == 'raised':
                 t['rt_exc'] = det
@@ -477,6 +547,13 @@ def run(d, slot_label, teams_flag, json_path, t_start):
     pm = collections.Counter(holder_bucket(holder['team_of'][p]) for p in stats['players_multi_rows'])
     a('player holding 2+ real rows on one team: %d players  %s' %
       (len(stats['players_multi_rows']), dict(sorted(pm.items())) if pm else 'none'))
+    w0 = stats['wbi0_by_team']
+    w0_roster = {t: n for t, n in w0.items() if t > 0}
+    a('players with empty game id (wBIz=0): %d total, %d on team rosters: %s' %
+      (sum(w0.values()), sum(w0_roster.values()), dict(sorted(w0_roster.items())) or 'none'))
+    zr = stats['zero_rows']
+    a('rows on player-less ZBac keys (ykFq=0, incl. key 0): %d rows on %d team blocks' %
+      (sum(len(v) for v in zr.values()), len(zr)))
     a('')
     a('== NATIONAL BLOCK 305-378: who holds the rows ==')
     nat = [t for t in teams if 305 <= t['number'] <= 378 and t['rows']]
@@ -525,14 +602,19 @@ def run(d, slot_label, teams_flag, json_path, t_start):
             'leagues': per,
             'anomalies': {'keys_multi': len(stats['keys_multi']),
                           'wbi_multi': len(stats['wbi_multi']),
-                          'players_multi_rows': len(stats['players_multi_rows'])},
+                          'players_multi_rows': len(stats['players_multi_rows']),
+                          'wbi0_total': sum(stats['wbi0_by_team'].values()),
+                          'wbi0_rostered': {str(t): n for t, n in stats['wbi0_by_team'].items()
+                                            if t > 0},
+                          'zero_key_rows': {str(t): len(v) for t, v in stats['zero_rows'].items()}},
             'national': {'rows': sum(t['rows'] for t in nat),
                          'readable': sum(1 for t in nat if t['lines_ok']),
                          'with_rows': len(nat),
                          'other_by_bucket': dict(nb)},
             'teams': [{k: t[k] for k in ('number', 'name', 'rows', 'dressed', 'players',
                                          'lines_ok', 'columns_ok', 'causes', 'pos', 'rt')}
-                      | {'holders': t['holders'], 'cross_slots': t.get('cross_slots', 0)}
+                      | {'holders': t['holders'], 'cross_slots': t.get('cross_slots', 0),
+                         'rt_exc': t.get('rt_exc')}
                       for t in teams],
         }, open(json_path, 'w'), indent=1, ensure_ascii=False)
         a('wrote %s' % json_path)

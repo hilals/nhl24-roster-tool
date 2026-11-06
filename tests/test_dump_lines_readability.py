@@ -40,7 +40,8 @@ class TestPosConstant(unittest.TestCase):
         """The spike's POS copy must match tool/gui/model.py exactly (Hilal: a
         plain constant comparison; the file is read, not imported, because
         importing model.py auto-detects the game folder)."""
-        src = open(os.path.join(REPO_ROOT, 'tool', 'gui', 'model.py'), encoding='utf8').read()
+        with open(os.path.join(REPO_ROOT, 'tool', 'gui', 'model.py'), encoding='utf8') as f:
+            src = f.read()
         for line in src.splitlines():
             line = line.strip()
             if line.startswith('POS = '):
@@ -215,6 +216,41 @@ class TestRoundTrip(unittest.TestCase):
         st, det = dlr.round_trip(m, d, 0, lines)
         self.assertEqual((st, det), ('none', None))
         self.assertEqual(eglu_bytes(d), before)
+
+
+class TestRosterRowShim(unittest.TestCase):
+    """wBIz=0 players share the empty-id bucket with the empty ZBac records
+    (ykFq=0); on real saves that makes DB.roster_row() quadratic (~4 s per
+    player on RC5), so the spike answers that case from a precomputed table.
+    The shim must return exactly what the original method returns and leave
+    the reader's results untouched."""
+
+    def test_shim_matches_original_and_reader(self):
+        d, m = fresh()
+        # player 43 (team0=1, scratch) becomes a wBIz=0 player whose row sits on
+        # a player-less key (ykFq=0 / XSWT=0)
+        d.player_put(43, 'wBIz', 0)
+        d.put(d.L, d.lf, 43, 'ykFq', 0)
+        d.put(d.L, d.lf, 43, 'vfEq', 0)
+        d.put(d.E, d.ef, 43, 'XSWT', 0)
+        expected = d.roster_row(43)          # original method, before the shim
+        self.assertEqual(expected, [43])
+        lines_before = dlr.lineup.read_lines(m, 1)
+        self.assertIsNotNone(lines_before)
+        dlr.install_roster_row_shim(d, dlr.zero_key_rows(d))
+        self.assertEqual(d.roster_row(43), expected)
+        # a wBIz=0 player with no player-less row on his team gets no rows
+        d.player_put(0, 'wBIz', 0)
+        self.assertEqual(d.roster_row(0), [])
+        # row 43 holds no slot column, so team 1's lines are unaffected
+        self.assertEqual(dlr.lineup.read_lines(m, 1), lines_before)
+
+    def test_shim_passthrough_for_real_ids(self):
+        d, _ = fresh()
+        expected = {i: d.roster_row(i) for i in range(d.P.n)}
+        dlr.install_roster_row_shim(d, dlr.zero_key_rows(d))
+        for i in range(d.P.n):
+            self.assertEqual(d.roster_row(i), expected[i])
 
 
 if __name__ == '__main__':
