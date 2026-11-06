@@ -1,5 +1,5 @@
 // ---- teams tab (issue #8: league selector above the list; the NHL view is unchanged)
-let TEAM=null,TAB='P',LEAGUE='nhl',LEAGUES=[],TEAMDATA=[],TEAM_SEQ=0,leagueWired=false,teamNote=null;
+let TEAM=null,TAB='P',LEAGUE='nhl',LEAGUES=[],TEAMDATA=[],TEAM_SEQ=0,leagueWired=false,teamNote=null,SHOWEMPTY=false,emptyBar=null;
 try{const _savedLeague=sessionStorage.getItem('nhl24.league');if(_savedLeague)LEAGUE=_savedLeague}catch(e){}
 function showTab(t){TAB=t;$('#tabP').classList.toggle('on',t==='P');$('#tabT').classList.toggle('on',t==='T');$('#tabX').classList.toggle('on',t==='X');
   document.querySelector('main:not(#teamsMain):not(#toolsMain)').style.display=t==='P'?'':'none';$('#teamsMain').style.display=t==='T'?'grid':'none';$('#toolsMain').style.display=t==='X'?'grid':'none';
@@ -27,6 +27,11 @@ function getLeagueNote(){
   return teamNote
 }
 function hideLeagueNote(){if(teamNote)teamNote.style.display='none'}
+function getEmptyBar(){
+  if(!emptyBar){emptyBar=document.createElement('div');emptyBar.className='hint';emptyBar.style.display='none';
+    $('#teamList').parentElement.insertBefore(emptyBar,$('#teamList'))}
+  return emptyBar
+}
 async function loadTeams(){
   const seq=++TEAM_SEQ;
   try{
@@ -36,7 +41,7 @@ async function loadTeams(){
     TEAMDATA=r.teams;
     const dhint=$('#teamList').nextElementSibling;   // the "Dressed = skaters / goalies (18 / 2)" line, NHL only
     if(LEAGUE==='nhl'){
-      if(dhint)dhint.style.display='';
+      if(dhint)dhint.style.display='';if(emptyBar)emptyBar.style.display='none';
       $('#teamList').innerHTML='<div class="trow hd"><div>Team</div><div>Status</div><div class="num">Skaters</div><div class="num">Goalies</div></div>'+r.teams.map(t=>`<div class="trow${TEAM===t.team?' sel':''}" data-t="${t.team}" title="${esc(t.issues.join('\n'))}"><b>${t.team}</b><div class="${t.ok?'ok':'bad'}">${t.ok?'OK':t.issues.length+' issue'+(t.issues.length>1?'s':'')}</div><div class="num ${t.dressed_skaters==18?'ok':'bad'}">${t.dressed_skaters}/18</div><div class="num ${t.dressed_goalies==2?'ok':'bad'}">${t.dressed_goalies}/2</div></div>`).join('');
     }else{
       if(dhint)dhint.style.display='none';   // that legend does not describe the non-NHL "Dressed" column
@@ -46,7 +51,14 @@ async function loadTeams(){
         note.textContent=(lg?lg.name:'This league')+' is not usable in the game: '+(lg&&lg.notes?lg.notes:'no team in it has a roster row.');
         note.style.display='';
       }else hideLeagueNote();
-      $('#teamList').innerHTML='<div class="trow hd info"><div>#</div><div>Team</div><div class="num">Players</div><div class="num">Roster rows</div><div class="num" title="Roster rows with the dressed flag">Dressed</div></div>'+r.teams.map(t=>`<div class="trow info${TEAM===t.team?' sel':''}" data-t="${esc(t.team)}" title="${esc(t.name)} (#${t.number})"><b>#${t.number}</b><div>${esc(t.name||('Team '+t.number))}</div><div class="num">${t.players===0?'no players':t.players}</div><div class="num">${t.roster_rows===0?'no roster rows':t.roster_rows}</div><div class="num">${t.dressed}</div></div>`).join('');
+      // teams with no players are hidden by default (toggle below); the full list stays in TEAMDATA so every team is still reachable (issue #8)
+      const empty=r.teams.filter(t=>t.players===0),bar=getEmptyBar();let shown=r.teams;
+      if(empty.length&&empty.length<r.teams.length){
+        if(!SHOWEMPTY)shown=r.teams.filter(t=>t.players>0);
+        bar.innerHTML=(SHOWEMPTY?'Showing '+empty.length+' empty team'+(empty.length===1?'':'s')+' (no players). ':empty.length+' empty team'+(empty.length===1?'':'s')+' hidden (no players). ')+'<button style="font-size:12px">'+(SHOWEMPTY?'Hide them':'Show them')+'</button>';
+        bar.style.display='';bar.querySelector('button').addEventListener('click',()=>{SHOWEMPTY=!SHOWEMPTY;loadTeams()});
+      }else bar.style.display='none';
+      $('#teamList').innerHTML='<div class="trow hd info"><div>#</div><div>Team</div><div class="num">Players</div><div class="num">Roster rows</div><div class="num" title="Roster rows with the dressed flag">Dressed</div></div>'+shown.map((t,k)=>`<div class="trow info${TEAM===t.team?' sel':''}" data-t="${esc(t.team)}" title="${esc(t.name)} (save team number ${t.number})"><b>${k+1}</b><div>${esc(t.name||('Team '+t.number))}</div><div class="num">${t.players===0?'no players':t.players}</div><div class="num">${t.roster_rows===0?'no roster rows':t.roster_rows}</div><div class="num">${t.dressed}</div></div>`).join('');
     }
     document.querySelectorAll('.trow:not(.hd)').forEach(el=>el.onclick=()=>(LEAGUE==='nhl'?openTeam(el.dataset.t):openInfoTeam(el.dataset.t)));
     if(TEAM)(LEAGUE==='nhl'?openTeam(TEAM):openInfoTeam(TEAM))
