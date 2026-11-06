@@ -4,7 +4,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import model, ops
+import model, ops, leagueteams
 
 PORT = 8765
 LOCK = threading.Lock()
@@ -88,7 +88,21 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/realcheck': return self.send(200, ops.realcheck(need(), q.get('refresh', '1') != '0'))
                 if u.path == '/api/dfo': return self.send(200, ops.dfo_preview(need(), q.get('refresh', '1') != '0'))
                 if u.path.startswith('/api/lines/'): return self.send(200, ops.lines_state(need(), u.path.rsplit('/', 1)[1]))
-                if u.path == '/api/teams': return self.send(200, {'teams': need().teams()})
+                if u.path == '/api/leagues': return self.send(200, {'leagues': leagueteams.league_list()})
+                if u.path == '/api/teams':
+                    # ?league= is validated against the registry keys (minus the "unknown"
+                    # bucket); anything else (empty, a number, odd characters) -> 400
+                    # (issue #8). The parse_qs above drops blank values, so re-parse the
+                    # query here to catch a bare ?league= too. The value is only ever used
+                    # as a registry key, never to build a path or query.
+                    key = q.get('league')
+                    if key is None:
+                        key = next((v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items() if k == 'league'), None)
+                    if key is None: key = 'nhl'   # no parameter: exactly today's behaviour
+                    if key != 'nhl' and key not in leagueteams.KNOWN_KEYS:
+                        return self.send(400, {'error': f"unknown league {key!r}; known keys: {', '.join(leagueteams.KNOWN_KEYS)}"})
+                    m = need()
+                    return self.send(200, {'teams': m.teams() if key == 'nhl' else m.teams(league=key)})
                 if u.path.startswith('/api/team/'): return self.send(200, need().team(u.path.rsplit('/', 1)[1]))
                 if u.path.startswith('/api/player/'):
                     return self.send(200, need().detail(int(u.path.rsplit('/', 1)[1])))

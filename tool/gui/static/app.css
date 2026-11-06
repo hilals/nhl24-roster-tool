@@ -36,7 +36,10 @@ h3{margin:18px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04e
 .pill{display:inline-block;padding:1px 8px;border-radius:99px;border:1px solid var(--line);font-size:12px;color:var(--mute)}
 .tabs{display:flex;gap:4px}.tabs button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 #teamsMain{display:none;grid-template-columns:minmax(260px,340px) 1fr}
+#leagueBar{display:flex;align-items:center;gap:8px;padding:10px 10px 0;font-size:13px;color:var(--mute);white-space:nowrap}
+#leagueBar select{max-width:220px;font-size:13px}
 .trow{display:grid;grid-template-columns:44px 1fr 62px 62px;gap:6px;padding:7px 10px;border-bottom:1px solid var(--line);cursor:pointer;align-items:center}
+.trow.info{grid-template-columns:36px 1fr 62px 62px 52px}   /* non-NHL listing: #, name, players, rows, dressed (issue #8) */
 .trow:hover{background:var(--bg)}.trow.sel{background:color-mix(in srgb,var(--accent) 14%,transparent)}.trow.hd{cursor:default;position:sticky;top:0;background:var(--panel);color:var(--mute);font-size:11px;text-transform:uppercase}
 .trow .ok{color:var(--ok)}.trow .bad{color:var(--bad);font-weight:600}
 #teamList{max-height:calc(100vh - 130px);overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}

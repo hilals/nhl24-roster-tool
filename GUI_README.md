@@ -30,6 +30,8 @@ Select a player to change overall, role, potential, X-Factors (1 gold + silver s
 ## Teams tab
 32 teams with dressed counts (18 skaters + 2 goalies) and rosters grouped F/D/G, with warnings. **Edit lines...** picks the 12 F / 6 D / 2 G who dress. **Auto-fix lines** re-deals the default lines for a flagged team.
 
+A league selector at the top of the list switches which league's teams are shown (NHL by default; the choice is remembered for the session). The other leagues are list-only for now: each team shows its number, name, player count, roster rows, and dressed count (roster rows with the dressed flag) instead of the OK / issue badges, and clicking a team says the roster view is coming in a later update. Leagues the game cannot use (e.g. Circuit) show an explanatory note above the list.
+
 ## Tools tab
 - **Check real rosters.** Downloads the 32 current NHL rosters every time (falls back to the last saved copy, with a warning, if the download fails) and compares them with the open roster. The table shows each real player, his position, the team he should be on and where he is now. Filters: *Needs a move*, *Missing* (not in the game), *On farm team* (normal: the game's NHL teams have fewer roster spots than the real lists, so extras sit on the club's AHL farm team and cannot be moved), *All*. Click headers to sort, tick rows (or Select all shown).
   - **Move selected:** each player swaps places with a same-position player on the right team who does not belong there. If that team has no spare, its weakest dressed player of that position is sent down to the farm team to make room (the incoming player takes his roster row and line spot; if he came from an NHL team, that team's best farm player of the position moves up). Each move is all-or-nothing.

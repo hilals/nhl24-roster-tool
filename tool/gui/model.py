@@ -6,6 +6,7 @@ sys.path.insert(0, TOOL)
 import nhlsave, sync, eaattr, newplayers, ovr_calc
 from rostermod import DB
 import verify_crc
+import leagueteams  # non-NHL team listings (issue #8), same directory
 
 ROOT = os.path.abspath(os.path.join(TOOL, '..'))          # ...\NHL 24\RosterTool
 GAME = os.path.abspath(os.path.join(ROOT, '..'))          # first guess: RosterTool sits inside the game folder
@@ -291,7 +292,15 @@ class Model:
         if nr: issues.append('on the team but without an NHL roster row (not dressable): ' + ', '.join(x['first'] + ' ' + x['last'] for x in nr))
         return players, dsk, dg, issues, nr
 
-    def teams(self):
+    def teams(self, league='nhl', rules=None):
+        """Teams of a league as plain dicts (read-only). 'nhl' (the default) runs the
+        classic path below, exactly as before. Any other registry key returns the
+        info-only listing from leagueteams: one entry per team number, shells
+        included (issue #8). `rules` is the hook reserved for the per-league roster
+        rules that arrive in issue 12; until then it is accepted and ignored, and no
+        roster limits are invented here."""
+        if league != 'nhl':
+            return leagueteams.league_teams(self, league, rules)
         idx = self._roster_index(); out = []
         for t in range(32):
             players, dsk, dg, issues, nr = self._team_state(t, idx)
