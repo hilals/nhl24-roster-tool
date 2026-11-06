@@ -5,6 +5,7 @@ they pass even before the static files exist; the asset-consistency tests
 (below) cover index.html once its CSS/JS have been moved out of it.
 """
 import os
+import re
 
 import pytest
 
@@ -12,8 +13,12 @@ import server
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
-INDEX = os.path.join(REPO_ROOT, "tool", "gui", "index.html")
-STATIC = os.path.join(REPO_ROOT, "tool", "gui", "static")
+GUI = os.path.join(REPO_ROOT, "tool", "gui")
+INDEX = os.path.join(GUI, "index.html")
+STATIC = os.path.join(GUI, "static")
+
+LINK_REFS = re.compile(r'<link[^>]+href="([^"]+)"')
+SCRIPT_REFS = re.compile(r'<script[^>]+src="([^"]+)"')
 
 # Path portions of a /static/<path> request that must never resolve to a file
 # outside tool/gui/static (or to anything at all).
@@ -47,3 +52,33 @@ def test_static_traversal_rejected(rel):
 def test_static_rejects_empty_and_missing():
     assert server.static_path("") is None
     assert server.static_path("missing-file.css") is None  # safe, but not on disk
+
+
+# --- asset consistency (CSS portion; the JS portion lands with the JS move) ---
+
+def _index_refs(pattern):
+    with open(INDEX, encoding="utf-8") as f:
+        return pattern.findall(f.read())
+
+
+def test_link_refs_exist_on_disk():
+    refs = _index_refs(LINK_REFS)
+    assert refs, "index.html should reference a stylesheet"
+    for ref in refs:
+        assert ref.startswith("static/"), "stylesheet must live under static/: %r" % ref
+        assert os.path.isfile(os.path.join(GUI, ref)), "missing stylesheet %r" % ref
+
+
+def test_no_inline_style_left():
+    with open(INDEX, encoding="utf-8") as f:
+        html = f.read()
+    assert "<style" not in html, "inline <style> body should have moved to static/app.css"
+    assert "</style>" not in html
+
+
+def test_no_orphan_css_files():
+    referenced = {os.path.basename(r) for r in _index_refs(LINK_REFS)}
+    on_disk = set()
+    for dirpath, _dirs, files in os.walk(STATIC):
+        on_disk |= {f for f in files if f.endswith(".css")}
+    assert on_disk == referenced, "css on disk %r vs referenced %r" % (sorted(on_disk), sorted(referenced))
