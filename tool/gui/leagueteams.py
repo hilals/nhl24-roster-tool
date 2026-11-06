@@ -93,3 +93,52 @@ def league_teams(model, league_key, rules=None):
                         'dressed': dressed_by.get(t0, 0),
                         'issues': [], 'info_only': True})
     return out
+
+
+def roster_for(model, number):
+    """Roster payload for one non-NHL team number (issue #9, plan item 09).
+
+    Same keys as model.team() (team, players, not_dressable, dressed_skaters,
+    dressed_goalies, issues) with team = the number as a string, issues = []
+    and info_only = True: there are no per-league roster rules until issue 12,
+    so no limits are checked or invented here.
+
+    A player is on the roster when he holds a row of this team (eGlu dXSB =
+    number - 1, toWX > 0 - the same predicate league_teams() counts, so the
+    page agrees with the Teams list); each such row yields one entry:
+    model.summary plus row, dressed (the same one-bit index 66 as
+    model._roster_index), slots (count of set slot columns) and group
+    (G / D for LD,RD / F). Team players without such a row go to
+    not_dressable. Players are sorted exactly like the NHL page (F, D, G,
+    dressed first, then overall descending).
+
+    Only this team's players are looked up (roster_row() is called for them
+    alone), so the NHL path is untouched.
+    """
+    d = model.d
+    E, ef = d.E, d.ef
+    bits = [f[0] for f in E.fields if f[3] == 1]
+    on = bits[66]          # dressed flag: same derivation as model._roster_index
+    slots = [b for b in bits if b != on]
+    t0 = number - 1
+    players, norow = [], []
+    for i in range(d.P.n):
+        if d.player_get(i, 'dXSB') != number:
+            continue
+        rs = [r for r in d.roster_row(i) if d.get(E, ef, r, 'dXSB') == t0 and d.get(E, ef, r, 'toWX') > 0]
+        if not rs:
+            norow.append(model.summary(i))
+            continue
+        for r in rs:
+            s = model.summary(i)
+            s['row'] = r
+            s['dressed'] = bool(d.get(E, ef, r, on))
+            s['slots'] = sum(d.get(E, ef, r, b) for b in slots)
+            s['group'] = 'G' if s['pos'] == 'G' else ('D' if s['pos'] in ('LD', 'RD') else 'F')
+            players.append(s)
+    order = {'F': 0, 'D': 1, 'G': 2}
+    players.sort(key=lambda s: (order[s['group']], not s['dressed'], -s.get('ovr', 0)))
+    dsk = sum(1 for s in players if s['dressed'] and s['group'] != 'G')
+    dg = sum(1 for s in players if s['dressed'] and s['group'] == 'G')
+    return {'team': str(number), 'players': players, 'not_dressable': norow,
+            'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': [], 'info_only': True}
