@@ -77,8 +77,8 @@ async function openInfoTeam(id){
     }else{
       const G={F:'Forwards',D:'Defence',G:'Goalies'};
       h+=r.players.length
-        ?`<div class="sub" style="margin:0 10px">${r.players.length} players on the roster · dressed ${r.dressed_skaters} skaters + ${r.dressed_goalies} goalies</div>`
-        :`<div class="sub" style="margin:0 10px">${r.not_dressable.length} players on the team, but none has a roster row, so none of them can be dressed</div>`;
+        ?`<div class="sub" style="margin:0 10px">${r.players.length} player${r.players.length===1?'':'s'} on the roster · dressed ${r.dressed_skaters} skater${r.dressed_skaters===1?'':'s'} + ${r.dressed_goalies} goalie${r.dressed_goalies===1?'':'s'}</div>`
+        :`<div class="sub" style="margin:0 10px">${r.not_dressable.length} player${r.not_dressable.length===1?'':'s'} on the team, but ${r.not_dressable.length===1?'he has no roster row, so he cannot':'none has a roster row, so none of them can'} be dressed</div>`;
       h+='<div class="hint" style="margin:8px 10px">Lines for this league can be edited in a later update.</div>';
       for(const g of ['F','D','G']){const L=r.players.filter(p=>p.group===g);const d=L.filter(p=>p.dressed).length;
         h+=`<div class="grp"><span>${G[g]}</span><span>${d} dressed of ${L.length}</span></div>`+L.map(p=>`<div class="prow${p.dressed?'':' off'}" data-id="${p.id}"><span class="dr" title="${p.dressed?'dressed':'not dressed (scratched)'}">${p.dressed?'●':'○'}</span><div>${esc(p.first)} ${esc(p.last)}${p.edited?' <span class="dot">●</span>':''}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('')}
