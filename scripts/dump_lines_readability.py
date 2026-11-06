@@ -196,7 +196,9 @@ def pos_group(pos):
 def round_trip(stub, d, team0, lines):
     """In-memory dry run of the write path: re-deal `lines` (as read_lines returned
     them) through lineup.set_all and compare the eGlu record bytes before/after.
-    Mutates d's blob (callers pass a throwaway DB). Never writes to disk.
+    Mutates d's blob (callers pass a throwaway DB over a bytearray: set_all
+    writes in place, and an immutable bytes blob would raise TypeError on the
+    first write, faking a 'raised' result). Never writes to disk.
 
     Returns (status, detail): status 'identical' (byte-exact round trip),
     'changed' (writing the same lines still re-dealt something - special-team
@@ -505,7 +507,11 @@ def run(d, slot_label, teams_flag, json_path, t_start):
     # compared before/after. One shared fresh DB is safe because the write path
     # bails before touching rows when it raises / returns None, and different
     # teams touch disjoint eGlu rows.
-    fresh = type(d)(bytes(d.db))
+    # `fresh.db` must be a bytearray: set_all writes the blob in place, so an
+    # immutable bytes blob makes its FIRST put raise TypeError and every team
+    # would report 'raised' (harness bug found in the #51 review).
+    fresh = type(d)(bytearray(d.db))
+    assert isinstance(fresh.db, bytearray), 'dry-run DB must be writable'
     install_roster_row_shim(fresh, stats['zero_rows'])
     stub_rt = StubModel(fresh)
     t0_ = time.perf_counter()

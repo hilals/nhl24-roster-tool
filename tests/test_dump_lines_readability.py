@@ -177,6 +177,32 @@ class TestRoundTrip(unittest.TestCase):
         self.assertEqual((st, det), ('identical', None))
         self.assertEqual(eglu_bytes(d), before)
 
+    def test_both_teams_round_trip_byte_identical(self):
+        """Both fixture teams have every special-team / hidden column held by
+        the 20 line-slot rows, so even the stub (whose summary() raises) never
+        falls into the fallback and the byte-exact round trip holds for team0
+        0 and 1. This would have caught the #51 harness bug, where the dry-run
+        DB was built over immutable bytes and set_all's first put raised
+        TypeError, reporting every team as 'raised'."""
+        for t0 in (0, 1):
+            with self.subTest(team0=t0):
+                d, m = fresh()
+                lines = dlr.lineup.read_lines(m, t0)
+                self.assertIsNotNone(lines)
+                st, det = dlr.round_trip(m, d, t0, lines)
+                self.assertEqual((st, det), ('identical', None))
+
+    def test_immutable_bytes_db_reports_raised_typeerror(self):
+        """If a dry-run DB is handed immutable bytes, set_all's first in-place
+        put fails and round_trip must surface it as 'raised' / TypeError - a
+        visible harness failure, not a silent all-teams 'raised' column."""
+        d, m = fresh()
+        lines = dlr.lineup.read_lines(m, 0)
+        self.assertIsNotNone(lines)
+        bad = type(d)(bytes(d.db))
+        st, det = dlr.round_trip(dlr.StubModel(bad), bad, 0, lines)
+        self.assertEqual((st, det), ('raised', 'TypeError'))
+
     def test_swapped_line_changes_bytes(self):
         d, m = fresh()
         lines = dlr.lineup.read_lines(m, 0)
