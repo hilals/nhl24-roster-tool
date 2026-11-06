@@ -1,15 +1,61 @@
-// ---- teams tab
-let TEAM=null,TAB='P';
+// ---- teams tab (issue #8: league selector above the list; the NHL view is unchanged)
+let TEAM=null,TAB='P',LEAGUE='nhl',LEAGUES=[],TEAMDATA=[],TEAM_SEQ=0,leagueWired=false,teamNote=null;
+try{const _savedLeague=sessionStorage.getItem('nhl24.league');if(_savedLeague)LEAGUE=_savedLeague}catch(e){}
 function showTab(t){TAB=t;$('#tabP').classList.toggle('on',t==='P');$('#tabT').classList.toggle('on',t==='T');$('#tabX').classList.toggle('on',t==='X');
   document.querySelector('main:not(#teamsMain):not(#toolsMain)').style.display=t==='P'?'':'none';$('#teamsMain').style.display=t==='T'?'grid':'none';$('#toolsMain').style.display=t==='X'?'grid':'none';
   if(t==='T')loadTeams()}
 $('#tabP').onclick=()=>showTab('P');$('#tabT').onclick=()=>showTab('T');$('#tabX').onclick=()=>showTab('X');
+async function initLeagueBar(){
+  const sel=$('#league');if(!sel)return;
+  if(LEAGUES.length===0){try{LEAGUES=(await api('/api/leagues')).leagues||[]}catch(e){LEAGUES=[]}}
+  if(!LEAGUES.some(l=>l.key===LEAGUE))LEAGUE='nhl';   // a stale stored choice must not break the tab
+  sel.innerHTML=LEAGUES.map(l=>`<option value="${esc(l.key)}"${l.key===LEAGUE?' selected':''}>${esc(l.name)}${l.playable?'':' (not playable)'}</option>`).join('');
+  sel.disabled=LEAGUES.length===0;
+  if(!leagueWired){leagueWired=true;sel.addEventListener('change',onLeagueChange)}
+}
+function onLeagueChange(){
+  LEAGUE=$('#league').value;
+  try{sessionStorage.setItem('nhl24.league',LEAGUE)}catch(e){}
+  TEAM=null;TEAMDATA=[];
+  $('#teamDetail').innerHTML='<div class="hint">Select a team.</div>';   // never show a stale team page under another league
+  hideLeagueNote();
+  loadTeams()
+}
+function getLeagueNote(){
+  if(!teamNote){teamNote=document.createElement('div');teamNote.className='hint';teamNote.style.display='none';
+    $('#teamList').parentElement.insertBefore(teamNote,$('#teamList'))}
+  return teamNote
+}
+function hideLeagueNote(){if(teamNote)teamNote.style.display='none'}
 async function loadTeams(){
-  try{const r=await api('/api/teams');
-    $('#teamList').innerHTML='<div class="trow hd"><div>Team</div><div>Status</div><div class="num">Skaters</div><div class="num">Goalies</div></div>'+r.teams.map(t=>`<div class="trow${TEAM===t.team?' sel':''}" data-t="${t.team}" title="${esc(t.issues.join('\n'))}"><b>${t.team}</b><div class="${t.ok?'ok':'bad'}">${t.ok?'OK':t.issues.length+' issue'+(t.issues.length>1?'s':'')}</div><div class="num ${t.dressed_skaters==18?'ok':'bad'}">${t.dressed_skaters}/18</div><div class="num ${t.dressed_goalies==2?'ok':'bad'}">${t.dressed_goalies}/2</div></div>`).join('');
-    document.querySelectorAll('.trow:not(.hd)').forEach(el=>el.onclick=()=>openTeam(el.dataset.t));
-    if(TEAM)openTeam(TEAM)}
-  catch(e){$('#teamList').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
+  const seq=++TEAM_SEQ;
+  try{
+    await initLeagueBar();
+    const r=LEAGUE==='nhl'?await api('/api/teams'):await api('/api/teams?league='+encodeURIComponent(LEAGUE));
+    if(seq!==TEAM_SEQ)return;   // a newer load (league switch) started - drop this stale result (issue #8)
+    TEAMDATA=r.teams;
+    const dhint=$('#teamList').nextElementSibling;   // the "Dressed = skaters / goalies (18 / 2)" line, NHL only
+    if(LEAGUE==='nhl'){
+      if(dhint)dhint.style.display='';
+      $('#teamList').innerHTML='<div class="trow hd"><div>Team</div><div>Status</div><div class="num">Skaters</div><div class="num">Goalies</div></div>'+r.teams.map(t=>`<div class="trow${TEAM===t.team?' sel':''}" data-t="${t.team}" title="${esc(t.issues.join('\n'))}"><b>${t.team}</b><div class="${t.ok?'ok':'bad'}">${t.ok?'OK':t.issues.length+' issue'+(t.issues.length>1?'s':'')}</div><div class="num ${t.dressed_skaters==18?'ok':'bad'}">${t.dressed_skaters}/18</div><div class="num ${t.dressed_goalies==2?'ok':'bad'}">${t.dressed_goalies}/2</div></div>`).join('');
+    }else{
+      if(dhint)dhint.style.display='none';   // that legend does not describe the non-NHL "Dressed" column
+      const lg=LEAGUES.find(l=>l.key===LEAGUE);
+      const note=getLeagueNote();
+      if((lg&&!lg.playable)||r.teams.every(t=>t.roster_rows===0)){
+        note.textContent=(lg?lg.name:'This league')+' is not usable in the game: '+(lg&&lg.notes?lg.notes:'no team in it has a roster row.');
+        note.style.display='';
+      }else hideLeagueNote();
+      $('#teamList').innerHTML='<div class="trow hd info"><div>#</div><div>Team</div><div class="num">Players</div><div class="num">Roster rows</div><div class="num" title="Roster rows with the dressed flag">Dressed</div></div>'+r.teams.map(t=>`<div class="trow info${TEAM===t.team?' sel':''}" data-t="${esc(t.team)}" title="${esc(t.name)} (#${t.number})"><b>#${t.number}</b><div>${esc(t.name||('Team '+t.number))}</div><div class="num">${t.players===0?'no players':t.players}</div><div class="num">${t.roster_rows===0?'no roster rows':t.roster_rows}</div><div class="num">${t.dressed}</div></div>`).join('');
+    }
+    document.querySelectorAll('.trow:not(.hd)').forEach(el=>el.onclick=()=>(LEAGUE==='nhl'?openTeam(el.dataset.t):openInfoTeam(el.dataset.t)));
+    if(TEAM)(LEAGUE==='nhl'?openTeam(TEAM):openInfoTeam(TEAM))
+  }catch(e){if(seq===TEAM_SEQ)$('#teamList').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
+}
+function openInfoTeam(id){
+  TEAM=id;document.querySelectorAll('.trow:not(.hd)').forEach(el=>el.classList.toggle('sel',el.dataset.t===id));
+  const t=TEAMDATA.find(x=>x.team===id)||{number:+id||0,name:'',players:0,roster_rows:0};
+  $('#teamDetail').innerHTML=`<h2 style="margin:12px 10px 0">${esc(t.name||('Team '+t.number))} <span class="sub">#${t.number}</span></h2><div class="sub" style="margin:0 10px">${t.players===0?'no players':t.players+' player'+(t.players===1?'':'s')} · ${t.roster_rows===0?'no roster rows':t.roster_rows+' roster row'+(t.roster_rows===1?'':'s')}</div><div class="hint" style="margin:8px 10px">The roster view for this league is coming in a later update.</div>`;
 }
 async function openTeam(t){
   TEAM=t;document.querySelectorAll('.trow:not(.hd)').forEach(el=>el.classList.toggle('sel',el.dataset.t===t));
@@ -19,7 +65,6 @@ async function openTeam(t){
       h+=`<div class="grp"><span>${G[g]}</span><span>${d} dressed of ${L.length}</span></div>`+L.map(p=>`<div class="prow${p.dressed?'':' off'}" data-id="${p.id}"><span class="dr" title="${p.dressed?'dressed':'not dressed (scratched)'}">${p.dressed?'●':'○'}</span><div>${esc(p.first)} ${esc(p.last)}${p.edited?' <span class="dot">●</span>':''}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('')}
     if(r.not_dressable.length)h+='<div class="grp"><span>On the team but without a roster row (cannot be dressed)</span></div>'+r.not_dressable.map(p=>`<div class="prow off" data-id="${p.id}"><span>–</span><div>${esc(p.first)} ${esc(p.last)}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('');
     $('#teamDetail').innerHTML=h;$('#linesBtn').onclick=()=>openLines(t);if($('#fixBtn'))$('#fixBtn').onclick=async()=>{try{opDone(await api('/api/autofix',{team:t}));openTeam(t)}catch(e){say(e.message,'err')}};
-    document.querySelectorAll('.prow').forEach(el=>el.onclick=()=>{showTab('P');select(+el.dataset.id)})}
-  catch(e){$('#teamDetail').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
+    document.querySelectorAll('.prow').forEach(el=>el.onclick=()=>{showTab('P');select(+el.dataset.id)})
+  }catch(e){$('#teamDetail').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
 }
-
