@@ -7,6 +7,7 @@ import nhlsave, sync, eaattr, newplayers, ovr_calc
 from rostermod import DB
 import verify_crc
 import leagueteams  # non-NHL team listings (issue #8), same directory
+from leagues import league_of  # the registry (issue #7); classifies team numbers
 
 ROOT = os.path.abspath(os.path.join(TOOL, '..'))          # ...\NHL 24\RosterTool
 GAME = os.path.abspath(os.path.join(ROOT, '..'))          # first guess: RosterTool sits inside the game folder
@@ -314,6 +315,27 @@ class Model:
         order = {'F': 0, 'D': 1, 'G': 2}
         players.sort(key=lambda s: (order[s['group']], not s['dressed'], -s.get('ovr', 0)))
         return {'team': tri, 'players': players, 'not_dressable': nr, 'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': issues}
+
+    def team_by_number(self, n):
+        """Roster payload by team number (issue #9, plan item 09): the team() keys
+        plus number, name (club_name), league, league_name and info_only.
+        NHL numbers (1-32) delegate to team(tri) - the tri comes from
+        sync.TEAM_NAME, the inverse of sync.TRI_TEAM0 - so the NHL page and
+        its health checks are exactly as before (info_only = False). Any other
+        league number gets the info-only payload from
+        leagueteams.roster_for(self, n). Raises ValueError for a number in no
+        league (the registry 'unknown' bucket) so the route can 400 it."""
+        lg = league_of(n)
+        if lg is None or lg.key == 'unknown':
+            raise ValueError('team number %d belongs to no league (the registry "unknown" bucket); '
+                             'known league keys: %s' % (n, ', '.join(leagueteams.KNOWN_KEYS)))
+        if lg.key == 'nhl':
+            out = self.team(sync.TEAM_NAME[n - 1])
+            out['info_only'] = False
+        else:
+            out = leagueteams.roster_for(self, n)
+        out.update({'number': n, 'name': self.club_name(n), 'league': lg.key, 'league_name': lg.name})
+        return out
 
     def detail(self, i):
         kind, r = self.rows(i)

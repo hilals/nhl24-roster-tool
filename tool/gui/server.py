@@ -104,6 +104,22 @@ class H(BaseHTTPRequestHandler):
                     m = need()
                     return self.send(200, {'teams': m.teams() if key == 'nhl' else m.teams(league=key)})
                 if u.path.startswith('/api/team/'): return self.send(200, need().team(u.path.rsplit('/', 1)[1]))
+                if u.path == '/api/team':
+                    # ?n=<team number> (issue #9, plan item 09): n is a dXSB
+                    # number (team0 + 1). parse_qs above drops blank values, so
+                    # re-parse the query to catch a bare ?n= too. The value is
+                    # only ever passed to model.team_by_number, never used to
+                    # build a path or query; a number in no league 400s there
+                    # with a clear message. /api/team/<tri> above stays the NHL
+                    # route, exactly as before.
+                    raw = next((v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items() if k == 'n'), None)
+                    if raw is None:
+                        return self.send(400, {'error': 'missing team number: use /api/team?n=<team number>'})
+                    try:
+                        n = int(raw)
+                    except ValueError:
+                        return self.send(400, {'error': f'team number must be an integer, got {raw!r}'})
+                    return self.send(200, need().team_by_number(n))
                 if u.path.startswith('/api/player/'):
                     return self.send(200, need().detail(int(u.path.rsplit('/', 1)[1])))
             self.send(404, {'error': 'not found'})
