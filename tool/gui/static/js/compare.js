@@ -1,14 +1,17 @@
-// ---- compare (issue #25: side-by-side comparison, 2 to 4 players)
-// Tray state is in-memory only: player ids picked with the Compare button on a
-// player page. A new roster load or a discard empties it. The table is drawn
-// into #detail in place of the single-player page; Close returns to the last
-// selected player. All controls are reached by one delegated click handler so
-// they keep working after #detail is re-rendered.
-let CMP={players:[],seen:null,view:null};
+// ---- compare (issue #25: side-by-side comparison, 2 to 4 players or teams)
+// Tray state is in-memory only (session-scoped): player ids picked with the
+// Compare button on a player page, team ids picked with the Compare button on
+// a team page (teams stay inside the selected league). A new roster load or a
+// discard empties both trays. The tables are drawn into #detail / #teamDetail
+// in place of the single-player / single-team page; Close returns to the last
+// selected one. All controls are reached by one delegated click handler so
+// they keep working after the detail panes are re-rendered.
+let CMP={players:[],seen:null,view:null,teams:[],tview:null};
 
 function cmpReset(){
   CMP.players=[];CMP.view=null;
-  renderCmpTray();
+  CMP.teams=[];CMP.tview=null;
+  renderCmpTray();renderTcmpTray();
 }
 function renderCmpTray(){
   const t=$('#cmpTray');
@@ -44,6 +47,83 @@ function closeCompare(){
   CMP.view=null;
   if(SEL!=null)select(SEL);
   else $('#detail').innerHTML='<div class="hint">Select a player.</div>';
+}
+// ---- teams: same pattern, one league at a time (LEAGUE/TEAMDATA come from teams.js)
+function tcmpName(id){
+  if(LEAGUE==='nhl')return id;
+  const e=TEAMDATA.find(x=>x.team===id);
+  return e?(e.name||('Team '+(e.number||id))):id;
+}
+function tcmpReset(){
+  CMP.teams=[];CMP.tview=null;
+  renderTcmpTray();
+}
+function renderTcmpTray(){
+  const t=$('#tcmpTray');
+  if(!t)return;
+  if(!CMP.teams.length){t.style.display='none';return}
+  t.style.display='flex';
+  $('#tcmpChips').innerHTML=CMP.teams.map(id=>
+    `<span class="chip cmpchip" title="${esc(tcmpName(id))}"><b>${esc(tcmpName(id))}</b><button class="cmpx" data-t="${esc(id)}" title="Remove ${esc(tcmpName(id))} from the compare">×</button></span>`).join('');
+  const go=$('#tcmpGo');
+  go.disabled=CMP.teams.length<2;
+  go.textContent='Compare ('+CMP.teams.length+')';
+  go.title=go.disabled?'Pick at least one more team to compare (2 to 4).':'Open a side-by-side table of the picked teams.';
+}
+function tcmpAdd(id){
+  if(!id)return;
+  if(CMP.teams.includes(id))return say('Already in the compare tray.','warn');
+  if(CMP.teams.length>=4)return say('The compare tray holds at most 4 teams. Remove one to add another.','warn');
+  const was=CMP.teams.length;
+  CMP.teams.push(id);
+  renderTcmpTray();
+  if(was<2&&CMP.teams.length===2)say('Two teams picked. Press Compare in the league panel to open the table.');
+}
+function tcmpRemove(id){
+  CMP.teams=CMP.teams.filter(x=>x!==id);
+  renderTcmpTray();
+  if(document.querySelector('#teamDetail .cmptbl'))CMP.teams.length>=2?openTcmp():closeTcmp();
+}
+function clearTcmpTray(){
+  CMP.teams=[];renderTcmpTray();
+  if(document.querySelector('#teamDetail .cmptbl'))closeTcmp();
+}
+function closeTcmp(){
+  CMP.tview=null;
+  if(TEAM!=null)(LEAGUE==='nhl'?openTeam(TEAM):openInfoTeam(TEAM));
+  else $('#teamDetail').innerHTML='<div class="hint">Select a team.</div>';
+}
+async function openTcmp(){
+  if(CMP.teams.length<2)return;
+  let d;
+  try{d=await api('/api/compare/teams',{league:LEAGUE,teams:CMP.teams})}
+  catch(e){say(e.message,'err');return}
+  CMP.tview='t';
+  const ts=d.teams,hot=new Set(d.diff_rows),G={F:'Forwards',D:'Defence',G:'Goalies'};
+  const cols=ts.map(t=>
+    `<th><b>${esc(t.name||t.team)}</b><br><small>${LEAGUE==='nhl'?esc(d.league_name):'#'+t.number+' · '+esc(d.league_name)}</small><br><button class="cmpx" data-t="${esc(t.team)}" title="Remove ${esc(t.name||t.team)} from the compare">×</button></th>`).join('');
+  const num=v=>v==null?'<span class="na">—</span>':v;
+  const row=(keys,label,cell)=>{const h=(Array.isArray(keys)?keys:[keys]).some(k=>hot.has(k));
+    return `<tr${h?' class="cmpdiff"':''}><td>${label}</td>${ts.map(t=>'<td>'+cell(t)+'</td>').join('')}</tr>`};
+  const cells=[
+    row('name','Team',t=>`<b>${esc(t.name||t.team)}</b><br><small>${LEAGUE==='nhl'?esc(d.league_name):'#'+t.number+' · '+esc(d.league_name)}</small>`),
+    row(['dsk','dg'],'Dressed (skaters / goalies)',t=>t.dressed_skaters+' / '+t.dressed_goalies),
+  ];
+  for(const g of ['F','D','G'])cells.push(
+    row(g+'_count',G[g]+' · Players',t=>t.groups[g].count),
+    row(g+'_dressed',G[g]+' · Dressed',t=>t.groups[g].dressed),
+    row(g+'_ovr_sum',G[g]+' · OVR sum (dressed)',t=>t.groups[g].ovr_sum),
+    row(g+'_ovr_avg',G[g]+' · OVR avg (dressed)',t=>num(t.groups[g].ovr_avg)),
+    row(g+'_age_avg',G[g]+' · Age avg (dressed)',t=>num(t.groups[g].age_avg)),
+  );
+  cells.push(
+    row('norow_n','Without a roster row',t=>t.norow_n),
+    row('issues_n','Depth issues',t=>t.issues&&t.issues.length?t.issues.map(esc).join('<br>'):'<span class="na">none</span>'),
+  );
+  $('#teamDetail').innerHTML=`<h2 style="margin-top:0">Compare ${ts.length} teams — ${esc(d.league_name)}</h2>
+  <div class="sub">Team compare stays inside the selected league. OVR and age figures count the dressed players of each group (the lineup on the ice); <span class="na">—</span> means nobody in that group is dressed. Highlighted rows are the ones that differ.</div>
+  <table class="cmptbl"><thead><tr><th></th>${cols}</tr></thead><tbody>${cells.join('')}</tbody></table>
+  <div class="bar"><button id="tcmpPrint" title="Print this comparison (the print view shows only the table)">Print</button><button id="tcmpClose" title="Close the comparison and go back to the last team page">Close</button></div>`;
 }
 function xfName(code,kind){
   const cat=META.xf[kind==='G'?'goalie':'skater'];
@@ -95,12 +175,18 @@ async function openCompare(){
 document.addEventListener('click',e=>{
   const t=e.target;
   if(t.closest('#cmpBtn')){cmpAdd(SEL);return}
+  if(t.closest('#tcmpBtn')){tcmpAdd(TEAM);return}
   const rm=t.closest('.cmpx[data-id]');
   if(rm){cmpRemove(+rm.dataset.id);return}
+  const trm=t.closest('.cmpx[data-t]');
+  if(trm){tcmpRemove(trm.dataset.t);return}
   if(t.closest('#cmpGo')){if(!$('#cmpGo').disabled)openCompare();return}
   if(t.closest('#cmpClear')){clearCmpTray();return}
-  if(t.closest('#cmpPrint')){window.print();return}
+  if(t.closest('#tcmpGo')){if(!$('#tcmpGo').disabled)openTcmp();return}
+  if(t.closest('#tcmpClear')){clearTcmpTray();return}
+  if(t.closest('#cmpPrint')||t.closest('#tcmpPrint')){window.print();return}
   if(t.closest('#cmpClose')){closeCompare();return}
+  if(t.closest('#tcmpClose')){closeTcmp();return}
 });
 // A new roster load empties the tray (the ids would point at a different
 // roster); the wrapped status handler sees every load/save/discard.

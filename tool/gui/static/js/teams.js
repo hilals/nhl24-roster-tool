@@ -17,6 +17,7 @@ function onLeagueChange(){
   LEAGUE=$('#league').value;
   try{sessionStorage.setItem('nhl24.league',LEAGUE)}catch(e){}
   TEAM=null;TEAMDATA=[];INFO_SEQ++;   // a league switch invalidates any in-flight team page (issue #9)
+  tcmpReset();   // a team pick is only valid inside its league (issue #25)
   $('#teamDetail').innerHTML='<div class="hint">Select a team.</div>';   // never show a stale team page under another league
   hideLeagueNote();
   loadTeams()
@@ -71,7 +72,7 @@ async function openInfoTeam(id){
   try{
     const r=await api('/api/team?n='+encodeURIComponent(id));   // ?n= is only used for non-NHL teams; the NHL page keeps /api/team/<tri>
     if(seq!==INFO_SEQ)return;
-    let h=`<h2 style="margin:12px 10px 0">${esc(r.name||t.name||('Team '+r.number))} <span class="sub">#${r.number} · ${esc(r.league_name)}</span></h2>`;
+    let h=`<h2 style="margin:12px 10px 0">${esc(r.name||t.name||('Team '+r.number))} <span class="sub">#${r.number} · ${esc(r.league_name)}</span> <button id="tcmpBtn" style="font-size:12px;margin-left:10px" title="Add this team to the compare tray (pick 2 to 4 teams of this league, then press Compare)">Compare</button></h2>`;
     if(r.players.length===0&&r.not_dressable.length===0){
       h+='<div class="hint" style="margin:8px 10px">No players on this team.</div>';
     }else{
@@ -90,7 +91,7 @@ async function openInfoTeam(id){
 }
 async function openTeam(t){
   TEAM=t;document.querySelectorAll('.trow:not(.hd)').forEach(el=>el.classList.toggle('sel',el.dataset.t===t));
-  try{const r=await api('/api/team/'+t);const G={F:'Forwards',D:'Defence',G:'Goalies'};let h=`<h2 style="margin:12px 10px 0">${t} <button id="linesBtn" style="font-size:12px;margin-left:10px" title="Open the line editor for this team (forward, defence, goalie lines, power play and penalty kill)">Edit lines</button></h2><div class="sub" style="margin:0 10px">${r.players.length} players on the NHL roster · dressed ${r.dressed_skaters} skaters + ${r.dressed_goalies} goalies</div>`;
+  try{const r=await api('/api/team/'+t);const G={F:'Forwards',D:'Defence',G:'Goalies'};let h=`<h2 style="margin:12px 10px 0">${t} <button id="linesBtn" style="font-size:12px;margin-left:10px" title="Open the line editor for this team (forward, defence, goalie lines, power play and penalty kill)">Edit lines</button><button id="tcmpBtn" style="font-size:12px;margin-left:10px" title="Add this team to the compare tray (pick 2 to 4 teams of this league, then press Compare)">Compare</button></h2><div class="sub" style="margin:0 10px">${r.players.length} players on the NHL roster · dressed ${r.dressed_skaters} skaters + ${r.dressed_goalies} goalies</div>`;
     if(r.issues.length)h+='<div class="issues">'+r.issues.map(x=>'<div>⚠ '+esc(x)+'</div>').join('')+'<div style="margin-top:6px"><button id="fixBtn" style="font-size:12px" title="Rebuild the lines of this team automatically">Fix lines</button> <small>re-deals the default 18 skaters + 2 goalies from the players who have roster rows</small></div></div>';
     for(const g of ['F','D','G']){const L=r.players.filter(p=>p.group===g);const d=L.filter(p=>p.dressed).length;
       h+=`<div class="grp"><span>${G[g]}</span><span>${d} dressed of ${L.length}</span></div>`+L.map(p=>`<div class="prow${p.dressed?'':' off'}" data-id="${p.id}"><span class="dr" title="${p.dressed?'dressed':'not dressed (scratched)'}">${p.dressed?'●':'○'}</span><div>${esc(p.first)} ${esc(p.last)}${p.edited?' <span class="dot">●</span>':''}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('')}
