@@ -7,13 +7,14 @@ and the slot goes to the best healthy player. Day-to-day players stay in the lin
 
 fetch_all() downloads the 32 team pages (public pages, robots.txt allows them; fetched once per click, cached for a while);
 plan_all(m, data) works out, per team, who goes where in the open roster without changing anything.
+Issue #17: the module moved to tool/sources/dailyfaceoff.py (the Daily Faceoff Source plugin; the class is at the bottom of this file).
 """
 import itertools, json, os, re, time, unicodedata, urllib.request
 import concurrent.futures as cf
 import lineup, sync
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CACHE = os.path.join(HERE, '..', 'data', 'dfo_cache.json')
+CACHE = os.path.join(HERE, '..', '..', 'data', 'dfo_cache.json')   # issue #17: this file moved one level deeper
 URL = 'https://www.dailyfaceoff.com/teams/%s/line-combinations'
 UA = 'Mozilla/5.0 (NHL 24 roster editor; personal use)'
 ALIAS = {'MON': 'MTL', 'NAS': 'NSH', 'NJ': 'NJD', 'LA': 'LAK', 'SJ': 'SJS', 'TB': 'TBL', 'VEG': 'VGK', 'WAS': 'WSH', 'CLB': 'CBJ', 'WIN': 'WPG', 'UTAH': 'UTA', 'ARI': 'UTA'}
@@ -211,3 +212,91 @@ def plan_all(m, data):
             except Exception as e: out[tri] = {'tri': tri, 'name': data[tri].get('name', tri), 'status': 'skip', 'reason': 'error: %s' % e}
         else: out[tri] = {'tri': tri, 'name': tri, 'status': 'skip', 'reason': 'no Daily Faceoff data'}
     return out
+
+
+# ----------------------------------------------------------------- source plugin
+# issue #17: this file moved from tool/dfosync.py. The fetch/plan machinery above
+# is unchanged, and the GUI (ops.dfo_preview / dfo_apply) keeps calling
+# fetch_all / plan_all directly. The class below wraps the same machinery in the
+# common Source interface so the Sync page (#20) can serve every league alike.
+from . import base
+
+
+class DailyFaceoffSource(base.Source):
+    """Daily Faceoff line combinations, all 32 NHL teams: rosters, lines, injuries.
+
+    needs_network: the pages are downloaded once per refresh (public pages,
+    robots.txt allows them); until then the recorded copy in data/dfo_cache.json
+    is used. The pages publish no stats or ratings, so this source syncs no stats.
+    """
+    key = 'dailyfaceoff'
+    league = 'nhl'
+    needs_network = True
+    capabilities = {'rosters': True, 'lines': True, 'injuries': True, 'stats': False}
+
+    def fetch_teams(self, refresh=True):
+        """-> [SrcTeam] for the 32 NHL teams, keyed by tri code."""
+        data, _info = fetch_all(refresh)
+        out = []
+        for tri in sorted(data, key=lambda t: sync.TRI_TEAM0.get(t, 99)):
+            t = data[tri]
+            roster = [base.SrcPlayer(name=p['name'], pos=p['pos'], extra={'group': p['group'], 'injury': p['inj']}) for p in t['players']]
+            out.append(base.SrcTeam(name=t['name'], tri=tri, slug=tri, roster=roster, lines=t['players'],
+                                    injuries=[p.name for p in roster if (p.extra['group'] == 'ir' and p.extra['injury'] != 'dtd') or p.extra['injury'] in OUT]))
+        return out
+
+    def fetch_player(self, ref):
+        """ref = the full name as Daily Faceoff lists it. -> SrcPlayer or None (uses the recorded copy)."""
+        for t in self.fetch_teams(refresh=False):
+            for p in t.roster:
+                if p.name == ref:
+                    return p
+        return None
+
+    def changeset(self, m, teams=None):
+        """The change set a sync of `teams` (default: all 32) would produce against the open model `m`.
+        Read-only: computes the plan, writes nothing (the Sync page, #20, applies it)."""
+        data, info = fetch_all(refresh=False)
+        plans = plan_all(m, data)
+        cs = base.ChangeSet(source=self.key, league=self.league, as_of=info.get('as_of', ''))
+        for tri, p in plans.items():
+            if teams is not None and tri not in teams:
+                continue
+            if p['status'] != 'ok':
+                continue
+            _team_changes(m, tri, p, cs)
+        return cs
+
+
+def _team_changes(m, tri, p, cs):
+    """One team's plan -> Change objects: slot changes carry player ids, the plan's notes become name-only entries."""
+    nm = lambda i: '%s %s' % m.names[i]
+    cur = lineup.read_all(m, tri) or {}
+    labels = []
+    for k in range(4):
+        labels += ['Forwards %d %s' % (k + 1, s) for s in ('LW', 'C', 'RW')]
+    for k in range(3):
+        labels += ['Defence %d %s' % (k + 1, s) for s in ('LD', 'RD')]
+    labels += ['Goalie 1', 'Goalie 2']
+
+    def diff(ids, curids, lab):
+        for k, i in enumerate(ids):
+            if i is None:
+                continue
+            old = curids[k] if k < len(curids) else None
+            if old != i:
+                cs.changes.append(base.Change('line', tri, nm(i), i, '%s: %s -> %s' % (lab[k], nm(old) if old is not None else '-', nm(i))))
+
+    diff(p['F'], cur.get('EVF', []), labels)
+    diff(p['D'], cur.get('EVD', []), labels[12:])
+    diff(p['G'], cur.get('G', []), labels[18:])
+    for key, lab in (('PP1', 'Power play 1'), ('PP2', 'Power play 2'), ('PK1', 'Penalty kill 1'), ('PK2', 'Penalty kill 2')):
+        u = p.get('special', {}).get(key)
+        if u:
+            slots = PP_SLOTS if key.startswith('PP') else PK_SLOTS
+            diff(u, cur.get(key, []), ['%s %s' % (lab, s) for s in slots])
+    note_kind = {'injured': 'injury', 'filled': 'add', 'dropped': 'remove', 'kept_injured': 'note'}
+    for k, kind in note_kind.items():
+        for s in p.get('notes', {}).get(k, []):
+            cs.changes.append(base.Change(kind, tri, s, None, s))
+    cs.unmatched.extend(p.get('notes', {}).get('missing', []))
