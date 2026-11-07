@@ -150,7 +150,9 @@ $('#bulkGo').addEventListener('click',async()=>{
     if(op=='attr_set'||op=='attr_add'){
       const v=($('#bulkVal')?.value||'').trim();
       if(v==='')return say(op=='attr_set'?'Type a value (1-99) to set the attribute to.':'Type the change, e.g. 5 or -10.','warn');
-      if(!/^\d+$/.test(v)||+v>99)return say('The value must be a whole number 1-99.','warn');
+      if(op=='attr_set'){
+        if(!/^\d+$/.test(v)||+v>99)return say('The value must be a whole number 1-99.','warn');
+      }else if(!/^-?\d+$/.test(v))return say('Type a whole number change, e.g. 5 or -10.','warn');
     }
     if(op=='move_team'&&!($('#bulkTeam')?.value))return say('Pick which team to move them to.','warn');
     bulkArm=true;$('#bulkGo').textContent='Click again to apply to '+BULK.size+' player(s)';return
