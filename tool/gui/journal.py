@@ -18,7 +18,7 @@ class Journal:
         d.journal = self
         self._loaded = {tag: T.rec_cnt for tag, T in d.tabs.items()}   # rows that existed at load time
         self.entries = []
-        self.redo = []
+        self.redo_stack = []
         self._seq = 0
         self._cur = None
         self._fm = {}
@@ -26,7 +26,7 @@ class Journal:
     # ---- recording
     def begin(self, kind, label=None):
         assert self._cur is None, 'a journal entry is already open'
-        self.redo = []
+        self.redo_stack = []
         self._cur = {'kind': kind, 'label': label, 'fields': []}
 
     def note(self, table, row, field, old, new, raw=False, off=0, n=0):
@@ -89,16 +89,16 @@ class Journal:
                 continue
             del self.entries[i]
             self._replay(e, False)
-            self.redo.append(e)
+            self.redo_stack.append(e)
             if self.model is not None:
                 self.model.on_journal_apply('undo', [e])
             return e
         raise ValueError('nothing to undo')
 
     def redo(self):
-        if not self.redo:
+        if not self.redo_stack:
             raise ValueError('nothing to redo')
-        e = self.redo.pop()
+        e = self.redo_stack.pop()
         self._replay(e, True)
         self.entries.append(e)
         if self.model is not None:
@@ -114,7 +114,7 @@ class Journal:
                     raise ValueError('that change created new rows and cannot be undone')
                 del self.entries[i]
                 self._replay(e, False)
-                self.redo.append(e)
+                self.redo_stack.append(e)
                 if self.model is not None:
                     self.model.on_journal_apply('revert', [e])
                 return e
@@ -128,7 +128,7 @@ class Journal:
                 break
             e = self.entries.pop(i)
             self._replay(e, False)
-            self.redo.append(e)
+            self.redo_stack.append(e)
             done.append(e)
         if done and self.model is not None:
             self.model.on_journal_apply('undo', done)
@@ -136,8 +136,8 @@ class Journal:
 
     def redo_all(self):
         done = []
-        while self.redo:
-            e = self.redo.pop()
+        while self.redo_stack:
+            e = self.redo_stack.pop()
             self._replay(e, True)
             self.entries.append(e)
             done.append(e)
@@ -146,7 +146,7 @@ class Journal:
         return done
 
     def clear(self):
-        self.entries = []; self.redo = []
+        self.entries = []; self.redo_stack = []
 
     def reset_baseline(self):
         """Call after save: the current state becomes the new 'loaded' state."""

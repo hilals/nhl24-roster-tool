@@ -42,7 +42,7 @@ def status():
     m = STATE['m']
     return {'loaded': m.slot if m else None, 'label': model.slot_label(m.slot) if m else None,
             'edited': len(m.edited) if m else 0, 'pending': len(m.journal.entries) if m else 0,
-            'redo': len(m.journal.redo) if m else 0,
+            'redo': len(m.journal.redo_stack) if m else 0,
             'log': [{'id': i, 'who': w, 'what': c} for i, w, c in m.log][-50:] if m else []}
 
 def jop(m, kind, fn, label=None, players=None, label_fn=None):
@@ -101,7 +101,7 @@ class H(BaseHTTPRequestHandler):
                     # issue #23: the Review-changes drawer. 200 even with no roster loaded.
                     m = STATE['m']
                     if m is None: return self.send(200, {'pending': 0, 'redo': 0, 'entries': []})
-                    return self.send(200, {'pending': len(m.journal.entries), 'redo': len(m.journal.redo), 'entries': m.journal.api_entries()})
+                    return self.send(200, {'pending': len(m.journal.entries), 'redo': len(m.journal.redo_stack), 'entries': m.journal.api_entries()})
                 if u.path == '/api/paths': return self.send(200, model.PATH_INFO)
                 if u.path == '/api/backups': return self.send(200, {'backups': model.list_backups()})
                 if u.path == '/api/players':
