@@ -16,7 +16,9 @@ TITLE_ID = 'CUSA37933'
 LEGACY_WRITABLE = ['RosterCustom4', 'RosterCustom5', 'RosterCustom6']      # the original setup: game "Custom Roster 5/6/7"
 LEGACY_PROTECTED = {'RosterCustom3': 'base roster saved by the game', 'RosterCustom7': 'your trades + lines roster',
                     'RosterCustom8': 'original roster', 'RosterCustom9': 'old test'}
+MAIN_SLOT = 'RosterCustom4'        # the user's main roster; overwriting it always asks twice (issue #30)
 SAVES = ''; BACKUPS = ''; PORT_DIR = ''; WRITABLE = []; PROTECTED = {}
+BACKUP_KEEP = 10; DEFAULT_BACKUP_KEEP = 10    # backups per source slot kept before they count as "old" (issue #30)
 PATH_INFO = {'ok': False, 'source': 'none'}
 
 import glob, json, subprocess
@@ -62,11 +64,19 @@ def _common_dirs():
         out += [os.path.expanduser('~/NHL 24'), os.path.expanduser('~/Games/NHL 24')]
     return [x for x in out if x]
 
+def _apply_backup_keep(cfg):
+    """The setting of how many generations of backups to keep before a backup counts as "old" (issue #30)."""
+    global BACKUP_KEEP
+    try: n = int(cfg.get('backup_keep', DEFAULT_BACKUP_KEEP))
+    except (TypeError, ValueError): n = DEFAULT_BACKUP_KEEP
+    BACKUP_KEEP = n if 1 <= n <= 1000 else DEFAULT_BACKUP_KEEP
+
 def _apply(saves, source):
     global SAVES, BACKUPS, GAME_DIR, PORT_DIR, WRITABLE, PROTECTED, PATH_INFO
     SAVES = saves; GAME_DIR = _game_of(saves)
     BACKUPS = os.path.join(GAME_DIR, 'RosterBackups'); PORT_DIR = os.path.join(GAME_DIR, 'user', 'portrait_override')
-    cfg = _read_config(); names = [n for n in sorted(os.listdir(saves)) if n.startswith('RosterCustom') and os.path.isfile(os.path.join(saves, n, 'DATA'))]
+    cfg = _read_config(); _apply_backup_keep(cfg)
+    names = [n for n in sorted(os.listdir(saves)) if n.startswith('RosterCustom') and os.path.isfile(os.path.join(saves, n, 'DATA'))]
     if isinstance(cfg.get('writable'), list): WRITABLE = [n for n in cfg['writable'] if n in names]; PROTECTED = {}
     elif cfg.get('saves'): WRITABLE = names; PROTECTED = {}              # a folder was picked in the editor: every slot may be written (a backup is made first)
     else: WRITABLE = list(LEGACY_WRITABLE); PROTECTED = dict(LEGACY_PROTECTED)
@@ -466,6 +476,9 @@ class Model:
 
 # ---- copy a roster / restore from a backup
 def list_backups():
+    """Every backup folder in RosterBackups, newest first.
+    'slot' is the raw slot the backup was taken from ('' if unknown); 'old' marks backups
+    beyond the BACKUP_KEEP generations kept for that slot (issue #30)."""
     out = []
     if not os.path.isdir(BACKUPS): return out
     for n in os.listdir(BACKUPS):
@@ -473,10 +486,78 @@ def list_backups():
         if all(os.path.isfile(os.path.join(d, f)) for f in ('DATA', 'INDEX', 'NAME')):
             try: slot = open(os.path.join(d, 'NAME'), 'rb').read().decode()
             except Exception: slot = ''
-            out.append({'name': n, 'from': slot_label(slot) if slot.startswith('RosterCustom') else '', 'mtime': os.path.getmtime(d)})
+            size = 0
+            for f in ('DATA', 'INDEX', 'NAME'):
+                try: size += os.path.getsize(os.path.join(d, f))
+                except OSError: pass
+            out.append({'name': n,
+                        'from': slot_label(slot) if slot.startswith('RosterCustom') else '',
+                        'slot': slot if slot.startswith('RosterCustom') else '',
+                        'kind': ('before_gui' if n.startswith('before_gui')
+                                 else 'before_copy' if n.startswith('before_copy') else ''),
+                        'size': size, 'mtime': os.path.getmtime(d)})
     out.sort(key=lambda b: -b['mtime'])
     for b in out: b['when'] = time.strftime('%Y-%m-%d %H:%M', time.localtime(b['mtime']))
+    per = {}
+    for b in out:
+        b['old'] = False
+        if b['slot']: per.setdefault(b['slot'], []).append(b)   # unknown slot: never auto-old
+    for slot, bs in per.items():
+        for i, b in enumerate(bs): b['old'] = i >= BACKUP_KEEP
     return out
+
+def main_slot():
+    """The user's main roster slot (issue #30), if this save folder has one.
+    Overwriting it (Save or Copy/restore) always needs an explicit second confirmation."""
+    return MAIN_SLOT if os.path.isdir(SAVES) and os.path.isfile(os.path.join(SAVES, MAIN_SLOT, 'DATA')) else None
+
+def set_backup_keep(n):
+    """How many generations of backups to keep per slot before they count as "old" (1..1000)."""
+    try: n = int(n)
+    except (TypeError, ValueError): raise ValueError('how many backups to keep must be a whole number')
+    if not 1 <= n <= 1000: raise ValueError('pick a number between 1 and 1000')
+    cfg = _read_config(); cfg['backup_keep'] = n
+    tmp = CONFIG + '.tmp'; json.dump(cfg, open(tmp, 'w', encoding='utf8'), indent=1); os.replace(tmp, CONFIG)
+    global BACKUP_KEEP; BACKUP_KEEP = n
+    return n
+
+def _os_trash(paths):
+    """Send folders to the operating system's trash (the real Recycle Bin on Windows).
+    Refused anywhere else: this tool never permanently deletes anything on the user's behalf."""
+    if os.name != 'nt':
+        raise ValueError('moving backups to the OS trash only works on Windows; to remove one, delete its folder from the backups directory yourself')
+    import ctypes
+    from ctypes import wintypes
+    class SHFILEOPSTRUCTW(ctypes.Structure):
+        _fields_ = [('hwnd', wintypes.HWND), ('wFunc', wintypes.UINT),
+                    ('pFrom', wintypes.LPCWSTR), ('pTo', wintypes.LPCWSTR),
+                    ('fFlags', ctypes.c_uint16), ('hResultPending', ctypes.c_ulong),
+                    ('szFileName', wintypes.LPCWSTR)]
+    FO_DELETE = 3
+    FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT = 0x40, 0x10, 0x4
+    pfrom = '\0'.join(str(p) for p in paths) + '\0\0'     # SHFileOperationW wants a double-null-terminated list
+    op = SHFILEOPSTRUCTW()
+    op.wFunc = FO_DELETE; op.pFrom = pfrom
+    op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT
+    rc = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+    if rc != 0 or op.hResultPending:
+        raise OSError('the OS trash refused the request (code %s); nothing was deleted' % (rc or op.hResultPending))
+
+def trash_backups(names):
+    """Move backup folders into the OS trash. Only folders actually inside RosterBackups are
+    accepted, so the API can never be pointed at a live slot. If the OS trash refuses,
+    nothing is deleted - this tool has no permanent-delete path (issue #30)."""
+    if not os.path.isdir(BACKUPS):
+        raise ValueError('there is no backups folder here; is the game folder set?')
+    paths = []
+    for n in names:
+        n = os.path.basename(str(n))
+        d = os.path.join(BACKUPS, n)
+        if not os.path.isdir(d):
+            raise ValueError('no such backup: ' + n)
+        paths.append(d)
+    _os_trash(paths)
+    return paths
 
 def copy_roster(source, target):
     """source: a slot name (RosterCustomN) or 'backup:<folder name>'. Copies it into a writable slot, backing the target up first."""
