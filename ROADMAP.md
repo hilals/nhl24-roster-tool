@@ -11,7 +11,7 @@ Works today:
 - Players: search/edit attributes, X-Factors, create players, portraits (empty placeholder files make created players show correctly on single-player screens).
 - Teams: **NHL only** (`model.teams()` loops `range(32)`, `ops.lines_state` resolves teams through `sync.TRI_TEAM0`).
 - Lines: NHL lines including power play / penalty kill slots (`tool/slotmap.py`).
-- Sync: NHL lines/rosters from Daily Faceoff (`tool/dfosync.py`), AHL rosters from a **static** scrape (`data/ahl_rosters.txt`, applied with `tool/ahl_apply.py`, `tool/ahl_lines.py`; not in the GUI).
+- Sync: NHL lines/rosters from Daily Faceoff (`tool/sources/dailyfaceoff.py`), AHL rosters from a **static** scrape (`data/ahl_rosters.txt`, applied with `tool/ahl_apply.py`, `tool/ahl_lines.py`; both leagues are now source plugins in `tool/sources/`; not yet in the GUI).
 - First-run game-folder picker, backups, share-export package (`ops.export_package`).
 
 Known limits: no automated tests; `ops.py` and `index.html` are very large; no league concept beyond NHL/AHL; X-Factor shows without any explanation; goalie ability codes 207/208/212/213 undecoded; team-select screen shows grey silhouettes (decided: accepted).
