@@ -17,6 +17,14 @@ If you update the tool files, close the old black window first (or run `taskkill
 - Which rosters can be saved to: by default the three slots Custom Roster 5/6/7 (`RosterCustom4/5/6`) when the tool sits inside the game folder as in the original setup. If you picked the game folder in the editor, every custom roster found may be saved to. To limit that, add `"writable": ["RosterCustom4"]` to `config.json`.
 - Try changes in a spare roster slot first; the tool author has not been able to confirm everything in game.
 
+## Review changes
+The header shows **Review changes (N)** next to the "N players edited" counter: a list of everything done to the open roster that is not saved yet. One entry per action - each player edit, line deal, trade, move, creation or portrait change - newest first, showing what changed, when, and the players involved. Nothing is written to the game until you press Save; this is only the in-memory record.
+- **Undo** takes back the newest change; **Redo** puts it back. A new change clears the redo list.
+- Each entry has a **Revert** button for that one change, even if you made more changes after it. Reverting an older change overwrites a later one that touched the same fields, exactly like the per-player Revert button does.
+- **Revert all** undoes every undoable change at once.
+- A change that created players (or otherwise added rows to the roster tables) cannot be undone or reverted - the entry says so - because that would have to shrink the save's tables. **Discard** (reload from disk) clears it instead.
+- When you Save, the record of the session's changes is written to `RosterBackups\<slot>_<time>.journal.json` in your game folder - the changed values and the players they belong to, nothing else - so you can see later what a given save changed.
+
 ## Players tab
 View dropdown: NHL roster / Prospects / AHL / Other-free agents / Everyone. Pick a team plus Prospects or AHL to see that club's farm players. Drag the thin strip on the right edge of the list to resize it (double-click resets). Click a column header to sort.
 
