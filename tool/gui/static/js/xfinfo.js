@@ -33,7 +33,7 @@ const XF={
     return'<span class="xflist">'+cs.map((c,i)=>this.chipHtml(c,k,i===0?'gold':'silver')).join('')+'</span>';
   }
 };
-let xfTipEl=null,xfTipPinned=false;
+let xfTipEl=null,xfTipSrc=null,xfTipPinned=false;
 function xfTip(){
   if(!xfTipEl){
     xfTipEl=document.createElement('div');
@@ -62,15 +62,15 @@ function xfTipShow(el){
   if(y+h>window.innerHeight-pad)y=Math.max(pad,r.top-h-6);   // no room below: flip above
   y=Math.max(pad,Math.min(y,window.innerHeight-h-pad));
   tip.style.left=x+'px';tip.style.top=y+'px';
-  if(xfTipEl!==el)xfTipPinned=false;   // hover moved to a different chip
-  xfTipEl=el;
+  if(xfTipSrc!==el)xfTipPinned=false;  // hover moved to a different chip
+  xfTipSrc=el;
 }
-function xfTipHide(){if(xfTipEl){xfTipEl.style.display='none';xfTipEl=null;xfTipPinned=false}}
+function xfTipHide(){if(xfTipEl)xfTipEl.style.display='none';xfTipSrc=null;xfTipPinned=false}
 // One delegated set of listeners survives the innerHTML re-renders of the
 // list, the editor and the compare table (the same pattern compare.js uses).
 document.addEventListener('mouseover',e=>{
   const el=e.target.closest?e.target.closest('.xfchip,select.xfsel'):null;
-  if(el&&(!xfTipPinned||xfTipEl===el))xfTipShow(el);
+  if(el&&(!xfTipPinned||xfTipSrc===el))xfTipShow(el);
 });
 document.addEventListener('mouseout',e=>{
   if(xfTipPinned)return;
@@ -90,7 +90,7 @@ document.addEventListener('click',e=>{
   const c=e.target.closest?e.target.closest('.xfchip'):null;
   if(!c)return;
   e.stopPropagation();   // a tap on a chip must not also select the row behind it
-  if(xfTipPinned&&xfTipEl===c)xfTipHide();
+  if(xfTipPinned&&xfTipSrc===c)xfTipHide();
   else{xfTipShow(c);xfTipPinned=true}
 },{capture:true});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')xfTipHide()});
