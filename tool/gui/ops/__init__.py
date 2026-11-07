@@ -1,21 +1,8 @@
 """Structural + bulk operations for the roster GUI (Stage 2.2 trade / 2.3 replace + create / 2.4 lines / 3.2 CSV / real-roster check).
 All of them work on the open Model in memory (like edits); nothing is written until Save. Discard reloads the slot from disk."""
-import os, sys, io, csv, collections
-TOOL = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-sys.path.insert(0, TOOL); sys.path.insert(0, os.path.join(TOOL, '..', 'data'))
+import os, io, csv
 import sync, lineup, eaattr, model
-G_ = lineup.group
-
-def _label(m, i): return '%s %s' % m.names[i]
-def _mark(m, ids, who, what):
-    m.edited.update(ids); m.log.append((ids[0], who, what)); m.d._maps = None
-
-def _team_of(m, i):
-    t = m.d.player_get(i, 'dXSB')
-    if not (1 <= t <= 32 or 37 <= t <= 68 or t >= 69): raise ValueError(_label(m, i) + ' is not on a team with a roster row')
-    tm = lineup.Team(m, t - 1)
-    if tm.row_of(i, t - 1) is None: raise ValueError(_label(m, i) + ' has no roster row on his team')
-    return tm, t
+from .common import TOOL, G_, _label, _mark, _team_of, _has_row, _same_kind, _nk
 
 def trade(m, a, b):
     """a and b trade places (team, parent club, roster row incl. line spot). Same position group only."""
@@ -194,7 +181,6 @@ def _xf_names():
     sk = {_nk(v): int(k) for k, v in eaattr.XF_CODES.items()}; gk = {_nk(v): int(k) for k, v in eaattr.GK_CODES.items()}
     for k, v in model.GK_UNNAMED.items(): gk[_nk(v)] = int(k)
     return sk, gk
-def _nk(s): return eaattr._nk(s)
 
 def export_csv(m):
     cat = model.xf_catalog(); out = io.StringIO(); w = csv.writer(out)
@@ -312,12 +298,6 @@ def realcheck(m, refresh=True):
     return {'checked': n, 'not_on_team': out, **info}
 
 
-def _has_row(m, i):
-    t = m.d.player_get(i, 'dXSB')
-    return t >= 1 and lineup.Team(m, t - 1).row_of(i, t - 1) is not None
-
-def _same_kind(a, b):
-    w = ('LW', 'RW'); return a == b or (a in w and b in w)
 
 def _bump_in(m, x, tri, g, real):
     """`tri` has no spare player of that position: the weakest dressed player of the group goes down to the team's AHL affiliate (parent = the NHL club),
