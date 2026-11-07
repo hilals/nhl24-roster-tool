@@ -5,6 +5,7 @@ TOOL = os.path.abspath(os.path.join(HERE, '..'))
 sys.path.insert(0, TOOL)
 import nhlsave, sync, eaattr, newplayers, ovr_calc
 from rostermod import DB
+import journal
 import verify_crc
 import leagueteams  # non-NHL team listings (issue #8), same directory
 from leagues import league_of  # the registry (issue #7); classifies team numbers
@@ -186,6 +187,10 @@ class Model:
         for i in range(self.G.rec_cnt): self.gby.setdefault(d.get(self.G, self.gf, i, 'wBIz'), i)
         self.snap = {}; self.edited = set(); self.log = []
         self.names = [(sync.fixm(d.first(i)), sync.fixm(d.last(i))) for i in range(d.P.n)]
+        self.journal = journal.Journal(self.d, self)
+        self._loaded_P = d.P.rec_cnt
+        self._fp = {}
+        self._capture_baseline()
 
     # ---- lookup
     def rows(self, i):
@@ -354,6 +359,98 @@ class Model:
                     'draft_year': d.player_get(i, 'YKzW') + 1900, 'draft_round': d.player_get(i, 'ccjU'), 'draft_pick': d.player_get(i, 'tTfW')}
         return s
 
+    # ---- journal (issue #23): state the journal must keep in sync when entries are applied
+    def _capture_baseline(self):
+        """Bytes of the rows that define each player's state at load time: P row, rating row
+        (skater / goalie) and every roster row. A player counts as edited while any of these
+        differs (line edits move only roster-row bits, moves move P-row team fields)."""
+        d = self.d; self._fp = {}
+        def rb(T, r): return bytes(d.db[T.rec0 + r * T.rs:T.rec0 + (r + 1) * T.rs])
+        for i in range(d.P.rec_cnt): self._fp[('ubPc', i)] = rb(d.P, i)
+        for i in range(d.P.rec_cnt):
+            kind, r = self.rows(i)
+            if kind:
+                T, _ = self.table(kind); self._fp[(T.tag, r)] = rb(T, r)
+        for r in range(d.E.rec_cnt): self._fp[(d.E.tag, r)] = rb(d.E, r)
+
+    def _pname(self, p):
+        try:
+            first, last = self.names[p]
+        except IndexError:
+            d = self.d; first, last = d.first(p), d.last(p)
+        return (first + ' ' + last).strip() or ('player %d' % p)
+
+    def _entry_players(self, entry):
+        """Player ids an entry touched: P rows are players themselves, rating rows map back
+        through their wBIz, roster rows through the current occupancy."""
+        d = self.d
+        w2p = {}
+        for i in range(d.P.rec_cnt):
+            w = d.player_get(i, 'wBIz')
+            if w: w2p[w] = i
+        occ = self._roster_index()[1] if any(f['table'] == d.E.tag for f in entry['fields']) else {}
+        out = []; seen = set()
+        for f in entry['fields']:
+            if f['table'] == 'ubPc':
+                ids = [f['row']]
+            elif f['table'] in (self.sk.T.tag, self.G.tag):
+                T, fm = (self.G, self.gf) if f['table'] == self.G.tag else (self.sk.T, self.sk.f)
+                ids = [w2p.get(d.get(T, fm, f['row'], 'wBIz'))]
+            elif f['table'] == d.E.tag:
+                ids = list(occ.get(f['row'], []))
+            else:
+                ids = []
+            for p in ids:
+                if p is not None and p not in seen:
+                    seen.add(p); out.append(p)
+        return out
+
+    def on_journal_commit(self, entry, players=None):
+        if players is None:
+            players = self._entry_players(entry)
+        entry['players'] = players
+        entry['names'] = [self._pname(p) for p in players]
+
+    def _recompute_edited(self):
+        d = self.d
+        erows = {}
+        for r, ps in self._roster_index()[1].items():
+            for p in ps: erows.setdefault(p, []).append(r)
+        edited = set()
+        for i in range(d.P.rec_cnt):
+            if i >= self._loaded_P:
+                edited.add(i); continue            # created after load: always a pending change
+            kind, r = self.rows(i)
+            cells = [('ubPc', i)] + ([(self.table(kind)[0].tag, r)] if kind else []) + [(d.E.tag, r) for r in erows.get(i, [])]
+            for tag, r in cells:
+                orig = self._fp.get((tag, r))
+                if orig is None:
+                    edited.add(i); break
+                T = d.tabs[tag]
+                if bytes(d.db[T.rec0 + r * T.rs:T.rec0 + (r + 1) * T.rs]) != orig:
+                    edited.add(i); break
+        self.edited = edited
+
+    def on_journal_apply(self, action, entries):
+        """Undo/redo/revert moved the DB: drop row snapshots that are back at their loaded
+        bytes (the per-player Revert button would otherwise restore stale state), resnapshot
+        rows that are still different, and recompute the edited set from the baseline."""
+        d = self.d
+        kind_of = {self.sk.T.tag: 'S', self.G.tag: 'G'}
+        for f in (fl for e in entries for fl in e['fields']):
+            if f['table'] not in kind_of or f['table'] == 'ubPc':
+                continue
+            T = d.tabs[f['table']]
+            cur = bytes(d.db[T.rec0 + f['row'] * T.rs:T.rec0 + (f['row'] + 1) * T.rs])
+            key = (kind_of[f['table']], f['row'])
+            if cur == self._fp.get((f['table'], f['row'])):
+                self.snap.pop(key, None)
+            elif key not in self.snap:
+                self.snap[key] = cur
+        affected = set(p for e in entries for p in e.get('players', []))
+        self.log = [l for l in self.log if l[0] not in affected]
+        self._recompute_edited()
+
     # ---- edits
     def _snapshot(self, kind, r):
         T, _ = self.table(kind); key = (kind, r)
@@ -363,7 +460,19 @@ class Model:
         kind, r = self.rows(i)
         T, _ = self.table(kind); key = (kind, r)
         if key in self.snap:
-            off = T.rec0 + r * T.rs; self.d.db[off:off + T.rs] = self.snap.pop(key)
+            off = T.rec0 + r * T.rs
+            cur = bytes(self.d.db[off:off + T.rs])
+            new = self.snap.pop(key)
+            if cur != new:
+                self.d.db[off:off + T.rs] = new
+                # the whole-row restore bypasses DB.put, so it is noted by hand (issue #23);
+                # outside an open entry (direct call) it gets its own journal entry
+                if self.journal._cur is None:
+                    self.journal.begin('revert')
+                    self.journal.note(T.tag, r, 'row', cur, new, raw=True, off=0, n=T.rs)
+                    self.journal.commit(label='reverted ' + self._pname(i))
+                else:
+                    self.journal.note(T.tag, r, 'row', cur, new, raw=True, off=0, n=T.rs)
         self.edited.discard(i); self.log = [l for l in self.log if l[0] != i]
 
     def ovr_check(self, i, ovr, attrs):
@@ -458,6 +567,15 @@ class Model:
         self.r.save(dest, slot=target, title=None, update_table_crcs=True, update_crc_value=True)
         bad = verify_crc.check(bytes(nhlsave.Roster(dest).db))
         if not verify_crc.check_index(dest): bad = bad + ['INDEX']
+        # issue #23: keep the change journal of what was just saved, then start the
+        # next session's bookkeeping from the state that is now on disk
+        if self.journal.entries:
+            os.makedirs(BACKUPS, exist_ok=True)
+            jpath = os.path.join(BACKUPS, '%s_%s.journal.json' % (target, time.strftime('%Y%m%d_%H%M%S')))
+            json.dump(self.journal.to_file_dict(), open(jpath, 'w', encoding='utf8'), ensure_ascii=False)
+        self.journal.clear(); self.journal.reset_baseline()
+        self._loaded_P = self.d.P.rec_cnt
+        self._capture_baseline()
         n = len(self.edited); self.snap = {}; self.edited = set()
         try: ph = ensure_portrait_placeholders(self.d)
         except Exception: ph = 0
