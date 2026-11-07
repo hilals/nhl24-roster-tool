@@ -125,13 +125,10 @@ async function openTcmp(){
   <table class="cmptbl"><thead><tr><th></th>${cols}</tr></thead><tbody>${cells.join('')}</tbody></table>
   <div class="bar"><button id="tcmpPrint" title="Print this comparison (the print view shows only the table)">Print</button><button id="tcmpClose" title="Close the comparison and go back to the last team page">Close</button></div>`;
 }
-function xfName(code,kind){
-  const cat=META.xf[kind==='G'?'goalie':'skater'];
-  return cat&&cat[code]?cat[code]:'X-Factor '+code;
-}
 function xfChip(p,code,tier){
-  const who=p.kind==='G'?'goalie':'skater',n=xfName(code,p.kind);
-  return `<span class="xfchip ${tier}" data-code="${code}" title="${esc(n)} — ${tier} ${who} ability">${esc(n)}</span>`;
+  // the shared X-Factor tooltip from xfinfo.js (issue #15): hover, keyboard
+  // focus and tap all show the full name/tier/description panel
+  return XF.chipHtml(code,p.kind==='G'?'G':'S',tier);
 }
 const CMP_ROWS=[
   ['ovr','Ovr',p=>'<b>'+p.ovr+'</b>'],
