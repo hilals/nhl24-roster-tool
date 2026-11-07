@@ -1,0 +1,363 @@
+"""Bulk edit tests (issue #24).
+
+Part 1 runs ops.bulk_edit on a fake model (fake rating table, no save
+needed - the same stand-in pattern as test_model_ovr_edit.py): validation,
+the clamped count, and that one bad player never aborts the rest.
+Part 2 runs move_team on the deterministic synthetic DB
+(tests/synthetic_db.py): the already-on / swap / free-agent / rows-vs-record
+disagree paths plus the journal byte round-trip (one Undo undoes the whole
+batch). Part 3 drives POST /api/bulk on a throwaway 127.0.0.1 server and
+runs the issue's 500-player-under-5-seconds acceptance check on a real
+test slot (skipped when NHL24_TEST_SAVE is unset).
+"""
+import json
+import os
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+# Add repo directories to sys.path (unittest discover does not run conftest.py)
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_REPO = os.path.dirname(_HERE)
+sys.path.insert(0, os.path.join(_REPO, "tool"))
+sys.path.insert(0, os.path.join(_REPO, "tool", "gui"))
+
+import eaattr
+import journal
+import lineup
+import model
+import ops
+import server as servermod
+import sync
+from rostermod import DB
+from synthetic_db import KEY_ID0, make_synthetic_db
+
+
+# ---- part 1: ops.bulk_edit on a fake model (no save, no rating tables on disk)
+
+class FakeD:
+    def __init__(self, vals, pos, w=0, byname=None):
+        self.vals = vals; self.pos = pos; self.w = w; self.db = bytearray(64)
+        self.byname = byname or {}          # attribute name -> field tag
+
+    def get(self, T, f, r, col): return self.vals.get(self.byname.get(col, col), 0)
+    def put(self, T, f, r, col, v): self.vals[col] = v
+    def player_get(self, i, tag):
+        if tag == 'wBIz': return self.w
+        return self.pos if tag == 'gkKW' else 0
+    def player_put(self, i, tag, v): self.vals[tag] = v
+
+
+class FakeT:
+    rec0 = 0; rs = 8
+
+
+def make(pos_code=1, kind='S', ovr=83, attr_value=75, ids=(0, 1), w=0):
+    cols = eaattr.GOALIE if kind == 'G' else eaattr.SKATER
+    vals = {c: attr_value for c in cols.values()}; vals['hFLF'] = ovr
+    m = model.Model.__new__(model.Model)
+    m.d = FakeD(vals, pos_code, w, cols); m.snap = {}; m.edited = set(); m.log = []
+    m.names = {i: ('Test%02d' % (i + 1), 'Skater%02d' % (i + 1)) for i in ids}
+    m.sidx = None; m.sidx_touched = set(); m.sidx_stale = False   # the fake never searches
+    m.rows = lambda i: (kind, 0)
+    m.table = lambda k: (FakeT(), {})
+    return m, vals, cols
+
+
+def test_unknown_op_rejected():
+    m, _, _ = make()
+    with pytest.raises(ValueError):
+        ops.bulk_edit(m, 'nuke', [0])
+
+
+def test_empty_selection_rejected():
+    m, _, _ = make()
+    with pytest.raises(ValueError):
+        ops.bulk_edit(m, 'hand', [], {'hand': 'L'})
+
+
+def test_attr_set_applies_to_every_player_and_dedupes():
+    m, vals, cols = make()
+    key = next(iter(cols))
+    r = ops.bulk_edit(m, 'attr_set', [0, 0, 1], {'attr': key, 'value': 88})
+    assert r['applied'] == 2 and not r['failed']                    # 0, 0, 1 -> 0, 1
+    assert vals[cols[key]] == 88
+    assert 'set' in r['message'] and 'player(s)' in r['message']
+
+
+def test_attr_set_out_of_range_fails_for_each_player():
+    m, vals, cols = make()
+    key = next(iter(cols))
+    r = ops.bulk_edit(m, 'attr_set', [0, 1], {'attr': key, 'value': 0})
+    assert r['applied'] == 0 and len(r['failed']) == 2
+    assert 'could not be done' in r['message']
+
+
+def test_attr_add_clamps_and_reports_the_count():
+    m, vals, cols = make(attr_value=97)                             # +10 -> 107 -> 99
+    key = next(iter(cols))
+    r = ops.bulk_edit(m, 'attr_add', [0, 1], {'attr': key, 'value': 10})
+    assert r['applied'] == 2 and r['clamped'] == 2
+    assert 'clamped to the 1-99 range' in r['message']
+    m2, vals2, _ = make(attr_value=2)                               # -5 -> -3 -> 1
+    r2 = ops.bulk_edit(m2, 'attr_add', [0], {'attr': key, 'value': -5})
+    assert r2['clamped'] == 1 and vals2[cols[key]] == 1
+
+
+def test_attr_add_unknown_attribute_fails():
+    m, _, _ = make()
+    r = ops.bulk_edit(m, 'attr_add', [0], {'attr': 'notAnAttribute', 'value': 5})
+    assert r['applied'] == 0 and len(r['failed']) == 1
+    assert 'unknown attribute' in r['failed'][0]
+
+
+def test_one_bad_player_does_not_abort_the_rest():
+    m, vals, cols = make()
+    m.rows = lambda i: (None, None) if i == 1 else ('S', 0)         # player 2 has no rating row
+    key = next(iter(cols))
+    r = ops.bulk_edit(m, 'attr_set', [0, 1], {'attr': key, 'value': 80})
+    assert r['applied'] == 1 and len(r['failed']) == 1
+    assert 'no rating row' in r['failed'][0]
+
+
+def test_xf_set_gold_none_and_rejects_unknown_code():
+    m, _, _ = make()                                               # skater
+    r = ops.bulk_edit(m, 'xf_set', [0], {'xf': 0})
+    assert r['applied'] == 1 and not r['failed']
+    r2 = ops.bulk_edit(m, 'xf_set', [0], {'xf': 999})
+    assert r2['applied'] == 0 and len(r2['failed']) == 1
+    assert 'ability code 999' in r2['failed'][0]
+
+
+def test_hand_sets_the_field_and_marks_the_players_edited():
+    m, vals, _ = make()
+    r = ops.bulk_edit(m, 'hand', [0, 1], {'hand': 'L'})
+    assert vals['GRkp'] == 0 and m.edited == {0, 1}
+    assert r['applied'] == 2 and 'Left-handed' in r['message']
+    ops.bulk_edit(m, 'hand', [0], {'hand': 'R'})
+    assert vals['GRkp'] == 1
+
+
+def test_portrait_reset_without_a_portrait_is_skipped_not_failed():
+    m, _, _ = make(w=499999000)                                    # wBIz far above any real player: no portrait file can exist
+    r = ops.bulk_edit(m, 'portrait_reset', [0])
+    assert r['applied'] == 0 and len(r['skipped']) == 1 and not r['failed']
+    assert 'no custom portrait' in r['skipped'][0]
+    assert 'skipped' in r['message']
+
+
+# ---- part 2: move_team on the synthetic DB
+
+def pos_of(i):
+    """Position matching how synthetic_db.py deals role tags onto the rows:
+    local 0-11 and 20-21 hold forward tags, 12-17 defence, 18-19 goalie."""
+    loc = i % 22
+    return 'G' if loc in (18, 19) else ('D' if 12 <= loc <= 17 else 'C')
+
+
+def ovr_of(i):
+    return 70 + i % 29
+
+
+class MoveModel:
+    """Stand-in for model.Model: the real synthetic DB (and journal when given),
+    a deterministic summary, and no rating tables (bulk move never touches them)."""
+
+    slot = 'RosterCustom5'
+
+    def __init__(self, d, journal_=None):
+        self.d = d
+        self.journal = journal_
+        self.edited = set()
+        self.log = []
+        self.names = {i: (d.first(i), d.last(i)) for i in range(d.P.n)}
+        self.sidx_touched = set(); self.sidx_stale = False
+
+    def summary(self, i):
+        return {'pos': pos_of(i), 'ovr': ovr_of(i)}
+
+    def sidx_structural(self):
+        self.sidx_stale = True
+
+    def sidx_touch(self, i):
+        self.sidx_touched.add(i)
+
+    def on_journal_commit(self, entry, players=None):
+        entry['players'] = list(players or [])
+        entry['names'] = ['%s %s' % self.names[i] for i in (players or [])]
+
+    def on_journal_apply(self, action, entries):
+        pass
+
+
+def move_model(journal_=True):
+    d = DB(make_synthetic_db())
+    m = MoveModel(d)
+    if journal_:
+        m.journal = journal.Journal(d, m)
+    return m
+
+
+def test_move_player_already_on_the_team_is_a_noop_record_fix():
+    m = move_model()
+    d = m.d
+    r = ops.bulk_edit(m, 'move_team', [27], {'team': 2})           # 27 is on team 2 (team0 1)
+    assert r['applied'] == 1 and not r['failed']
+    assert any('already on' in l for l in r['lines'])              # the detail rides in lines
+    assert d.player_get(27, 'dXSB') == 2
+
+
+def test_move_swaps_rows_with_the_best_same_position_candidate():
+    m = move_model()
+    d = m.d
+    tm2 = lineup.Team(m, 1)
+    # candidate pool BEFORE the move: a centre on team 2 with the overall closest to 5's
+    pool = [p for p in range(d.P.n) if d.player_get(p, 'dXSB') == 2 and pos_of(p) == 'C'
+            and tm2.row_of(p, 1) is not None]
+    best = min(pool, key=lambda p: abs(ovr_of(p) - ovr_of(5)))
+    r = ops.bulk_edit(m, 'move_team', [5], {'team': 2})            # 5 = C on team 1
+    assert r['applied'] == 1 and not r['failed'], r
+    assert d.player_get(5, 'dXSB') == 2 and d.player_get(5, 'dbBW') == 2
+    assert d.player_get(best, 'dXSB') == 1 and d.player_get(best, 'dbBW') == 1
+    z = d.get(d.E, d.ef, tm2.row_of(5), 'XSWT')
+    assert z == KEY_ID0 + 5                                # 5's ZBac key now rides on team 2
+    assert tm2.row_of(5) is not None and lineup.Team(m, 0).row_of(best) is not None
+
+
+def test_move_free_agent_takes_a_candidates_row_and_releases_him():
+    m = move_model()
+    d = m.d
+    # manufacture a free agent: 33 (team 1) takes 25's row on team 2, 25 is released
+    lineup.remap_in(lineup.Team(m, 1), 33, 25)
+    assert d.player_get(25, 'dXSB') == 0
+    pool = [p for p in range(d.P.n) if d.player_get(p, 'dXSB') == 2 and pos_of(p) == 'C'
+            and lineup.Team(m, 1).row_of(p, 1) is not None]
+    best = min(pool, key=lambda p: abs(ovr_of(p) - ovr_of(25)))
+    r = ops.bulk_edit(m, 'move_team', [25], {'team': 2})
+    assert r['applied'] == 1 and not r['failed'], r
+    assert d.player_get(25, 'dXSB') == 2 and d.player_get(25, 'dbBW') == 2
+    assert d.player_get(best, 'dXSB') == 0                          # the candidate is now a free agent
+    assert any('released' in l for l in r['lines'])
+
+
+def test_move_with_rows_and_record_disagreeing_is_rejected_with_a_hint():
+    m = move_model()
+    d = m.d
+    d.player_put(7, 'dXSB', 3); d.player_put(7, 'dbBW', 3)          # record says team 3, rows are on team 1
+    r = ops.bulk_edit(m, 'move_team', [7], {'team': 2})
+    assert r['applied'] == 0 and len(r['failed']) == 1
+    assert 'Fix roster problems' in r['failed'][0]
+
+
+def test_move_is_one_journal_entry_and_undo_restores_the_bytes():
+    m = move_model()
+    d = m.d
+    orig = bytes(d.db)
+    m.journal.begin('move')
+    r = ops.bulk_edit(m, 'move_team', [5, 23], {'team': 2})
+    e = m.journal.commit(label=r['message'], players=[5, 23])
+    assert e is not None and e['revertible']
+    assert bytes(d.db) != orig
+    m.journal.undo()
+    assert bytes(d.db) == orig
+    m.journal.redo()
+    assert bytes(d.db) != orig
+
+
+# ---- part 3: the /api/bulk route and the 500-player timing check
+
+def req(base, path, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    r = urllib.request.Request(base + path, data=data, method='POST' if data is not None else 'GET')
+    if data is not None:
+        r.add_header('Content-Type', 'application/json')
+    try:
+        with urllib.request.urlopen(r, timeout=10) as f:
+            return f.status, json.loads(f.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+@pytest.fixture
+def srv():
+    old = servermod.STATE['m']
+    t = None
+    try:
+        httpd = ThreadingHTTPServer(('127.0.0.1', 0), servermod.H)
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        yield 'http://127.0.0.1:%d' % httpd.server_address[1]
+    finally:
+        servermod.STATE['m'] = old
+        httpd.shutdown()
+        httpd.server_close()
+        if t is not None:
+            t.join(5)
+
+
+def test_bulk_route_rejects_bad_requests(srv):
+    servermod.STATE['m'] = move_model()
+    code, j = req(srv, '/api/bulk', {'op': 'nuke', 'ids': [0]})
+    assert code == 400 and 'unknown bulk op' in j['error']
+    code, j = req(srv, '/api/bulk', {'op': 'hand', 'ids': []})
+    assert code == 400 and 'pick at least one player' in j['error']
+    code, j = req(srv, '/api/bulk', {'op': 'hand', 'ids': [999999]})
+    assert code == 400 and 'not in this roster' in j['error']
+    code, j = req(srv, '/api/bulk', {'op': 'attr_set', 'ids': [0], 'params': {'attr': 'notAnAttribute', 'value': 5}})
+    assert code == 400 and 'attribute' in j['error']
+    code, j = req(srv, '/api/bulk', {'op': 'attr_set', 'ids': [0],
+                                     'params': {'attr': next(iter(model.SKATER_ATTRS)), 'value': 150}})
+    assert code == 400 and '1-99' in j['error']
+    code, j = req(srv, '/api/bulk', {'op': 'move_team', 'ids': [0], 'params': {'team': 'XXX'}})
+    assert code == 400 and '32 NHL teams' in j['error']
+
+
+def test_bulk_route_applies_and_records_one_journal_entry(srv):
+    servermod.STATE['m'] = None
+    m = move_model()
+    servermod.STATE['m'] = m
+    d = m.d
+    # the synthetic DB never sets GRkp, so its baseline is 0 (left); 'R' is a real change
+    code, r = req(srv, '/api/bulk', {'op': 'hand', 'ids': [0, 1], 'params': {'hand': 'R'}})
+    assert code == 200 and r['applied'] == 2 and r['pending'] == 1, r
+    assert d.player_get(0, 'GRkp') == 1
+    code, j = req(srv, '/api/pending')
+    assert j['entries'][0]['players'] == [0, 1] and j['entries'][0]['kind'] == 'edit'
+    code, r = req(srv, '/api/journal/undo', {})
+    assert code == 200 and r['pending'] == 0
+    assert d.player_get(0, 'GRkp') == 0
+
+
+def test_bulk_route_moves_a_player_to_an_nhl_team(srv):
+    servermod.STATE['m'] = None
+    m = move_model()
+    servermod.STATE['m'] = m
+    d = m.d
+    tri = [k for k, v in sync.TRI_TEAM0.items() if v == 1][0]     # the tri of team number 2
+    code, r = req(srv, '/api/bulk', {'op': 'move_team', 'ids': [5], 'params': {'team': tri}})
+    assert code == 200 and r['applied'] == 1 and r['pending'] == 1, r
+    assert d.player_get(5, 'dXSB') == 2
+    code, j = req(srv, '/api/pending')
+    assert j['entries'][0]['kind'] == 'move'
+    req(srv, '/api/journal/undo', {})
+    assert d.player_get(5, 'dXSB') == 1
+
+
+def test_bulk_edit_of_500_players_finishes_under_5_seconds(real_save, monkeypatch):
+    """The issue's acceptance check: a bulk edit of 500 players finishes under 5 seconds."""
+    monkeypatch.setattr(model, 'SAVES', os.path.dirname(real_save))
+    m = model.Model(os.path.basename(real_save))
+    n = m.d.P.rec_cnt
+    if n < 500:
+        pytest.skip('save has only %d players; the 500-player check needs a full roster' % n)
+    ids = list(range(500))
+    t0 = time.perf_counter()
+    r = ops.bulk_edit(m, 'hand', ids, {'hand': 'L'})
+    dt = time.perf_counter() - t0
+    assert r['applied'] == 500 and not r['failed'] and not r['skipped']
+    assert dt < 5.0, '500-player bulk edit took %.2fs' % dt
