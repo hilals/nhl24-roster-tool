@@ -269,6 +269,109 @@ def test_move_is_one_journal_entry_and_undo_restores_the_bytes():
     assert bytes(d.db) != orig
 
 
+# ---- part 2b: the #34 search index stays in line with bulk ops (the /api/players
+# list serves the index, so a stale index is a wrong list)
+
+class FixtureDB(DB):
+    """The synthetic fixture lacks a few tags the index/summary reads: hand them the
+    same deterministic values the fixture layout implies (gkKW from the row's role
+    block, a fixed birth year)."""
+
+    def player_get(self, i, tag):
+        if tag == 'gkKW':
+            loc = i % 22
+            return 6 if loc in (18, 19) else (4 if 12 <= loc <= 17 else 1)
+        if tag == 'qFnd':
+            return 26                              # born 1926 -> age 26
+        try:
+            return super().player_get(i, tag)
+        except KeyError:
+            return 0
+
+
+class _DummyTable:
+    tag = 'skT'                                     # a rating-table tag the fixture has no table for
+    rec0 = 0; rs = 1; rec_cnt = 0; n = 0
+    fields = ()
+
+
+def idx_model():
+    """A real model.Model around the synthetic DB (no rating tables, so every player
+    has kind=None and no ovr): the real PlayerIndex and the real on_journal_apply run
+    end to end, which is exactly what /api/players and /api/journal/undo drive."""
+    import searchindex
+    d = FixtureDB(make_synthetic_db())
+    m = model.Model.__new__(model.Model)
+    m.slot = 'RosterCustom5'
+    m.d = d
+    m.sk = type('S', (), {'T': _DummyTable(), 'f': {}})()
+    m.G = m.sk.T                         # a table object (on_journal_apply reads .tag off it)
+    m.gf = {}
+    m.gby = {}
+    m.snap = {}; m.edited = set(); m.log = []
+    m.names = [(d.first(i), d.last(i)) for i in range(d.P.n)]
+    m.rows = lambda i: (None, None)                # the fixture has no rating tables
+    d.tabs['skT'] = m.sk.T                         # so on_journal_apply can snapshot it
+    m.sidx = searchindex.PlayerIndex(m)
+    m.sidx_touched = set(); m.sidx_stale = False
+    m.journal = journal.Journal(d, m)
+    m._loaded_P = d.P.rec_cnt
+    m._fp = {}
+    m._capture_baseline()
+    return m
+
+
+def test_bulk_hand_op_is_visible_in_the_search_index():
+    # Regression (issue #24): a non-structural op only patches its rows, so the
+    # patch must re-read the detail fields (hand) - otherwise the player list
+    # keeps showing the hand the player had when the index was last rebuilt.
+    m = idx_model()
+    p = 5
+    assert m.sidx.rows[p]['hand'] == 'L'           # the fixture never sets GRkp (0 = left)
+    m.journal.begin('edit')
+    r = ops.bulk_edit(m, 'hand', [p], {'hand': 'R'})
+    m.journal.commit(label=r['message'], players=[p])
+    assert r['applied'] == 1 and not r['failed'], r
+    m._sidx_refresh()                              # what Model.search does before every search
+    assert m.sidx.rows[p]['hand'] == 'R'
+
+
+def test_undo_of_a_bulk_move_refreshes_the_search_index():
+    # Regression (issue #24): undo replayed the fields but left the #34 index
+    # alone, so /api/players kept listing the player on the team he was just
+    # moved off of until the next unrelated structural op.
+    m = idx_model()
+    d = m.d
+    p = 5
+    home = m.sidx.rows[p]['team']
+    assert home == sync.TEAM_NAME[0]
+    m.journal.begin('move')
+    r = ops.bulk_edit(m, 'move_team', [p], {'team': 2})
+    m.journal.commit(label=r['message'], players=[p])
+    assert r['applied'] == 1 and not r['failed'], r
+    m._sidx_refresh()
+    assert m.sidx.rows[p]['team'] != home          # the move itself already marked a rebuild
+    e = m.journal.undo()
+    assert e is not None and e['kind'] == 'move'
+    assert m.sidx_stale is True                    # the fix: undo marks the index stale
+    m._sidx_refresh()
+    assert m.sidx.rows[p]['team'] == home
+    assert d.player_get(p, 'dXSB') == 1
+
+
+def test_on_journal_apply_patches_for_rating_only_entries():
+    # A rating-row-only undo (attribute / overall / X-Factor) cannot change a
+    # player's team or level, so it re-patches its players instead of rebuilding.
+    m = idx_model()
+    entry = {'kind': 'edit', 'label': 'set ovr',
+             'fields': [{'table': 'skT', 'row': 0, 'field': 'hFLF',
+                         'old': 83, 'new': 88, 'raw': False, 'off': 0, 'n': 0}],
+             'players': [5], 'names': ['Test06 Skater06']}
+    m.on_journal_apply('undo', [entry])
+    assert m.sidx_stale is False
+    assert 5 in m.sidx_touched
+
+
 # ---- part 3: the /api/bulk route and the 500-player timing check
 
 def req(base, path, body=None):
