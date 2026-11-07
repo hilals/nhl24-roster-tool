@@ -118,8 +118,9 @@ def collect(m=None, log=()):
         ('selftest.txt', _selftest_text(m)),
     ]
     manifest = ['Diagnostics bundle - created ' + time.strftime('%Y-%m-%d %H:%M:%S'),
-                'Tool version: ' + version.__version__, '',
-                'Files (no save data, player names or ratings are included in this bundle):']
+                'Tool version: ' + version.__version__,
+                'This bundle contains no save data: no player names, ratings or roster rows.', '',
+                'Files:']
     manifest += ['%s  (%d bytes)' % (fn, len(text)) for fn, text in entries]
     entries.append(('MANIFEST.txt', '\n'.join(manifest)))
     return entries
