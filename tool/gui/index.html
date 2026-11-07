@@ -12,6 +12,7 @@
   <span id="loaded" class="pill">nothing loaded</span>
   <span class="vsep"></span>
   <span id="editedCount" class="pill">0 players edited</span>
+  <button id="reviewBtn" title="Review the changes you have not saved yet, and undo or revert them">Review changes (0)</button>
   <label class="hl">Save to <select id="target"></select></label>
   <button id="saveBtn" class="primary" disabled title="Write all pending edits to the save file (a backup is made first)">Save</button>
   <button id="discardBtn" disabled title="Throw away all unsaved edits and reload from the save">Discard</button>
@@ -25,6 +26,17 @@
     <button id="copyBtn" class="primary" title="Copy the chosen source roster into the chosen target slot (a backup is made first)">Copy</button>
     <button id="copyCancel" title="Close without copying">Cancel</button>
   </div>
+</div>
+<div id="journalDrawer" class="panel" style="display:none;margin:10px 16px 0;padding:12px 14px">
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px">
+    <b>Review changes</b> <span class="sub">(nothing is written to the game until you press Save)</span>
+    <span class="spacer"></span>
+    <button id="jUndo" disabled title="Undo the most recent change">Undo</button>
+    <button id="jRedo" disabled title="Bring back a change you undid">Redo</button>
+    <button id="jRevertAll" class="danger" disabled title="Revert every change you have not saved yet">Revert all</button>
+    <button id="jClose" title="Close this panel">Close</button>
+  </div>
+  <div id="jList"><div class="hint">No unsaved changes yet.</div></div>
 </div>
 <div id="modal"></div>
 <div id="setup"><div class="box">

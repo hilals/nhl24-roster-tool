@@ -11,6 +11,7 @@ class DB:
         self.lf = {f[0]: f for f in self.L.fields}
         self.ef = {f[0]: f for f in self.E.fields}
         self._maps = None
+        self.journal = None     # optional GUI journal observer (issue #23); None in CLI scripts
     # ---- raw field access
     def get(self, T, fmap, i, tag):
         f = fmap[tag]; off = T.rec0 + i * T.rs
@@ -19,10 +20,13 @@ class DB:
     def put(self, T, fmap, i, tag, x):
         f = fmap[tag]; off = T.rec0 + i * T.rs
         v = int.from_bytes(self.db[off:off+T.rs], 'little')
-        m = ((1 << f[3]) - 1) << f[2]
+        old = (v >> f[2]) & ((1 << f[3]) - 1)
         assert 0 <= x < (1 << f[3]), (tag, x)
-        v = (v & ~m) | (x << f[2])
-        self.db[off:off+T.rs] = v.to_bytes(T.rs, 'little')
+        if old != x:
+            if self.journal is not None:
+                self.journal.note(T.tag, i, tag, old, x)
+            m = ((1 << f[3]) - 1) << f[2]
+            self.db[off:off+T.rs] = ((v & ~m) | (x << f[2])).to_bytes(T.rs, 'little')
     def player_get(self, i, tag): return self.get(self.P, self.pf, i, tag)
     def player_put(self, i, tag, x): self.put(self.P, self.pf, i, tag, x)
     def pstr(self, i, byte, n=25):
@@ -30,7 +34,11 @@ class DB:
         return bytes(self.db[off+byte:off+byte+n]).split(b'\0')[0].decode('latin1')
     def set_pstr(self, i, byte, n, s, clear_name_ids=True):
         off = self.P.rec0 + i * self.P.rs
-        self.db[off+byte:off+byte+n] = s.encode('latin1', 'replace')[:n-1].ljust(n, b'\0')
+        new = s.encode('latin1', 'replace')[:n-1].ljust(n, b'\0')
+        cur = bytes(self.db[off+byte:off+byte+n])
+        if new != cur and self.journal is not None:
+            self.journal.note('ubPc', i, 'name@%d' % byte, cur, new, raw=True, off=byte, n=n)
+        self.db[off+byte:off+byte+n] = new
         if clear_name_ids and byte in (51, 76):
             self.player_put(i, 'TBmW', 1)     # 1 = 'no recorded name / no photo' (the base roster never has 0; 0 makes the player screen draw no portrait at all)
             self.player_put(i, 'dXei', 0)

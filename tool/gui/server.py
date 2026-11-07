@@ -42,7 +42,32 @@ def meta():
 def status():
     m = STATE['m']
     return {'loaded': m.slot if m else None, 'label': model.slot_label(m.slot) if m else None,
-            'edited': len(m.edited) if m else 0, 'log': [{'id': i, 'who': w, 'what': c} for i, w, c in m.log][-50:] if m else []}
+            'edited': len(m.edited) if m else 0, 'pending': len(m.journal.entries) if m else 0,
+            'redo': len(m.journal.redo_stack) if m else 0,
+            'log': [{'id': i, 'who': w, 'what': c} for i, w, c in m.log][-50:] if m else []}
+
+def jop(m, kind, fn, label=None, players=None, label_fn=None):
+    """Run one edit operation as a single journal entry (issue #23). The entry is committed
+    even when the operation fails partway (the DB has actually changed then, so throwing
+    away the record would lose it); an operation that wrote nothing leaves no entry behind."""
+    m.journal.begin(kind, label)
+    try:
+        out = fn()
+    except Exception as e:
+        m.journal.commit(label=(label or kind) + ' - failed: ' + str(e), players=players)
+        raise
+    if label_fn:
+        lab = label_fn(out)
+    elif isinstance(out, str) and out:
+        lab = out
+    elif isinstance(out, (list, tuple)) and out and isinstance(out[-1], str):
+        lab = out[-1]
+    elif isinstance(out, dict) and isinstance(out.get('message'), str):
+        lab = out['message']
+    else:
+        lab = label
+    m.journal.commit(label=lab, players=players)
+    return out
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -73,6 +98,11 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, ops.portrait_info(need(), int(tail)))
                 if u.path == '/api/meta': return self.send(200, meta())
                 if u.path == '/api/status': return self.send(200, status())
+                if u.path == '/api/pending':
+                    # issue #23: the Review-changes drawer. 200 even with no roster loaded.
+                    m = STATE['m']
+                    if m is None: return self.send(200, {'pending': 0, 'redo': 0, 'entries': []})
+                    return self.send(200, {'pending': len(m.journal.entries), 'redo': len(m.journal.redo_stack), 'entries': m.journal.api_entries()})
                 if u.path == '/api/paths': return self.send(200, model.PATH_INFO)
                 if u.path == '/api/backups': return self.send(200, {'backups': model.list_backups()})
                 if u.path == '/api/players':
@@ -174,33 +204,75 @@ class H(BaseHTTPRequestHandler):
                     res = model.copy_roster(b['source'], b['target'])
                     if m and b['target'] == m.slot: STATE['m'] = model.Model(m.slot)
                     return self.send(200, {**res, **status()})
-                if u.path == '/api/realcreate': return self.send(200, {**ops.create_missing(need(), b.get('api_ids', [])), **status()})
-                if u.path == '/api/dfoapply': return self.send(200, {**ops.dfo_apply(need(), b.get('teams', [])), **status()})
-                if u.path == '/api/realmoves': return self.send(200, {**ops.apply_moves(need(), b.get('ids', [])), **status()})
-                if u.path == '/api/trade': return self.send(200, {'message': ops.trade(need(), int(b['a']), int(b['b'])), **status()})
-                if u.path == '/api/replace': return self.send(200, {'message': ops.replace(need(), int(b['out']), int(b['in'])), **status()})
+                if u.path == '/api/realcreate':
+                    r = jop(need(), 'create', lambda: ops.create_missing(need(), b.get('api_ids', [])), label='create missing players')
+                    return self.send(200, {**r, **status()})
+                if u.path == '/api/dfoapply':
+                    r = jop(need(), 'lines', lambda: ops.dfo_apply(need(), b.get('teams', [])), label='Daily Faceoff lines')
+                    return self.send(200, {**r, **status()})
+                if u.path == '/api/realmoves':
+                    r = jop(need(), 'move', lambda: ops.apply_moves(need(), b.get('ids', [])), label='move players',
+                            players=[int(i) for i in b.get('ids', [])])
+                    return self.send(200, {**r, **status()})
+                if u.path == '/api/trade':
+                    msg = jop(need(), 'trade', lambda: ops.trade(need(), int(b['a']), int(b['b'])),
+                              players=[int(b['a']), int(b['b'])])
+                    return self.send(200, {'message': msg, **status()})
+                if u.path == '/api/replace':
+                    msg = jop(need(), 'replace', lambda: ops.replace(need(), int(b['out']), int(b['in'])),
+                              players=[int(b['out']), int(b['in'])])
+                    return self.send(200, {'message': msg, **status()})
                 if u.path == '/api/create':
-                    pid, msg = ops.create(need(), b); return self.send(200, {'message': msg, 'id': pid, **status()})
-                if u.path.startswith('/api/lines/'): return self.send(200, {'message': ops.set_lines(need(), u.path.rsplit('/', 1)[1], b['F'], b['D'], b['G'], b.get('special')), **status()})
+                    pid, msg = jop(need(), 'create', lambda: ops.create(need(), b))
+                    return self.send(200, {'message': msg, 'id': pid, **status()})
+                if u.path.startswith('/api/lines/'):
+                    tri = u.path.rsplit('/', 1)[1]
+                    msg = jop(need(), 'lines', lambda: ops.set_lines(need(), tri, b['F'], b['D'], b['G'], b.get('special')),
+                              label='lines %s' % tri, players=[int(x) for x in b['F'] + b['D'] + b['G']])
+                    return self.send(200, {'message': msg, **status()})
                 if u.path.startswith('/api/portrait/'):
                     pid = int(u.path.rsplit('/', 1)[1]); m = need()
-                    msg = ops.portrait_remove(m, pid) if b.get('remove') else ops.portrait_set(m, pid, b['dds'], b.get('png'))
+                    msg = jop(m, 'portrait', lambda: ops.portrait_remove(m, pid) if b.get('remove') else ops.portrait_set(m, pid, b['dds'], b.get('png')),
+                              players=[pid])
                     return self.send(200, {'message': msg, **ops.portrait_info(m, pid)})
-                if u.path == '/api/release': return self.send(200, {'message': ops.release(need(), int(b['id'])), **status()})
+                if u.path == '/api/release':
+                    msg = jop(need(), 'release', lambda: ops.release(need(), int(b['id'])), players=[int(b['id'])])
+                    return self.send(200, {'message': msg, **status()})
                 if u.path == '/api/autofix':
-                    r = ops.autofix(need(), b.get('team') or None); return self.send(200, {**r, **status()})
-                if u.path == '/api/park': return self.send(200, {**ops.park(need(), bool(b.get('apply'))), **status()})
-                if u.path == '/api/import': return self.send(200, {**ops.import_csv(need(), b['csv'], bool(b.get('apply'))), **status()})
+                    r = jop(need(), 'fix', lambda: ops.autofix(need(), b.get('team') or None), label='fix lines')
+                    return self.send(200, {**r, **status()})
+                if u.path == '/api/park':
+                    r = jop(need(), 'move', lambda: ops.park(need(), bool(b.get('apply'))), label='send to farm team')
+                    return self.send(200, {**r, **status()})
+                if u.path == '/api/import':
+                    r = jop(need(), 'import', lambda: ops.import_csv(need(), b['csv'], bool(b.get('apply'))), label='CSV import')
+                    return self.send(200, {**r, **status()})
                 if u.path == '/api/discard':
                     m = need(); STATE['m'] = model.Model(m.slot); return self.send(200, status())
                 if u.path == '/api/save':
                     res = need().save(b['target']); return self.send(200, {**res, **status()})
+                # issue #23: the journal stack moves, it is not itself journaled
+                if u.path == '/api/journal/undo':
+                    e = need().journal.undo()
+                    return self.send(200, {**status(), 'undone': e['label'] or e['kind']})
+                if u.path == '/api/journal/redo':
+                    e = need().journal.redo()
+                    return self.send(200, {**status(), 'redone': e['label'] or e['kind']})
+                if u.path == '/api/journal/revert':
+                    e = need().journal.revert(int(b['id']))
+                    return self.send(200, {**status(), 'reverted': e['label'] or e['kind']})
+                if u.path == '/api/journal/undoall':
+                    es = need().journal.undo_all()
+                    return self.send(200, {**status(), 'undone': len(es)})
                 if u.path.startswith('/api/ovrpreview/'):
                     return self.send(200, need().preview_ovr(int(u.path.rsplit('/', 1)[1]), b.get('attrs') or {}, b.get('ovr')))
                 if u.path.startswith('/api/player/'):
                     pid = int(u.path.rsplit('/', 1)[1]); m = need()
-                    if b.get('revert'): m.revert(pid); ch = []
-                    else: ch = m.edit(pid, b)
+                    if b.get('revert'):
+                        m.revert(pid); ch = []      # the per-player revert records its own journal entry (issue #23)
+                    else:
+                        ch = jop(m, 'edit', lambda: m.edit(pid, b), label='edit', players=[pid],
+                                 label_fn=lambda c: '; '.join(c) if c else 'edit')
                     det = m.detail(pid)      # det['ovr_check'].warning = non-blocking "overall far from attributes" notice (tool/ovr_calc.py)
                     return self.send(200, {'changes': ch, 'player': det, 'warning': det['ovr_check']['warning'], **status()})
             self.send(404, {'error': 'not found'})
