@@ -70,6 +70,14 @@ class H(BaseHTTPRequestHandler):
                     tail = u.path.rsplit('/', 1)[1]
                     if tail.endswith('.png'): return self.send(200, ops.portrait_png(need(), int(tail[:-4])), 'image/png')
                     return self.send(200, ops.portrait_info(need(), int(tail)))
+                if u.path == '/api/portraits': return self.send(200, ops.portrait_library(need()))
+                if u.path.startswith('/api/portraits/') and u.path.endswith('.png'):
+                    # preview of a file by raw game id (orphan files have no player row index)
+                    wid = u.path.rsplit('/', 1)[1][:-4]
+                    if not wid.isdigit(): return self.send(404, {'error': 'not found'})
+                    f = os.path.join(model.PORT_DIR, 'src', wid + '.png')
+                    if not os.path.isfile(f): return self.send(404, {'error': 'no preview stored'})
+                    return self.send(200, open(f, 'rb').read(), 'image/png')
                 if u.path == '/api/meta': return self.send(200, meta())
                 if u.path == '/api/status': return self.send(200, status())
                 if u.path == '/api/paths': return self.send(200, model.PATH_INFO)
@@ -157,6 +165,31 @@ class H(BaseHTTPRequestHandler):
                     pid = int(u.path.rsplit('/', 1)[1]); m = need()
                     msg = ops.portrait_remove(m, pid) if b.get('remove') else ops.portrait_set(m, pid, b['dds'], b.get('png'))
                     return self.send(200, {'message': msg, **ops.portrait_info(m, pid)})
+                if u.path == '/api/portraits':
+                    # portrait library (issue #27): id is a player's row index, or a raw
+                    # game id when orphan is true; match takes no id
+                    m = need(); op = b.get('op'); orphan = bool(b.get('orphan'))
+                    if op == 'match':
+                        names = b.get('names')
+                        if not isinstance(names, list): return self.send(400, {'error': 'missing names list'})
+                        return self.send(200, {'matches': ops.portrait_match(m, names)})
+                    who = b.get('id')
+                    if who is None: return self.send(400, {'error': 'missing player id'})
+                    if op == 'set':
+                        if 'dds' not in b: return self.send(400, {'error': 'missing dds payload'})
+                        i, w = ops._lib_resolve(m, who, orphan)
+                        msg = ops.portrait_set(m, i, b['dds'], b.get('png')) if not orphan else ops.portrait_set_file(m, w, b['dds'], b.get('png'))
+                    elif op == 'remove':
+                        msg = ops.portrait_lib_remove(m, who, orphan)
+                    elif op == 'relink':
+                        if b.get('to') is None: return self.send(400, {'error': 'missing target player'})
+                        msg = ops.portrait_relink(m, who, b['to'], orphan)
+                    elif op == 'placeholder':
+                        i, w = ops._lib_resolve(m, who, orphan)
+                        msg = ops.portrait_placeholder(m, i)
+                    else:
+                        return self.send(400, {'error': f"unknown operation {op!r}; use set, remove, relink, placeholder or match"})
+                    return self.send(200, {'message': msg, **ops.portrait_library(m)})
                 if u.path == '/api/release': return self.send(200, {'message': ops.release(need(), int(b['id'])), **status()})
                 if u.path == '/api/autofix':
                     r = ops.autofix(need(), b.get('team') or None); return self.send(200, {**r, **status()})
