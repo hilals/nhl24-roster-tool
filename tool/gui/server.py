@@ -214,6 +214,42 @@ class H(BaseHTTPRequestHandler):
                     r = jop(need(), 'move', lambda: ops.apply_moves(need(), b.get('ids', [])), label='move players',
                             players=[int(i) for i in b.get('ids', [])])
                     return self.send(200, {**r, **status()})
+                if u.path == '/api/bulk':
+                    # Bulk edit (issue #24): validate op/ids/params before touching anything,
+                    # then run the whole batch as ONE journal entry (jop) so one Undo
+                    # undoes the whole batch.
+                    op = b.get('op'); ids = b.get('ids'); p = b.get('params') or {}
+                    if op not in ops.BULK_OPS:
+                        return self.send(400, {'error': "unknown bulk op %r; use one of: %s" % (op, ', '.join(ops.BULK_OPS))})
+                    if not isinstance(ids, list) or not ids or not all(type(x) is int for x in ids):
+                        return self.send(400, {'error': 'pick at least one player first (ids must be player numbers)'})
+                    m = need()
+                    n = m.d.P.n
+                    bad = [i for i in ids if not 0 <= i < n]
+                    if bad:
+                        return self.send(400, {'error': 'player %d is not in this roster' % bad[0]})
+                    if op in ('attr_set', 'attr_add'):
+                        if not isinstance(p.get('attr'), str) or p['attr'] not in ops.BULK_ATTRS:
+                            return self.send(400, {'error': 'pick an attribute to change (one of the card attributes)'})
+                        if type(p.get('value')) is not int:
+                            return self.send(400, {'error': 'value must be a whole number'})
+                        if op == 'attr_set' and not 1 <= p['value'] <= 99:
+                            return self.send(400, {'error': 'for "set attribute" the value must be 1-99'})
+                        if op == 'attr_add' and p['value'] == 0:
+                            return self.send(400, {'error': 'a change of 0 does nothing; use a positive or negative number'})
+                    elif op == 'xf_set':
+                        if type(p.get('xf')) is not int or p['xf'] < 0:
+                            return self.send(400, {'error': 'pick an X-Factor to set (or "none")'})
+                    elif op == 'hand' and p.get('hand') not in ('R', 'L'):
+                        return self.send(400, {'error': "handedness must be 'R' or 'L'"})
+                    elif op == 'move_team':
+                        if not isinstance(p.get('team'), str) or p['team'] not in model.sync.TRI_TEAM0:
+                            return self.send(400, {'error': 'pick one of the 32 NHL teams to move them to'})
+                    kind = 'move' if op == 'move_team' else ('portrait' if op == 'portrait_reset' else 'edit')
+                    if op == 'move_team':
+                        p = {**p, 'team': model.sync.TRI_TEAM0[p['team']] + 1}   # the op works on dXSB team numbers
+                    r = jop(m, kind, lambda: ops.bulk_edit(m, op, ids, p), players=list(ids))
+                    return self.send(200, {**r, **status()})
                 if u.path == '/api/trade':
                     msg = jop(need(), 'trade', lambda: ops.trade(need(), int(b['a']), int(b['b'])),
                               players=[int(b['a']), int(b['b'])])
