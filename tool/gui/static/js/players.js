@@ -34,7 +34,7 @@ async function refresh(){
       ba.indeterminate=vis.some(c=>c.checked)&&!ba.checked;
       ba.addEventListener('click',e=>{
         e.stopPropagation();
-        const on=!ba.checked;
+        const on=ba.checked;   // the click already flipped the box, so it now shows the state the rows should take (same pattern as the row checkboxes; issue #24)
         vis.forEach(c=>{c.checked=on;if(on)BULK.add(+c.dataset.sel);else BULK.delete(+c.dataset.sel)});
         bulkBar()});
     }
