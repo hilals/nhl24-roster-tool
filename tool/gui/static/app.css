@@ -147,3 +147,9 @@ header .pill{white-space:nowrap;flex:none}
 #journalDrawer .jwhen{color:var(--mute);font-size:12px;white-space:nowrap}
 #journalDrawer .jno{color:var(--mute);font-size:12px;font-style:italic;white-space:nowrap}
 #journalDrawer button.jrev{padding:2px 10px;font-size:12px}
+/* bulk edit selection (issue #24): a checkbox column is prepended to the player rows */
+.row{grid-template-columns:28px 1fr 34px 28px 112px 46px 34px}
+.row.club{grid-template-columns:28px 1fr 96px 34px 28px 112px 46px 34px}
+.row .sellopt input{width:16px;height:16px;margin:0;padding:0;accent-color:var(--accent)}
+#bulkBar{background:var(--panel2)}
+#bulkBar .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:360px}

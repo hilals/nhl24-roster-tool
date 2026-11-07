@@ -65,6 +65,21 @@
       <label class="hl">X-Factor <select id="xf" title="Only players that have this X-Factor (gold or silver)"></select></label>
       <label class="chk" title="Only list players without a team"><input type="checkbox" id="fa">Free agents only</label>
     </div>
+    <div id="bulkBar" class="filters" style="display:none">
+      <span class="flabel" title="Apply one change to every selected player">Bulk edit</span>
+      <select id="bulkOp" title="What to apply to the selected players">
+        <option value="attr_set">Set attribute to…</option>
+        <option value="attr_add">Add to attribute…</option>
+        <option value="xf_set">Set X-Factor…</option>
+        <option value="hand">Set handedness</option>
+        <option value="move_team">Move to NHL team…</option>
+        <option value="portrait_reset">Reset portraits</option>
+      </select>
+      <span id="bulkParams" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"></span>
+      <span class="spacer"></span>
+      <span id="bulkCnt" class="sub"></span>
+      <button class="primary" id="bulkGo" title="Apply to the selected players. Nothing is written to the game until you press Save.">Apply…</button>
+    </div>
     <div id="list"><div class="hint">Load a roster to begin.</div></div>
     <div id="total" class="hint"></div>
   </section>
