@@ -4,7 +4,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import model, ops, leagueteams
+import model, ops, leagueteams, compare
 
 PORT = 8765
 LOCK = threading.Lock()
@@ -197,6 +197,12 @@ class H(BaseHTTPRequestHandler):
                     res = need().save(b['target']); return self.send(200, {**res, **status()})
                 if u.path.startswith('/api/ovrpreview/'):
                     return self.send(200, need().preview_ovr(int(u.path.rsplit('/', 1)[1]), b.get('attrs') or {}, b.get('ovr')))
+                # Side-by-side comparison (issue #25). ValueErrors from the
+                # validators are mapped to human-readable 400s by the handler.
+                if u.path == '/api/compare/players':
+                    return self.send(200, compare.compare_players(need(), b.get('ids')))
+                if u.path == '/api/compare/teams':
+                    return self.send(200, compare.compare_teams(need(), b.get('league'), b.get('teams')))
                 if u.path.startswith('/api/player/'):
                     pid = int(u.path.rsplit('/', 1)[1]); m = need()
                     if b.get('revert'): m.revert(pid); ch = []
