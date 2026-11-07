@@ -156,3 +156,25 @@ button.cmpx:hover:not(:disabled){border-color:var(--bad);color:var(--bad);backgr
 .cmptbl thead th b{font-size:14px}
 .cmptbl small{color:var(--mute);font-weight:400}
 .cmptbl tr.cmpdiff td{background:color-mix(in srgb,var(--warn) 13%,transparent)}
+/* issue #25: printing a compare view. Forces the light theme (a dark print
+   comes out as black boxes), hides everything except the pane holding the
+   table, and uses opaque tints so the output does not depend on the
+   "background graphics" print option. The inactive tab's pane is already
+   display:none via inline styles from showTab(), so it never prints. */
+@media print{
+  @page{margin:14mm}
+  :root{--bg:#fff;--panel:#fff;--panel2:#f2f4f8;--ink:#14181f;--mute:#5c6470;--line:#b9c0cc;--accent:#1f6feb;--accent-ink:#fff;--warn:#b54708;--warnbg:#fff4e5;--ok:#067647;--okbg:#e7f6ee;--bad:#b42318;--badbg:#fdecea;--gold:#b7791f;--shadow:none}
+  body{background:#fff}
+  header,#msg,#log,#copyPanel,#setup,#modal,#splitter{display:none!important}
+  /* keep each main's own display (the inactive tab's main is display:none via
+     inline styles from showTab()); collapse the grid to one column so the
+     surviving pane spans the page */
+  main{grid-template-columns:1fr!important;padding:0}
+  #teamsMain{grid-template-columns:1fr!important;padding:0}
+  #lsec,#teamsMain>section:first-of-type,#toolsMain{display:none!important}
+  #detail,#teamDetail{display:block!important;border:none;padding:8px}
+  .bar,button{display:none!important}
+  .xfchip{background:var(--panel2)}
+  .cmptbl tr.cmpdiff td{background:#fdf3e7}
+  .cmptbl tr{page-break-inside:avoid}
+}
