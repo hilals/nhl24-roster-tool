@@ -266,22 +266,44 @@ class Model:
         see new records or a changed team / league / club."""
         self.sidx_stale = True
 
-    def search(self, q='', team='', pos='', nhl_only=True, limit=200, sort='ovr', desc=True, lvl=None):
+    def search(self, q='', team='', pos='', nhl_only=True, limit=200, sort='ovr', desc=True,
+               lvl=None, league=None, agemin=0, agemax=99, ovmin=0, ovmax=99, hand='', xf=0, fa=False):
         """Same filters, sorting and result shape as the old linear scan, but
         driven by the player index (issue #34): full-DB searches cost a scan +
         sort of precomputed rows instead of a per-player summary rebuild.
-        Returned dicts are owned by the index (shared references) - do not
-        mutate them; the server only JSON-encodes them."""
+        The legacy params keep exactly today's semantics (lvl default 'nhl';
+        team = NHL tri or parent tri); a `team` that is not an NHL tri is tried
+        as an int team number and matches non-NHL clubs, a value that is
+        neither matches nothing, as a nonsense team does today. The new
+        filters combine with AND in this order (cheap static ones first):
+        league (a registry key, validated in the route) -> fa -> pos -> q ->
+        age/ovr (after the kind check, so unrated players are excluded as
+        today) -> hand -> xf. Returned dicts are owned by the index (shared
+        references) - do not mutate them; the server only JSON-encodes them."""
         if lvl is None: lvl = 'nhl' if nhl_only else 'all'
         self._sidx_refresh()
-        ql = q.strip().lower(); out = []
+        ql = q.strip().lower()
+        tnum = None
+        if team and team not in sync.TRI_TEAM0:
+            try: tnum = int(team)
+            except ValueError: tnum = -1   # matches nothing, as a nonsense team today
+        out = []
         for s in self.sidx.rows:
             if not s['last'] and not s['first']: continue
             if lvl != 'all' and s['lvl'] != lvl: continue
-            if team and s['team'] != team and (s['lvl'] == 'nhl' or s['parent'] != team): continue
+            if team:
+                if tnum is not None:
+                    if s['number'] != tnum: continue
+                elif not (s['team'] == team or (s['lvl'] != 'nhl' and s['parent'] == team)): continue
+            if league and s['league'] != league: continue
+            if fa and s['number'] != 0: continue
+            if pos and (s['pos'] != pos and not (pos == 'F' and s['pos'] in ('C', 'LW', 'RW')) and not (pos == 'D' and s['pos'] in ('LD', 'RD'))): continue
             if ql and ql not in s['namekey']: continue
             if not s['kind']: continue
-            if pos and (s['pos'] != pos and not (pos == 'F' and s['pos'] in ('C', 'LW', 'RW')) and not (pos == 'D' and s['pos'] in ('LD', 'RD'))): continue
+            if not (agemin <= s['age'] <= agemax): continue
+            if not (ovmin <= s['ovr'] <= ovmax): continue
+            if hand and s['hand'] != hand: continue
+            if xf and not (xf == s['xf_gold'] or xf in (s['xf_silver'] or ())): continue
             out.append(s)
         POSO = {'C': 0, 'LW': 1, 'RW': 2, 'LD': 3, 'RD': 4, 'G': 5}; POTO = {'LOW': 0, 'MED': 1, 'HIGH': 2}   # ascending = low to high
         key = {'name': lambda s: (s['last'].lower(), s['first'].lower()), 'team': lambda s: (s['team'], s['last'].lower()),
@@ -379,6 +401,7 @@ class Model:
         kind, r = self.rows(i)
         if not kind: raise ValueError('player has no rating row')
         d = self.d; s = self.summary(i)
+        s.update(searchindex.detail_fields(self, i))   # number / league / league_name / hand, read live from the DB
         cols = eaattr.GOALIE if kind == 'G' else eaattr.SKATER
         s['attrs'] = {k: self.g(kind, r, c) for k, c in cols.items()}
         gold = self.g(kind, r, 'JGFa')

@@ -27,6 +27,19 @@ from leagues import league_of      # registry (issue #7): classifies a dXSB team
 from model import POS, role_labels, pot_tag, SKATER_SILVER, GOALIE_SILVER   # noqa: E402  model imports this module once those constants exist
 
 
+def detail_fields(m, i):
+    """number/league/league_name/hand for player id i — the same rules the
+    index rows use, read live from the DB (used by PlayerIndex.rebuild and
+    by Model.detail so a detail page is never shown from a stale row)."""
+    d = m.d
+    number = d.player_get(i, 'dXSB')
+    lg = league_of(number)
+    # GRkp == 1 means right-handed (established in ops.lines_state / newplayers.apply_bio)
+    return {'number': number, 'league': lg.key if lg else 'unknown',
+            'league_name': lg.name if lg else 'Unknown / special (non-league)',
+            'hand': 'R' if d.player_get(i, 'GRkp') == 1 else 'L'}
+
+
 class PlayerIndex:
     """Search rows for model.search: one dict per player id (issue #34)."""
 
@@ -44,19 +57,16 @@ class PlayerIndex:
             first, last = m.names[i]
             number = d.player_get(i, 'dXSB')
             tri = m.team_tri(i)
-            lg = league_of(number)
             row = {
                 'id': i, 'first': first, 'last': last, 'namekey': (first + ' ' + last).lower(),
-                'number': number, 'team': tri, 'parent': m.parent_tri(i),
+                'team': tri, 'parent': m.parent_tri(i),
                 'club': tri if tri else ('Free agent' if not number else m.club_name(number)),
-                'lvl': m.level(i), 'league': lg.key if lg else 'unknown',
-                'league_name': lg.name if lg else 'Unknown / special (non-league)',
+                'lvl': m.level(i),
                 'pos': POS.get(d.player_get(i, 'gkKW'), '?'),
                 'age': m.age(i),
-                # GRkp == 1 means right-handed (established in ops.lines_state / newplayers.apply_bio)
-                'hand': 'R' if d.player_get(i, 'GRkp') == 1 else 'L',
                 'edited': i in m.edited,
             }
+            row.update(detail_fields(m, i))
             self._dyn(i, row)
             rows.append(row)
         self.rows = rows
