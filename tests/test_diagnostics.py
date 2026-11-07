@@ -13,7 +13,10 @@ import io
 import os
 import platform
 import tempfile
+import threading
 import zipfile
+from http.server import ThreadingHTTPServer
+from urllib.request import urlopen
 
 import pytest
 
@@ -159,3 +162,52 @@ def test_build_zip_roundtrip():
         # every entry's bytes survive the zip
         for name, text in entries:
             assert z.read(root + name).decode('utf8') == text
+
+
+def test_api_diagnostics_route_end_to_end(monkeypatch):
+    """The real handler on an ephemeral loopback port (the pattern from
+    tests/test_team_by_number.py): the zip is served with and without a
+    loaded roster, and the request log catches up on the next fetch."""
+    import server
+    from urllib.error import HTTPError
+
+    monkeypatch.setattr(model, 'SAVES', os.path.join(tempfile.gettempdir(), 'fake-saves'))
+    server.LOG.clear()
+    server.STATE['m'] = None
+    srv = ThreadingHTTPServer(('127.0.0.1', 0), server.H)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def fetch():
+        try:
+            with urlopen('http://127.0.0.1:%d/api/diagnostics' % port) as r:
+                return r.status, r.headers.get('Content-Type'), r.headers.get('Content-Disposition'), r.read()
+        except HTTPError as e:
+            return e.code, None, None, None
+
+    def files(data, root):
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            return {n[len(root):]: z.read(n).decode('utf8') for n in z.namelist()}
+
+    try:
+        code, ct, cd, data = fetch()
+        assert code == 200 and ct == 'application/zip'
+        fn = cd.split('filename="')[1].rstrip('"')
+        assert fn.startswith('NHL24-Diagnostics-') and fn.endswith('.zip')
+        got = files(data, fn[:-4] + '/')
+        assert set(got) == {'versions.txt', 'config.txt', 'server_log.txt', 'selftest.txt', 'MANIFEST.txt'}
+        assert 'Roster loaded: none' in got['selftest.txt']
+        assert got['server_log.txt'] == '(no requests logged since the server started)'
+        assert 'no save data' in got['MANIFEST.txt'].lower()
+
+        server.STATE['m'] = fake_model()
+        code, ct, cd, data = fetch()
+        assert code == 200
+        got = files(data, fn[:-4] + '/')
+        assert 'RosterCustom5' in got['selftest.txt'] and 'could not run' in got['selftest.txt']
+        # the first fetch's request line is now in the shipped log
+        assert 'GET /api/diagnostics' in got['server_log.txt']
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        server.STATE['m'] = None
