@@ -10,7 +10,7 @@ forces a difference: only the values that exist are compared.
 """
 import leagueteams
 import sync
-from leagues import league_of
+from leagues import LEAGUES, league_of
 
 MIN = 2
 MAX = 4
@@ -119,7 +119,7 @@ def compare_teams(m, league, teams):
         payload['issues_n'] = len(payload.get('issues') or [])
         payload['norow_n'] = len(payload.get('not_dressable') or [])
         out.append(payload)
-    return {'league': league, 'league_name': league_of(league).name,
+    return {'league': league, 'league_name': LEAGUES[league].name,
             'teams': out, 'diff_rows': team_diff_rows(out)}
 
 
@@ -136,7 +136,9 @@ def group_stats(players):
 
 
 TEAM_ROW_KEYS = (
-    ('name', lambda p: p['name']),
+    # m.team(tri) has no 'name' key (that comes from team_by_number), so the
+    # NHL payload falls back to its team id (the tri shown on the team page).
+    ('name', lambda p: p.get('name') or p['team']),
     ('dsk', lambda p: p['dressed_skaters']),
     ('dg', lambda p: p['dressed_goalies']),
     ('norow_n', lambda p: p['norow_n']),
