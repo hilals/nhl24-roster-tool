@@ -116,6 +116,8 @@ class H(BaseHTTPRequestHandler):
                     self.send_response(200); self.send_header('Content-Type', 'application/zip'); self.send_header('Content-Length', str(len(b_)))
                     self.send_header('Content-Disposition', 'attachment; filename="%s"' % fn); self.end_headers(); self.wfile.write(b_); return
                 if u.path == '/api/realcheck': return self.send(200, ops.realcheck(need(), q.get('refresh', '1') != '0'))
+                if u.path == '/api/patch/export':
+                    return self.send(200, ops.export_patch(need()))      # the .nhlpatch.json for the open roster (issue #26)
                 if u.path == '/api/dfo': return self.send(200, ops.dfo_preview(need(), q.get('refresh', '1') != '0'))
                 if u.path.startswith('/api/lines/'): return self.send(200, ops.lines_state(need(), u.path.rsplit('/', 1)[1]))
                 if u.path == '/api/leagues': return self.send(200, {'leagues': leagueteams.league_list()})
@@ -177,6 +179,13 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {**res, **status()})
                 if u.path == '/api/realcreate':
                     r = jop(need(), 'create', lambda: ops.create_missing(need(), b.get('api_ids', [])), label='create missing players')
+                    return self.send(200, {**r, **status()})
+                if u.path == '/api/patch/preview':
+                    # what applying the patch would do; no writes, so no journal entry
+                    return self.send(200, ops.preview_patch(need(), b.get('patch')))
+                if u.path == '/api/patch/apply':
+                    # apply_patch opens its own journal entry per record; do not wrap it in jop
+                    r = ops.apply_patch(need(), b['patch'])
                     return self.send(200, {**r, **status()})
                 if u.path == '/api/dfoapply':
                     r = jop(need(), 'lines', lambda: ops.dfo_apply(need(), b.get('teams', [])), label='Daily Faceoff lines')

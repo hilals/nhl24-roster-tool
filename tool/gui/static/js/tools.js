@@ -24,6 +24,40 @@ $('#csvPrev').onclick=async()=>{const f=$('#csvFile').files[0];if(!f)return say(
     $('#csvOut').innerHTML=`<div class="sub" style="margin-top:8px">${r.players} player(s) would change${r.errors.length?', '+r.errors.length+' line(s) skipped':''}.</div>`+(r.errors.length?'<div class="issues">'+r.errors.map(x=>'<div>'+esc(x)+'</div>').join('')+'</div>':'')+
       '<table class="tbl">'+r.changes.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(JSON.stringify(c.changes))}</td></tr>`).join('')+'</table>'+(r.players?'<div class="bar"><button class="primary" id="csvApply" title="Apply the previewed CSV changes to the open roster">Apply these changes</button></div>':'');
     if(r.players)$('#csvApply').onclick=async()=>{try{const a=await api('/api/import',{csv:CSVTEXT,apply:true});setStatus(a);say(a.players+' player(s) changed (not saved yet).'+(a.errors.length?' Problems: '+a.errors.join('; '):''),a.errors.length?'warn':'ok');$('#csvOut').innerHTML='';refresh()}catch(e){say(e.message,'err')}}}catch(e){say(e.message,'err')}};
+// Roster patch (issue #26, plan item 26): export the open roster's card
+// changes as a .nhlpatch.json, or import one - preview what it changes, then
+// apply. This is new code, so the handlers use addEventListener (not .onclick).
+let PATCHDOC=null;
+$('#patchExp').addEventListener('click',async()=>{
+  try{const r=await api('/api/patch/export');
+    const d=new Date(),p=n=>String(n).padStart(2,'0');
+    const fn='roster_patch_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+'_'+p(d.getMinutes())+'.nhlpatch.json';
+    dfoDownload(fn,JSON.stringify(r,null,2),'application/json');
+    say('Downloaded '+fn+' ('+r.players.length+' change(s)). Send that file to apply the changes elsewhere.','ok')}
+  catch(e){say(e.message,'err')}});
+$('#patchPrev').addEventListener('click',async()=>{const f=$('#patchFile').files[0];if(!f)return say('Choose a .nhlpatch.json file first.','warn');
+  try{PATCHDOC=JSON.parse(await f.text());
+    const r=await api('/api/patch/preview',{patch:PATCHDOC});
+    const rows=r.records.map(x=>{
+      const rec=x.record;const teamHint=rec.team?' <span class="hint">'+esc(rec.team)+'</span>':'';
+      let body;
+      if(x.status==='conflict'){
+          body='<div style="color:#e66">'+esc(x.reason)+'</div>';
+          (x.matches||[]).forEach(m=>{body+='<div class="hint"> - '+esc(m.name)+' ('+esc(m.team)+' '+esc(m.pos)+' '+m.ovr+')</div>'});
+      }else{
+          body='<div>'+esc(x.reason||'will apply')+'</div>';
+        if(x.match&&x.match.team&&x.match.team!=='FA')body+='<div class="hint">matches '+esc(x.match.name)+' on '+esc(x.match.team)+'</div>';
+        (x.warnings||[]).forEach(w=>{body+='<div class="hint">'+esc(w)+'</div>'});
+      }
+      return '<tr><td>'+esc(rec.op)+' '+esc(x.name)+teamHint+'</td><td class="'+(x.status==='conflict'?'miss':'')+'">'+body+'</td></tr>'}).join('');
+    $('#patchOut').innerHTML='<div class="sub" style="margin-top:8px">'+r.ok+' of '+r.records.length+' change(s) can be applied'+(r.conflicts?', '+r.conflicts+' conflict(s)':'')+'.</div>'+
+      (r.records.length?('<table class="tbl">'+rows+'</table>'):('<div class="hint">This patch has no records.</div>'))+
+      (r.ok?'<div class="bar"><button class="primary" id="patchApply" title="Apply the patch to the open roster (not saved until you press Save)">Apply these changes</button></div>':'');
+    if(r.ok)$('#patchApply').addEventListener('click',async()=>{
+      try{const a=await api('/api/patch/apply',{patch:PATCHDOC});setStatus(a);PATCHDOC=null;
+          say(a.message+(a.applied.length?' (not saved yet)':''),a.skipped.length?'warn':'ok');$('#patchOut').innerHTML='';$('#patchFile').value='';refresh()}
+      catch(e){say(e.message,'err')}});
+  }catch(e){say(e.message,'err')}});
 $('#afBtn').onclick=async()=>{try{const r=await api('/api/autofix',{});setStatus(r);say(r.message,r.failed.length?'warn':'ok');refresh();$('#fixOut').innerHTML=''}catch(e){say(e.message,'err')}};
 $('#parkPrev').onclick=async()=>{$('#fixOut').innerHTML='<div class="hint">Working… (about a minute)</div>';
   try{const r=await api('/api/park',{apply:false});$('#fixOut').innerHTML=`<div class="sub">${r.moved} player(s) would be sent to their farm team, ${r.parent_fixes} farm-team player(s) would get the right owning NHL club.</div><div class="issues">${r.lines.map(x=>'<div>'+esc(x)+'</div>').join('')}</div>`+(r.moved||r.parent_fixes?'<div class="bar"><button class="primary" id="parkGo" title="Move the listed players to their farm teams">Apply</button></div>':'');
