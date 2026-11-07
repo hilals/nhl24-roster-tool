@@ -96,7 +96,7 @@ $('#reviewBtn').onclick=()=>{$('#journalDrawer').style.display==='none'?jOpen():
 $('#jClose').onclick=jClose;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#journalDrawer').style.display!=='none')jClose()});
 async function jAct(p,done){
-  try{const s=await api(p);setStatus(s);say(done(s));await jRefresh();refresh()}
+  try{const s=await api(p,{});setStatus(s);say(done(s));await jRefresh();refresh()}
   catch(err){say(err.message,'err')}
 }
 $('#jUndo').onclick=()=>jAct('/api/journal/undo',s=>'Undid: '+(s.undone||''));
