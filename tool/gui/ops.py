@@ -593,9 +593,10 @@ def bulk_edit(m, op, ids, params=None):
                     kind, r = m.rows(i)
                     if not kind: raise ValueError('player has no rating row')
                     T, f = m.table(kind)
-                    if attr not in (model.eaattr.GOALIE if kind == 'G' else model.eaattr.SKATER):
+                    cols = model.eaattr.GOALIE if kind == 'G' else model.eaattr.SKATER
+                    if attr not in cols:
                         raise ValueError('unknown attribute ' + attr)
-                    want = m.g(kind, r, attr) + val
+                    want = m.g(kind, r, cols[attr]) + val   # table field maps are keyed by tag, not name
                     cv = min(99, max(1, want))
                     if cv != want: clamped += 1
                     m.edit(i, {'attrs': {attr: cv}})
