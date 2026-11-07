@@ -267,7 +267,7 @@ class Model:
         self.sidx_stale = True
 
     def search(self, q='', team='', pos='', nhl_only=True, limit=200, sort='ovr', desc=True,
-               lvl=None, league=None, agemin=0, agemax=99, ovmin=0, ovmax=99, hand='', xf=0, fa=False):
+               lvl=None, league=None, agemin=None, agemax=None, ovmin=None, ovmax=None, hand='', xf=0, fa=False):
         """Same filters, sorting and result shape as the old linear scan, but
         driven by the player index (issue #34): full-DB searches cost a scan +
         sort of precomputed rows instead of a per-player summary rebuild.
@@ -278,8 +278,13 @@ class Model:
         filters combine with AND in this order (cheap static ones first):
         league (a registry key, validated in the route) -> fa -> pos -> q ->
         age/ovr (after the kind check, so unrated players are excluded as
-        today) -> hand -> xf. Returned dicts are owned by the index (shared
-        references) - do not mutate them; the server only JSON-encodes them."""
+        today) -> hand -> xf. An age/ovr bound left as None (the default,
+        and what the route sends for empty inputs) means 'any' - the UI
+        labels the inputs 'empty = any'. Constraining by default would hide
+        players the old search showed (legends and special records whose
+        computed age exceeds 99), reviewed in #34 round 1. Returned dicts
+        are owned by the index (shared references) - do not mutate them; the
+        server only JSON-encodes them."""
         if lvl is None: lvl = 'nhl' if nhl_only else 'all'
         self._sidx_refresh()
         ql = q.strip().lower()
@@ -300,8 +305,10 @@ class Model:
             if pos and (s['pos'] != pos and not (pos == 'F' and s['pos'] in ('C', 'LW', 'RW')) and not (pos == 'D' and s['pos'] in ('LD', 'RD'))): continue
             if ql and ql not in s['namekey']: continue
             if not s['kind']: continue
-            if not (agemin <= s['age'] <= agemax): continue
-            if not (ovmin <= s['ovr'] <= ovmax): continue
+            if agemin is not None and s['age'] < agemin: continue
+            if agemax is not None and s['age'] > agemax: continue
+            if ovmin is not None and s['ovr'] < ovmin: continue
+            if ovmax is not None and s['ovr'] > ovmax: continue
             if hand and s['hand'] != hand: continue
             if xf and not (xf == s['xf_gold'] or xf in (s['xf_silver'] or ())): continue
             out.append(s)

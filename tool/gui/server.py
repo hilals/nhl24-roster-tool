@@ -86,9 +86,9 @@ class H(BaseHTTPRequestHandler):
                         league = next((v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items() if k == 'league'), None)
                     if league is not None and league not in leagueteams.KNOWN_KEYS:
                         return self.send(400, {'error': f"unknown league {league!r}; known keys: {', '.join(leagueteams.KNOWN_KEYS)}"})
-                    def _range(k, dflt):
+                    def _range(k):
                         raw = q.get(k)
-                        if raw is None: return dflt
+                        if raw is None or raw == '': return None   # empty input = 'any' (no constraint), per the UI labels
                         try: return int(raw)
                         except ValueError:
                             raise ValueError(f'{k} must be a whole number, got {raw!r}')
@@ -103,8 +103,8 @@ class H(BaseHTTPRequestHandler):
                         if xf < 0:
                             return self.send(400, {'error': f'xf must be >= 0, got {xf}'})
                     L, n = need().search(q.get('q', ''), q.get('team', ''), q.get('pos', ''), q.get('nhl', '1') == '1', int(q.get('limit', 1000)), q.get('sort', 'ovr'), q.get('dir', 'desc') == 'desc', q.get('lvl') or None,
-                                         league=league, agemin=_range('agemin', 0), agemax=_range('agemax', 99),
-                                         ovmin=_range('ovmin', 0), ovmax=_range('ovmax', 99), hand=hand, xf=xf, fa=q.get('fa', '') == '1')
+                                         league=league, agemin=_range('agemin'), agemax=_range('agemax'),
+                                         ovmin=_range('ovmin'), ovmax=_range('ovmax'), hand=hand, xf=xf, fa=q.get('fa', '') == '1')
                     return self.send(200, {'players': L, 'total': n})
                 if u.path == '/api/export.csv':
                     m = need(); b_ = ops.export_csv(m).encode('utf-8-sig')

@@ -211,6 +211,21 @@ def test_combined_filters(m):
     assert set(ids(all_levels(m, league='nhl', ovmin=95))) == {2}      # only Cone 99 clears 95
 
 
+def test_empty_ranges_mean_any(m):
+    # Review round 1 (#34): default age/ovr ranges must not constrain, or
+    # 'Everyone' and name search would hide players whose stored birth year
+    # computes to an age over 99 (legends, special records) that the old
+    # linear scan showed.
+    m2 = make_model(players=list(PLAYERS) + [
+        P(0, 0, 'Old', 'Timer', 1, 1, 1900, 'S', ovr=70, role=3, pot=2),   # age 126
+    ])
+    rows, total = all_levels(m2)
+    assert total == 15 and len(rows) == 15                # the 126-year-old is still listed
+    assert ids(m2.search(q='timer', lvl='all', limit=100)) == [16]          # ... and name-searchable
+    assert 16 not in ids(all_levels(m2, agemax=99))        # explicit bounds still constrain
+    assert 16 in ids(all_levels(m2, ovmin=50, ovmax=80))
+
+
 # ---- sorting and limit
 def test_sorts_and_limit(m):
     rows, total = all_levels(m, sort='ovr', desc=True)
@@ -389,6 +404,8 @@ def test_api_players_route():
         assert code == 200 and all(p['hand'] == 'L' for p in body['players'])
         code, body = get('/api/players?lvl=all&xf=6')
         assert code == 200 and all(p['xf_gold'] == 6 or 6 in (p['xf_silver'] or ()) for p in body['players'])
+        code, body = get('/api/players?lvl=all&agemin=&agemax=&ovmin=&ovmax=')
+        assert code == 200 and body['total'] == 14        # empty range params = 'any', not a 400
         code, body = get('/api/players?lvl=all&limit=3')
         assert code == 200 and len(body['players']) == 3 and body['total'] == 14
         for bad, frag in (('/api/players?league=bogus', 'unknown league'),
