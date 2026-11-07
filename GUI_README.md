@@ -40,6 +40,7 @@ A league selector at the top of the list switches which league's teams are shown
 - **Create a player.** Fill in name, position, birth date, jersey, overall, role, potential, and optionally draft details. Choosing a team spot is optional: the default is a free agent (no team; use Trade / Swap in later). "Replace a player" gives him an existing player's roster spot (same position group; the replaced player becomes a free agent). Skaters and goalies are supported.
 - **Export / import.** Export every player (ratings, role, potential, X-Factors, attributes) to CSV, edit in a spreadsheet, import with a preview. Id and name must match the open roster. Abilities this tool does not know are left alone.
 - **Game folder.** Shows where saves, backups and portraits are, and lets you change the game folder.
+- **Help & diagnostics.** A short overview of the tool, a glossary (slots, roster rows, line slots, X-Factors, dressed, backups), the tool's version, and a **Create diagnostics bundle** button. The button downloads a zip that helps you report a problem: the tool version and Python setup (`versions.txt`), the path settings with your user name redacted as `<user>` (`config.txt`), the last 200 request lines of the local server (`server_log.txt`), and a self-test — import checks, game-folder detection and, when a roster is open, player count, unsaved-edit count and a read-back CRC check of the open slot on disk (`selftest.txt`); `MANIFEST.txt` lists the files. The bundle never contains save data (no player names, ratings or roster rows).
 
 ## Running tests (for contributors)
 The tool has a test suite. Nothing in the tests touches your game folder: the save-dependent tests work on a temporary copy, in memory only, and are skipped when no test save is given.
@@ -59,6 +60,7 @@ The UI code lives in `tool/gui/`: `index.html` is markup only, and its CSS/JS ar
 - *"Where is your NHL 24 game?" keeps appearing or "couldn't find any roster saves"*: pick the folder that has `user\home\<id>\savedata\<title id>\RosterCustom...` inside it (the game folder), or the folder holding the `RosterCustom` folders directly.
 - *Could not download the NHL rosters*: you are offline or the NHL site blocked the request; the check uses the last saved copy and says how old it is (or explains to connect and run the check if no prior copy exists).
 - Browse... does nothing: the folder window needs Python's tkinter; paste the path instead.
+- Anything else: use **Tools → Help & diagnostics → Create diagnostics bundle** and attach the zip when you report the problem. It holds the tool version, your (redacted) path settings, the recent request log and a self-test — no save data.
 
 ## Known limits
 - NHL teams have a fixed number of roster rows (20-29). Real players beyond that sit on the AHL farm team with the NHL club as owner.
