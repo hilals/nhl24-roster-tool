@@ -465,6 +465,7 @@ class Model:
             os.makedirs(BACKUPS, exist_ok=True)
             backup = os.path.join(BACKUPS, 'before_gui_%s_%s' % (target, time.strftime('%Y%m%d_%H%M%S')))
             shutil.copytree(dest, backup)
+            os.utime(backup, None)   # copytree keeps the slot's old mtime; stamp it so backups sort newest-first by when they were made (issue #30)
         self.r.save(dest, slot=target, title=None, update_table_crcs=True, update_crc_value=True)
         bad = verify_crc.check(bytes(nhlsave.Roster(dest).db))
         if not verify_crc.check_index(dest): bad = bad + ['INDEX']
@@ -574,6 +575,7 @@ def copy_roster(source, target):
         os.makedirs(BACKUPS, exist_ok=True)
         backup = os.path.join(BACKUPS, 'before_copy_%s_%s' % (target, time.strftime('%Y%m%d_%H%M%S')))
         shutil.copytree(dest, backup)
+        os.utime(backup, None)   # copytree keeps the slot's old mtime; stamp it so backups sort newest-first by when they were made (issue #30)
     r.save(dest, slot=target, title=None, update_table_crcs=True, update_crc_value=True)
     bad = verify_crc.check(bytes(nhlsave.Roster(dest).db))
     if not verify_crc.check_index(dest): bad = bad + ['INDEX']
