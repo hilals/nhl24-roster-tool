@@ -33,6 +33,7 @@ EXPECTED_SCRIPT_ORDER = [
     "static/js/portraits.js",
     "static/js/lines.js",
     "static/js/tools.js",
+    "static/js/portraitlib.js",
 ]
 
 # Path portions of a /static/<path> request that must never resolve to a file
