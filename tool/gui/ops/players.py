@@ -43,6 +43,7 @@ def create(m, spec):
         m.edit(newp, {'ovr': ovr, 'attrs': {kk: max(1, min(99, vv + dl)) for kk, vv in det['attrs'].items()}, 'role': role, 'pot': pot})
     m.names[newp] = (first, last)
     _mark(m, [newp, out], 'Create', f'{first} {last} created, {_label(m, out)} released')
+    m.sidx_structural()   # issue #34: a new player record exists and out changed team
     return newp, f'{first} {last} created (#{num}); {_label(m, out)} is now a free agent.'
 
 def create_free_agent(m, spec):
@@ -73,6 +74,7 @@ def create_free_agent(m, spec):
     if pot: ch['pot'] = pot
     m.edit(newp, ch); m.names[newp] = (first, last)
     _mark(m, [newp], 'Create', f'{first} {last} created as a free agent')
+    m.sidx_structural()   # issue #34: a new player record exists
     return newp, f'{first} {last} created as a free agent (#{num}). Put him on a team with Trade / Replace on his player page.'
 
 
@@ -145,6 +147,7 @@ def release(m, i):
     par = d.player_get(i, 'dbBW') if t > 32 else None
     lineup.remap_in(tm, x, i, parent=par)
     _mark(m, [x, i], 'Release', f'{_label(m, i)} released, {_label(m, x)} takes the row')
+    m.sidx_structural()   # issue #34: i becomes a free agent, x changes team
     return f'{_label(m, i)} is now a free agent. {_label(m, x)} (a spare free agent, {m.summary(x).get("pos")} {m.summary(x).get("ovr")}) took the roster row.'
 
 def autofix(m, tri=None):
@@ -180,5 +183,6 @@ def park(m, apply=False):
     _, info = real_rosters(True)
     log.append('NHL rosters: ' + ('downloaded just now' if info['source'] == 'live' else 'WARNING - ' + info['warning']))
     moved, pf = roster_review.run(m, not apply, lambda *a: log.append(' '.join(str(x) for x in a)))
+    if apply: m.sidx_structural()   # issue #34: only a non-dry run moves players between teams
     keep = [_park_text(l) for l in log if not l.startswith('affiliates') and not l.startswith('moved ')]
     return {'moved': moved, 'parent_fixes': pf, 'lines': keep, 'applied': bool(apply)}

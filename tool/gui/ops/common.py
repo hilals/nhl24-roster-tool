@@ -13,6 +13,7 @@ G_ = lineup.group
 def _label(m, i): return '%s %s' % m.names[i]
 def _mark(m, ids, who, what):
     m.edited.update(ids); m.log.append((ids[0], who, what)); m.d._maps = None
+    for i in ids: m.sidx_touch(i)   # issue #34: the edited flag of every marked player changed
 
 def _team_of(m, i):
     t = m.d.player_get(i, 'dXSB')

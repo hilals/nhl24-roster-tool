@@ -13,6 +13,7 @@ def trade(m, a, b):
     lineup.swap_rows(tma, a, b)
     na, nb = m.summary(a), m.summary(b)
     _mark(m, [a, b], 'Trade', f'{_label(m, a)} <-> {_label(m, b)}')
+    m.sidx_structural()   # issue #34: both players changed team/league/club
     return f'{_label(m, a)} is now with {na["team"] or na.get("club")}, {_label(m, b)} with {nb["team"] or nb.get("club")}. Each took the other\'s line spot.'
 
 def replace(m, out, inn):
@@ -28,6 +29,7 @@ def replace(m, out, inn):
     else:
         lineup.remap_in(tm, inn, out, parent=par); how = f'{_label(m, out)} is now a free agent'
     _mark(m, [inn, out], 'Replace', f'{_label(m, inn)} in, {_label(m, out)} out')
+    m.sidx_structural()   # issue #34: inn takes out's team, out moves or is released
     return f'{_label(m, inn)} took the roster row; {how}.'
 
 
