@@ -24,16 +24,18 @@ NAME_OFFSETS = (51, 76)            # first / last name byte offsets in a ubPc re
 NAME_LEN = 25
 
 
-def _specs():
+def _specs(teams=TEAMS):
     """(tag, record size, record count, fields) for all 52 tables of the blob.
 
     Fields are (name, bit offset, width); type is always 3 = integer, the only
     type the code discriminates (edb.py:28). The bit layouts are ours: each
     table's own field list is what DB parses (spike doc, sections a-c), and
     the 49 filler tables exist only because load_by_tag walks all 52
-    directory entries (edb.py:33-39).
+    directory entries (edb.py:33-39). `teams` = team0 indices, one player
+    block (and one eGlu roster block) per entry; the default (0, 1) keeps
+    the original two-team fixture byte-for-byte.
     """
-    n = PLAYERS_PER_TEAM * len(TEAMS)
+    n = PLAYERS_PER_TEAM * len(teams)
     onebit = list(lineup.ALL_TAGS)[:66] + [DRESSED_TAG] + list(lineup.ALL_TAGS)[66:]
     eglu = [('dXSB', 0, 8), ('toWX', 8, 8), ('XSWT', 16, 24), ('sVRt', 40, 8)]
     eglu += [(t, 48 + j, 1) for j, t in enumerate(onebit)]
@@ -68,9 +70,14 @@ def _roles_by_row():
     return rows
 
 
-def make_synthetic_db():
-    """Build the synthetic TDB blob (deterministic; see module docstring)."""
-    specs = _specs()
+def make_synthetic_db(teams=None):
+    """Build the synthetic TDB blob (deterministic; see module docstring).
+    `teams` = team0 indices to build one player/roster block for each
+    (default TEAMS = (0, 1): byte-identical to the original two-team fixture).
+    The team numbers are 1-based (team0 + 1), so teams=(0, 1, 36) gives team
+    numbers 1, 2 and 37 (two NHL clubs and one AHL band club)."""
+    teams = tuple(TEAMS if teams is None else teams)
+    specs = _specs(teams)
     placed = []
     off = 0
     for spec in specs:
@@ -95,7 +102,7 @@ def make_synthetic_db():
     d = DB(blob)
     roles = _roles_by_row()
     for i in range(d.P.n):
-        t0 = i // PLAYERS_PER_TEAM
+        t0 = teams[i // PLAYERS_PER_TEAM]
         local = i % PLAYERS_PER_TEAM
         d.player_put(i, 'wBIz', PLAYER_ID0 + i)
         d.player_put(i, 'dXSB', t0 + 1)
