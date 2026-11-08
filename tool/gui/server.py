@@ -5,7 +5,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))   # the tool/ directory: xfdata (issue #15)
-import model, ops, leagueteams, compare
+import model, ops, leagueteams, compare, leagues
 import diagnostics, version
 import xfdata  # X-Factor descriptions (issue #14) served to the GUI as meta['xf_info'] (issue #15)
 
@@ -183,6 +183,21 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/patch/export':
                     return self.send(200, ops.export_patch(need()))      # the .nhlpatch.json for the open roster (issue #26)
                 if u.path == '/api/dfo': return self.send(200, ops.dfo_preview(need(), q.get('refresh', '1') != '0'))
+                if u.path == '/api/lines/check':
+                    # Check all lines (issue #11, plan item 11): ?league=<key>
+                    # defaults to 'nhl'. Keys are validated against the whole
+                    # registry (the "unknown" bucket included: it is a
+                    # read-only league with an info-only report). The parse_qs
+                    # above drops blank values, so re-parse the query to catch
+                    # a bare ?league= too. The key is only ever a registry
+                    # key, never used to build a path or query.
+                    key = q.get('league')
+                    if key is None:
+                        key = next((v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items() if k == 'league'), None)
+                    if key is None: key = 'nhl'
+                    if key not in leagues.LEAGUES:
+                        return self.send(400, {'error': 'unknown league %r; known keys: %s' % (key, ', '.join(leagues.LEAGUES))})
+                    return self.send(200, ops.lines_check(need(), key))
                 if u.path.startswith('/api/lines/'): return self.send(200, ops.lines_state(need(), u.path.rsplit('/', 1)[1]))
                 if u.path == '/api/leagues': return self.send(200, {'leagues': leagueteams.league_list()})
                 if u.path == '/api/teams':
@@ -308,6 +323,26 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/create':
                     pid, msg = jop(need(), 'create', lambda: ops.create(need(), b))
                     return self.send(200, {'message': msg, 'id': pid, **status()})
+                if u.path == '/api/lines/repair':
+                    # issue #11, plan item 11: repair one team's lines with
+                    # the #10 ovr/position auto-fill. Without apply the call
+                    # is a preview (no journal entry); with apply the whole
+                    # re-deal is ONE journal entry (issue #23). The preview's
+                    # can_apply guards the apply: a team with nothing the
+                    # re-deal fixes, or too few players with rows, 400s.
+                    team = b.get('team')
+                    pv = ops.lines_repair_preview(need(), team)
+                    if not b.get('apply'):
+                        return self.send(200, {**pv, **status()})
+                    after = pv['after']
+                    if any(x is None for x in after['F'] + after['D'] + after['G']):
+                        return self.send(400, {'error': 'not enough players with a roster row to fill 12 forwards, 6 defencemen and 2 goalies (this team has too few rows)'})
+                    if not pv['fixes']:
+                        return self.send(400, {'error': 'no repairable issue on %s - the check found nothing the lines re-deal fixes' % pv['name']})
+                    r = jop(need(), 'lines', lambda: ops.lines_repair(need(), team),
+                            label='repair lines %s' % pv['team'],
+                            players=[int(x) for x in after['F'] + after['D'] + after['G']])
+                    return self.send(200, {**r, **status()})
                 if u.path.startswith('/api/lines/'):
                     tri = u.path.rsplit('/', 1)[1]
                     msg = jop(need(), 'lines', lambda: ops.set_lines(need(), tri, b['F'], b['D'], b['G'], b.get('special')),
