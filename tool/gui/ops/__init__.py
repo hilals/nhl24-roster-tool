@@ -3,12 +3,13 @@ All of them work on the open Model in memory (like edits); nothing is written un
 
 The package re-exports every public name of the old single ops.py, so `import ops` and
 `ops.<name>` keep working unchanged (server.py needed no modification). Submodules:
-common (bootstrap + shared helpers), players, portraits, transfers, lines, sync_ops,
-bulk, patches, package.
+common (bootstrap + shared helpers), players, portraits, transfers, lines, linescheck,
+sync_ops, bulk, patches, package.
 """
-from . import common, players, portraits, transfers, lines, sync_ops, bulk, patches, package
+from . import common, players, portraits, transfers, lines, linescheck, sync_ops, bulk, patches, package
 from .common import _label
 from .lines import lines_state, set_lines, SLOT_LABELS
+from .linescheck import lines_check, lines_repair_preview, lines_repair
 from .players import create, create_free_agent, release, autofix, park, export_csv, import_csv
 from .portraits import (portrait_info, portrait_png, portrait_set, portrait_remove,
                         _validate_portrait_dds, _lib_resolve,
@@ -28,6 +29,7 @@ __all__ = [
     'trade', 'replace',
     'move_to', 'move_preview', 'plan_move',
     'lines_state', 'set_lines', 'SLOT_LABELS',
+    'lines_check', 'lines_repair_preview', 'lines_repair',
     'refresh_real_rosters', 'real_rosters', 'realcheck', 'create_missing', 'apply_moves',
     'dfo_preview', 'dfo_apply', 'API_TXT', 'HANDS_JSON',
     'bulk_edit', 'BULK_OPS', 'BULK_ATTRS',

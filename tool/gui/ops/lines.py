@@ -193,6 +193,8 @@ def set_lines(m, team_id, F, D, G, special=None):
     lineup.set_lineup(m, t0, F, D, G, log=lambda s: None, special=special)
     bad = lineup.check_team(m, t0)
     if bad: raise ValueError('lines would be inconsistent: ' + '; '.join(bad[:3]))
-    label = team_id if lg.key == 'nhl' else str(t0 + 1)
+    # str() on the NHL side: callers may pass a team number (the #11 repair
+    # does) as well as a tri code, and the label is only ever used in strings
+    label = str(team_id) if lg.key == 'nhl' else str(t0 + 1)
     _mark(m, F + D + G, 'Lines ' + label, 'dressed lineup changed')
     return f'{label} lines set: {len(F)} F, {len(D)} D, {len(G)} G dressed.'
