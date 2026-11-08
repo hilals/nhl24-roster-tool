@@ -16,8 +16,10 @@ Row fields:
 The index rows are owned by the index: search() returns them by reference so a
 full-DB search stays cheap, and nothing downstream mutates the dicts (the
 server only JSON-encodes them). edit()/revert() re-patch a row via
-Model.sidx_touch(); a patch only refreshes the dynamic fields plus 'edited',
-which is why team moves must go through sidx_structural() instead.
+Model.sidx_touch(); a patch refreshes the dynamic fields, the detail fields
+(number / league / hand - the bulk hand op, issue #24, is the only non-structural
+write that can change one of them) and 'edited'. A team move still needs the full
+rebuild that sidx_structural() marks, since a patch cannot see a changed team.
 """
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -91,8 +93,14 @@ class PlayerIndex:
         return row
 
     def patch(self, i):
-        """Refresh one row in place after a non-structural change (edit / revert)."""
+        """Refresh one row in place after a non-structural change (edit / revert).
+        The detail fields (number, league, hand) are re-read as well: the bulk hand
+        op (issue #24) is the only non-structural write that can change one of them.
+        A team move still needs the full rebuild that sidx_structural() marks,
+        since a patch cannot see a changed team / club / level."""
         if i < 0 or i >= len(self.rows):
             return
-        self._dyn(i, self.rows[i])
-        self.rows[i]['edited'] = i in self.m.edited
+        row = self.rows[i]
+        row.update(detail_fields(self.m, i))
+        self._dyn(i, row)
+        row['edited'] = i in self.m.edited

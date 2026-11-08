@@ -39,7 +39,8 @@ def _specs():
     eglu += [(t, 48 + j, 1) for j, t in enumerate(onebit)]
     return [
         ('ubPc', 104, n, [('wBIz', 4, 24), ('dXSB', 28, 8), ('dbBW', 36, 8),
-                          ('sVRt', 44, 8), ('TBmW', 52, 2), ('dXei', 54, 1)]),
+                          ('sVRt', 44, 8), ('TBmW', 52, 2), ('dXei', 54, 1),
+                          ('GRkp', 55, 1)]),   # issue #24: the bulk 'hand' op writes this bit (1 = right-handed)
         ('ZBac', 8, n, [('ykFq', 0, 24), ('vfEq', 24, 24)]),
         ('eGlu', 18, n, eglu),
     ] + [(tag, 1, 0, ()) for tag in FILLER_TAGS]

@@ -206,6 +206,7 @@ class Model:
         self.sidx = searchindex.PlayerIndex(self)
         self.sidx_touched = set()
         self.sidx_stale = False
+        # Change journal (issue #23): every state-changing op is one entry.
         self.journal = journal.Journal(self.d, self)
         self._loaded_P = d.P.rec_cnt
         self._fp = {}
@@ -533,6 +534,17 @@ class Model:
         affected = set(p for e in entries for p in e.get('players', []))
         self.log = [l for l in self.log if l[0] not in affected]
         self._recompute_edited()
+        # issue #34: the DB moved again, so bring the search index back in line with it.
+        # A player-row write (team / club / level / hand) or a roster-row write (the other
+        # side of a swapped row also changed) can change the index's static fields and
+        # needs a full rebuild. Rating-row-only entries (attribute / overall / X-Factor,
+        # the whole-row revert) just re-patch the players they touched.
+        structural = any(f['table'] in ('ubPc', d.E.tag) for e in entries for f in e['fields'])
+        if structural:
+            self.sidx_structural()
+        else:
+            for p in affected:
+                self.sidx_touch(p)
 
     # ---- edits
     def _snapshot(self, kind, r):
