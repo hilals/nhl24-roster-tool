@@ -5,6 +5,8 @@ function setStatus(s){
   $('#saveBtn').disabled=!s.loaded||!s.edited;$('#discardBtn').disabled=!s.edited;
   if(!s.edited){confirmSave=false;$('#saveBtn').textContent='Save'}
   $('#log').innerHTML=s.log&&s.log.length?'<b>Unsaved changes</b><br>'+s.log.map(l=>esc(l.who)+': '+esc(l.what)).reverse().join('<br>'):'';
+  // a save/copy/restore made a new backup - refresh the Backups section if it is on screen (issue #30)
+  if(typeof bkLoad==='function'){const nb=document.querySelector('#toolsNav button[data-sec=backups]');if(nb&&nb.classList.contains('on'))bkLoad()}
 }
 function fillMeta(){
   const sl=META.slots;
@@ -65,7 +67,10 @@ $('#copyBtn').onclick=async()=>{
   const src=$('#copySrc').value,dst=$('#copyDst').value;
   if(!confirmCopy){confirmCopy=true;$('#copyBtn').textContent='Click again to overwrite '+$('#copyDst').selectedOptions[0].textContent;return}
   confirmCopy=false;$('#copyBtn').textContent='Copy';
-  try{const r=await api('/api/copy',{source:src,target:dst});setStatus(r);refresh();if(SEL!==null)select(SEL).catch(()=>{});
+  const main=dst===META.main_slot;
+  if(main&&!confirm('That is your MAIN roster. It will be overwritten (its current content is backed up first). Continue?'))return;   // issue #30
+  const body={source:src,target:dst};if(main)body.confirm_main=true;
+  try{const r=await api('/api/copy',body);setStatus(r);refresh();if(SEL!==null)select(SEL).catch(()=>{});
     say(`Copied into ${r.saved_label}. Backup of what was there: ${r.backup||'none'}. Check: ${r.crc_bad.length?'FAILED '+r.crc_bad.join(','):'ok'}.`,r.crc_bad.length?'err':'ok')}catch(e){say(e.message,'err')}
 };
 $('#loadBtn').onclick=async()=>{try{setStatus(await api('/api/load',{slot:$('#src').value}));SEL=null;$('#detail').innerHTML='<div class="hint">Select a player.</div>';refresh();say('Loaded '+$('#src').selectedOptions[0].textContent.split(' — ')[0])}catch(e){say(e.message,'err')}};

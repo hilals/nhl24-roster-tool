@@ -62,7 +62,10 @@ $('#saveBtn').onclick=async()=>{
   const t=$('#target').value;
   if(!confirmSave){confirmSave=true;$('#saveBtn').textContent='Click again to back up and save to '+$('#target').selectedOptions[0].textContent;return}
   confirmSave=false;$('#saveBtn').textContent='Save';
-  try{const r=await api('/api/save',{target:t});setStatus(r);refresh();if(SEL!==null)select(SEL);
+  const main=t===META.main_slot;
+  if(main&&!confirm('That is your MAIN roster. It will be overwritten (its current content is backed up first). Continue?'))return;   // issue #30
+  const body={target:t};if(main)body.confirm_main=true;
+  try{const r=await api('/api/save',body);setStatus(r);refresh();if(SEL!==null)select(SEL);
     say(`Saved to ${r.saved_label}. Backup of the old slot: ${r.backup||'none (new slot)'}. CRC check: ${r.crc_bad.length?'FAILED '+r.crc_bad.join(','):'ok'}.`,r.crc_bad.length?'err':'ok')}catch(e){say(e.message,'err')}
 };
 $('#discardBtn').onclick=async()=>{try{const s=await api('/api/discard',{});setStatus(s);refresh();if(SEL!==null)select(SEL);say('All unsaved edits discarded')}catch(e){say(e.message,'err')}};

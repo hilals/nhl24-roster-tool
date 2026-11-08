@@ -10,7 +10,7 @@ document.querySelectorAll('input[name=cPlace]').forEach(r=>r.onchange=()=>{$('#c
 $('#cGo').onclick=async()=>{if(placeTeam()&&CREPL===null)return say('Choose the player to replace first, or pick Free agent.','warn');
   try{const r=await api('/api/create',{first:$('#cFirst').value,last:$('#cLast').value,pos:$('#cPos').value,dob:$('#cDob').value,number:$('#cNum').value,ovr:$('#cOvr').value,role:$('#cRole').value,pot:$('#cPot').value,
       draft_year:$('#cDY').value,draft_pick:$('#cDP').value,draft_round:$('#cDR').value,draft_team:$('#cDT').value,replace_id:placeTeam()?CREPL:null});CREPL=null;$('#cWho').textContent='nobody chosen';setStatus(r);say(r.message+' (not saved yet)','ok');refresh()}catch(e){say(e.message,'err')}};
-document.querySelectorAll('#toolsNav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#toolsNav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tsec').forEach(s=>s.classList.toggle('on',s.dataset.sec===b.dataset.sec))});
+document.querySelectorAll('#toolsNav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#toolsNav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tsec').forEach(s=>s.classList.toggle('on',s.dataset.sec===b.dataset.sec));if(b.dataset.sec==='backups')bkLoad()});
 let CSVTEXT='';
 $('#shareBtn').onclick=async()=>{const o=$('#shareOut');o.textContent='Building the zip...';
   try{const r=await fetch('/api/exportpkg?title='+encodeURIComponent($('#shareTitle').value));
@@ -150,6 +150,57 @@ $('#rcBtn').onclick=async()=>{$('#rcOut').innerHTML='<div class="hint">Downloadi
   sp.addEventListener('pointermove',mv);sp.addEventListener('pointerup',up)});
  sp.addEventListener('dblclick',()=>{mn.style.removeProperty('--lw');try{localStorage.removeItem('lw')}catch(e){}});
 })();
+// ---- backups section (issue #30)
+// bkLoad() (re)builds the backups table. Per row: a two-click Trash (moves the
+// folder to the OS Recycle Bin - the tool has no permanent-delete path) and
+// Restore…, which prefills the top-bar Copy panel with that backup as source.
+async function bkLoad(){
+  const t=$('#bkList');
+  if(!META||!META.paths||!META.paths.ok){t.innerHTML='<tr><td class="hint">Set your game folder first (Game folder section).</td></tr>';return}
+  try{
+    const b=(await api('/api/backups')).backups;
+    $('#bkKeep').value=META.backup_keep;
+    if(!b.length){t.innerHTML='<tr><td class="hint">No backups yet — they appear here after your first save, copy or restore.</td></tr>';return}
+    t.innerHTML='<tr><th>Backup</th><th>From slot</th><th>Made</th><th>Size</th><th>Made by</th><th></th></tr>'+
+      b.map(x=>`<tr class="${x.old?'bkOld':''}" data-name="${esc(x.name)}" data-slot="${esc(x.slot)}"><td title="${esc(x.name)}">${esc(x.name)}${x.old?' <b>(old)</b>':''}</td><td>${esc(x.from||'unknown')}</td><td>${x.when}</td><td>${(x.size/1048576).toFixed(1)} MB</td><td>${x.kind==='before_gui'?'Save':x.kind==='before_copy'?'Copy / restore':'other'}</td><td><button class="bkRestore" title="Copy this backup into a slot (that slot's current content is backed up first)">Restore…</button> <button class="bkTrash" title="Move this backup into the Recycle Bin (nothing is deleted permanently)">Trash</button></td></tr>`).join('');
+    t.querySelectorAll('.bkTrash').forEach(btn=>{
+      let armed=false;
+      btn.onclick=()=>{
+        if(!armed){armed=true;btn.textContent='Click again to trash';return}
+        btn.disabled=true;
+        const name=btn.closest('tr').dataset.name;
+        api('/api/backups/trash',{names:[name]}).then(r=>{say('Moved '+r.trashed.join(', ')+' to the Recycle Bin.','ok');return bkLoad()})
+          .catch(e=>{say(e.message,'err');btn.disabled=false;armed=false;btn.textContent='Trash'});
+      }});
+    t.querySelectorAll('.bkRestore').forEach(btn=>{
+      btn.onclick=async()=>{
+        const tr=btn.closest('tr');
+        await fillCopy();$('#copyPanel').style.display='block';
+        $('#copySrc').value='backup:'+tr.dataset.name;
+        const want=tr.dataset.slot||META.main_slot||'';
+        if([...$('#copyDst').options].some(o=>o.value===want))$('#copyDst').value=want;
+        resetCopy();
+        say('Pick the slot this backup should go into, then press Copy in the panel above. The slot\'s current content is backed up first.');
+      };
+    });
+  }catch(e){say(e.message,'err')}
+}
+$('#bkKeepSave').onclick=async()=>{
+  try{
+    const r=await api('/api/backup-keep',{n:+$('#bkKeep').value});
+    META.backup_keep=r.backup_keep;await bkLoad();
+    say('Saved: backups beyond '+r.backup_keep+' per slot are marked old. Nothing is deleted.','ok');
+  }catch(e){say(e.message,'err')}
+};
+let bkOldArmed=false;
+function bkOldReset(){bkOldArmed=false;$('#bkTrashOld').textContent='Trash all backups marked old'}
+$('#bkTrashOld').onclick=async()=>{
+  if(!bkOldArmed){bkOldArmed=true;$('#bkTrashOld').textContent='Click again to move them to the Recycle Bin';return}
+  bkOldReset();
+  const names=[...$('#bkList').querySelectorAll('tr.bkOld')].map(tr=>tr.dataset.name);
+  if(!names.length)return say('Nothing is marked old right now. Save a few more times, or lower the limit.','warn');
+  try{const r=await api('/api/backups/trash',{names});await bkLoad();say('Moved '+r.trashed.length+' old backup(s) to the Recycle Bin.','ok')}catch(e){say(e.message,'err')}
+};
 /* Page-boot call - the only non-verbatim change in this split (issue #4, plan item 04):
    in the original single inline script it sat after the teams tab (old line 426);
    it now runs last, once every classic script above it has executed. */

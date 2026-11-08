@@ -13,7 +13,7 @@ If you update the tool files, close the old black window first (or run `taskkill
 
 ## Safety
 - Nothing is written until you press Save. "Discard" reloads the roster from disk.
-- Every save and every "Copy" makes a backup first. There is no delete button on purpose: use the backups (Copy... -> pick a backup) to go back.
+- Every save and every "Copy" makes a backup first. There is no permanent delete on purpose: the Backups section in Tools can move backups to the Windows Recycle Bin (you can still restore them from there), and to go back to an older roster you restore its backup (Copy... -> pick a backup).
 - Which rosters can be saved to: by default the three slots Custom Roster 5/6/7 (`RosterCustom4/5/6`) when the tool sits inside the game folder as in the original setup. If you picked the game folder in the editor, every custom roster found may be saved to. To limit that, add `"writable": ["RosterCustom4"]` to `config.json`.
 - Try changes in a spare roster slot first; the tool author has not been able to confirm everything in game.
 
@@ -40,6 +40,8 @@ A league selector at the top of the list switches which league's teams are shown
 - **Create a player.** Fill in name, position, birth date, jersey, overall, role, potential, and optionally draft details. Choosing a team spot is optional: the default is a free agent (no team; use Trade / Swap in later). "Replace a player" gives him an existing player's roster spot (same position group; the replaced player becomes a free agent). Skaters and goalies are supported.
 - **Export / import.** Export every player (ratings, role, potential, X-Factors, attributes) to CSV, edit in a spreadsheet, import with a preview. Id and name must match the open roster. Abilities this tool does not know are left alone.
 - **Game folder.** Shows where saves, backups and portraits are, and lets you change the game folder.
+- **Backups.** Lists every backup the tool has made (source slot, date, size, whether it came from a Save or a Copy/restore). **Restore…** opens the Copy panel at the top with that backup preselected as the source: pick the slot to put it into (the slot's current content is backed up first) and press Copy. **Trash** (per row, or "Trash all backups marked old") moves backups into the Windows Recycle Bin - nothing is ever deleted permanently, and a trashed backup can still be restored from the Recycle Bin. Backups beyond a configurable limit (default: keep 10 per source slot) are marked *old*; the marking only flags them, nothing is removed on its own.
+- **Saving into your main roster asks twice.** If the target of a Save or Copy/restore is your main roster (`RosterCustom4`), the tool asks one more explicit question before it overwrites it.
 - **Help & diagnostics.** A short overview of the tool, a glossary (slots, roster rows, line slots, X-Factors, dressed, backups), the tool's version, and a **Create diagnostics bundle** button. The button downloads a zip that helps you report a problem: the tool version and Python setup (`versions.txt`), the path settings with your user name redacted as `<user>` (`config.txt`), the last 200 request lines of the local server (`server_log.txt`), and a self-test — import checks, game-folder detection and, when a roster is open, player count, unsaved-edit count and a read-back CRC check of the open slot on disk (`selftest.txt`); `MANIFEST.txt` lists the files. The bundle never contains save data (no player names, ratings or roster rows).
 
 ## Running tests (for contributors)

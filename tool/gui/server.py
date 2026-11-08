@@ -39,7 +39,8 @@ def meta():
     return {'slots': model.list_slots(), 'writable': model.WRITABLE, 'xf': model.xf_catalog(),
             'teams': sorted(model.sync.TRI_TEAM0), 'skater_attrs': model.SKATER_ATTRS, 'goalie_attrs': model.GOALIE_ATTRS,
             'loaded': STATE['m'].slot if STATE['m'] else None, 'paths': model.PATH_INFO,
-            'version': version.__version__}
+            'version': version.__version__,
+            'main_slot': model.main_slot(), 'backup_keep': model.BACKUP_KEEP}
 
 def status():
     m = STATE['m']
@@ -154,6 +155,9 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/copy':
                     m = STATE['m']
                     if m and b['target'] == m.slot and m.edited: return self.send(409, {'error': 'The target is the roster you have open with unsaved edits. Save or discard them first.'})
+                    ms = model.main_slot()
+                    if b['target'] == ms and not b.get('confirm_main'):
+                        return self.send(409, {'error': 'That is your main roster. It will be overwritten - confirm again to continue.'})
                     res = model.copy_roster(b['source'], b['target'])
                     if m and b['target'] == m.slot: STATE['m'] = model.Model(m.slot)
                     return self.send(200, {**res, **status()})
@@ -177,7 +181,15 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/discard':
                     m = need(); STATE['m'] = model.Model(m.slot); return self.send(200, status())
                 if u.path == '/api/save':
+                    ms = model.main_slot()
+                    if b['target'] == ms and not b.get('confirm_main'):
+                        return self.send(409, {'error': 'That is your main roster. It will be overwritten - confirm again to continue.'})
                     res = need().save(b['target']); return self.send(200, {**res, **status()})
+                if u.path == '/api/backup-keep':
+                    n = model.set_backup_keep(b['n']); return self.send(200, {'backup_keep': n})
+                if u.path == '/api/backups/trash':
+                    paths = model.trash_backups(b.get('names') or [])
+                    return self.send(200, {'trashed': [os.path.basename(p) for p in paths]})
                 if u.path.startswith('/api/ovrpreview/'):
                     return self.send(200, need().preview_ovr(int(u.path.rsplit('/', 1)[1]), b.get('attrs') or {}, b.get('ovr')))
                 if u.path.startswith('/api/player/'):

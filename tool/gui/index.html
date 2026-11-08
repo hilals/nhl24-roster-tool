@@ -58,6 +58,7 @@
     <button data-sec="csv" title="Export and import a CSV"><b>Export / import</b><span>Edit ratings in a spreadsheet</span></button>
     <button data-sec="share" title="Share the tool with a friend"><b>Share roster</b><span>Zip with an installer</span></button>
     <button data-sec="settings" title="Game folder and other settings"><b>Game folder</b><span>Where your saves are found</span></button>
+    <button data-sec="backups" title="Backups the tool made, and how to manage them"><b>Backups</b><span>Restore one, or move old ones to the Recycle Bin</span></button>
     <button data-sec="help" title="How the tool works, and how to report a problem"><b>Help &amp; diagnostics</b><span>What the tool does; support bundle</span></button>
   </nav>
   <div id="toolsBody">
@@ -65,6 +66,12 @@
     <div class="sub">The editor reads and writes your NHL 24 roster saves here. Every save first copies what was there into the backups folder.</div>
     <div class="kv" id="pathsInfo"></div>
     <div class="bar" style="margin-top:0"><button id="changeFolder" title="Pick a different NHL 24 game folder">Change game folder</button></div></section>
+  <section class="panel card tsec" data-sec="backups"><h3>Backups</h3>
+    <div class="sub">Before every save, copy or restore, the tool copies what is in the target slot into the backups folder (see Game folder). Nothing is ever deleted permanently: <b>Trash</b> moves a backup into your computer's Recycle Bin (restorable from there), and the only thing that happens on its own is that backups beyond the limit below are marked <b>old</b>. Restoring a backup reuses the Copy panel in the top bar: it overwrites the slot you pick (the slot's current content is backed up first).</div>
+    <div class="bar" style="margin-top:0"><label>Mark a backup old once there are more than this many from the same slot <input id="bkKeep" type="number" min="1" max="1000" style="width:90px"></label><button id="bkKeepSave" title="Remember the limit; only affects the 'old' marking, never deletes anything">Save limit</button></div>
+    <table class="tbl" id="bkList"></table>
+    <div class="bar"><button id="bkTrashOld" title="Move every backup marked old into the Recycle Bin (nothing is deleted permanently)">Trash all backups marked old</button></div>
+  </section>
   <section class="panel card tsec" data-sec="share"><h3>Share roster</h3>
     <div class="sub">Makes a zip of the open roster as it is saved, named with today's date, with an installer: the person you send it to double-clicks <b>install-roster.bat</b>, enters their game folder and picks a free Custom Roster slot (their old roster in that slot is backed up first). Save your edits first, because the zip contains what is saved, not unsaved edits.</div>
     <div class="bar" style="margin-top:0"><input id="shareTitle" placeholder="Optional name, e.g. Utah Mammoth + Roster Update" style="min-width:320px"><button id="shareBtn" title="Build a zip of the tool that you can give to someone else (contains no game data)">Download zip</button></div>
