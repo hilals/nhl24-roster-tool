@@ -1,7 +1,7 @@
 """Player create / release / auto-fix / park and CSV export-import (issue #3: moved from ops.py)."""
 import io, csv
 import sync, lineup, eaattr, model
-from .common import G_, _label, _mark, _team_of, _nk
+from .common import G_, _label, _mark, _team_of, _nk, _spare_fas
 from .lines import lines_state, set_lines
 from .sync_ops import _ahl, real_rosters
 
@@ -137,13 +137,10 @@ def import_csv(m, text, apply=False):
 # ---------------- release / auto-fix / park
 def release(m, i):
     """Player becomes a free agent. A spare free agent of the same position group (nearest overall) takes his roster row so no row is left empty."""
-    d = m.d; t = d.player_get(i, 'dXSB'); tm, t = _team_of(m, i); g = G_(m.summary(i)['pos']); L = d.L
-    keyed = {d.get(L, d.lf, zi, 'ykFq') for zi in range(L.rec_cnt)}
-    near = m.summary(i).get('ovr', 60)
-    pool = [p for p in range(d.P.n) if m.names[p][1] and d.player_get(p, 'dXSB') == 0 and m.rows(p)[0] == 'S' and d.player_get(p, 'wBIz') not in keyed
-            and G_(m.summary(p)['pos']) == g and d.player_get(p, 'qFnd') + 1900 >= 1996]
-    if not pool: raise ValueError('no spare free agent of that position is available to take his roster row')
-    x = min(pool, key=lambda p: abs(m.summary(p).get('ovr', 0) - near))
+    tm, t = _team_of(m, i); d = m.d; g = G_(m.summary(i)['pos'])
+    spares = _spare_fas(m, g, m.summary(i).get('ovr', 60))
+    if not spares: raise ValueError('no spare free agent of that position is available to take his roster row')
+    x = spares[0]
     par = d.player_get(i, 'dbBW') if t > 32 else None
     lineup.remap_in(tm, x, i, parent=par)
     _mark(m, [x, i], 'Release', f'{_label(m, i)} released, {_label(m, x)} takes the row')

@@ -14,7 +14,7 @@ from .portraits import (portrait_info, portrait_png, portrait_set, portrait_remo
                         _validate_portrait_dds, _lib_resolve,
                         portrait_library, portrait_set_file, portrait_file_remove,
                         portrait_lib_remove, portrait_relink, portrait_placeholder, portrait_match)
-from .transfers import trade, replace
+from .transfers import trade, replace, move_to, move_preview, plan_move
 from .sync_ops import refresh_real_rosters, real_rosters, realcheck, create_missing, apply_moves, dfo_preview, dfo_apply, API_TXT, HANDS_JSON
 from .bulk import bulk_edit, BULK_OPS, BULK_ATTRS
 from .patches import export_patch, preview_patch, apply_patch, _validate_patch, PATCH_FORMAT
@@ -26,6 +26,7 @@ __all__ = [
     'portrait_library', 'portrait_set_file', 'portrait_file_remove', 'portrait_lib_remove',
     'portrait_relink', 'portrait_placeholder', 'portrait_match',
     'trade', 'replace',
+    'move_to', 'move_preview', 'plan_move',
     'lines_state', 'set_lines', 'SLOT_LABELS',
     'refresh_real_rosters', 'real_rosters', 'realcheck', 'create_missing', 'apply_moves',
     'dfo_preview', 'dfo_apply', 'API_TXT', 'HANDS_JSON',

@@ -25,6 +25,22 @@ def _team_of(m, i):
 
 def _nk(s): return eaattr._nk(s)
 
+def _spare_fas(m, g, near_ovr):
+    """Spare free agents of position group `g` (issue #13): release()'s pool
+    rule - a named player with a rating row (kind 'S'), on no team, not yet
+    bound to any roster row (his wBIz is absent from ZBac), young enough to
+    be one (born 1996+, the release() rule) - sorted by overall closeness to
+    `near_ovr` (ties by player id, so min-by-closeness picks the same first
+    as before the split). release() and the move preview both select from
+    this, so what the preview says is exactly what the move does."""
+    d = m.d; L = d.L
+    keyed = {d.get(L, d.lf, zi, 'ykFq') for zi in range(L.rec_cnt)}
+    pool = [p for p in range(d.P.n)
+            if m.names[p][1] and d.player_get(p, 'dXSB') == 0 and m.rows(p)[0] == 'S'
+            and d.player_get(p, 'wBIz') not in keyed
+            and G_(m.summary(p)['pos']) == g and d.player_get(p, 'qFnd') + 1900 >= 1996]
+    return sorted(pool, key=lambda p: (abs(m.summary(p).get('ovr', 0) - near_ovr), p))
+
 def _has_row(m, i):
     t = m.d.player_get(i, 'dXSB')
     return t >= 1 and lineup.Team(m, t - 1).row_of(i, t - 1) is not None
