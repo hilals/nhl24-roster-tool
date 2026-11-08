@@ -65,7 +65,9 @@ Closes #<number>  (plan item <id>)
 ## How I tested
 - [ ] pytest passes
 - [ ] ran the GUI, steps: ...
-- [ ] verified in game (if save writes changed): slot used, result
+- [ ] verified in game (if save writes changed): ran the checklist in
+      `docs/verification.md` on a test slot (RC5/RC6, never RC4); slot used,
+      result per item, and open failures filed as bugs
 
 ## Risk
 <what could corrupt a save or regress NHL behaviour>
