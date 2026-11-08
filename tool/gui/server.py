@@ -38,6 +38,7 @@ def need():
 def meta():
     return {'slots': model.list_slots(), 'writable': model.WRITABLE, 'xf': model.xf_catalog(),
             'teams': sorted(model.sync.TRI_TEAM0), 'skater_attrs': model.SKATER_ATTRS, 'goalie_attrs': model.GOALIE_ATTRS,
+            'leagues': leagueteams.league_list(),
             'loaded': STATE['m'].slot if STATE['m'] else None, 'paths': model.PATH_INFO,
             'version': version.__version__,
             'main_slot': model.main_slot(), 'backup_keep': model.BACKUP_KEEP}
@@ -82,7 +83,35 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/paths': return self.send(200, model.PATH_INFO)
                 if u.path == '/api/backups': return self.send(200, {'backups': model.list_backups()})
                 if u.path == '/api/players':
-                    L, n = need().search(q.get('q', ''), q.get('team', ''), q.get('pos', ''), q.get('nhl', '1') == '1', int(q.get('limit', 1000)), q.get('sort', 'ovr'), q.get('dir', 'desc') == 'desc', q.get('lvl') or None)
+                    # The extra filters (issue #34) are validated before the
+                    # search: `league` against the registry keys, mirroring
+                    # /api/teams?league= (a bare ?league= is caught by the
+                    # keep_blank_values re-parse); the values are only ever
+                    # used as comparison constants, never to build a path.
+                    league = q.get('league')
+                    if league is None:
+                        league = next((v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items() if k == 'league'), None)
+                    if league is not None and league not in leagueteams.KNOWN_KEYS:
+                        return self.send(400, {'error': f"unknown league {league!r}; known keys: {', '.join(leagueteams.KNOWN_KEYS)}"})
+                    def _range(k):
+                        raw = q.get(k)
+                        if raw is None or raw == '': return None   # empty input = 'any' (no constraint), per the UI labels
+                        try: return int(raw)
+                        except ValueError:
+                            raise ValueError(f'{k} must be a whole number, got {raw!r}')
+                    hand = q.get('hand', '')
+                    if hand not in ('', 'R', 'L'):
+                        return self.send(400, {'error': f"hand must be 'R' or 'L', got {hand!r}"})
+                    xf = 0
+                    if q.get('xf') not in (None, ''):
+                        try: xf = int(q['xf'])
+                        except ValueError:
+                            return self.send(400, {'error': f"xf must be a whole number, got {q['xf']!r}"})
+                        if xf < 0:
+                            return self.send(400, {'error': f'xf must be >= 0, got {xf}'})
+                    L, n = need().search(q.get('q', ''), q.get('team', ''), q.get('pos', ''), q.get('nhl', '1') == '1', int(q.get('limit', 1000)), q.get('sort', 'ovr'), q.get('dir', 'desc') == 'desc', q.get('lvl') or None,
+                                         league=league, agemin=_range('agemin'), agemax=_range('agemax'),
+                                         ovmin=_range('ovmin'), ovmax=_range('ovmax'), hand=hand, xf=xf, fa=q.get('fa', '') == '1')
                     return self.send(200, {'players': L, 'total': n})
                 if u.path == '/api/export.csv':
                     m = need(); b_ = ops.export_csv(m).encode('utf-8-sig')

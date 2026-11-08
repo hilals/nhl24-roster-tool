@@ -20,6 +20,7 @@ def make(pos_code, kind, ovr, attr_value):
     vals = {c: attr_value for c in cols.values()}; vals['hFLF'] = ovr
     m = model.Model.__new__(model.Model)
     m.d = FakeD(vals, pos_code); m.snap = {}; m.edited = set(); m.log = []; m.names = {0: ('A', 'B')}
+    m.sidx = None; m.sidx_touched = set(); m.sidx_stale = False   # search-index hooks (issue #34); this fake never searches
     m.rows = lambda i: (kind, 0)
     m.table = lambda k: (FakeT(), {})
     return m, vals, cols

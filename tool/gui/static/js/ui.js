@@ -14,6 +14,9 @@ function fillMeta(){
   $('#src').value=sl.some(s=>s.slot=='RosterCustom4')?'RosterCustom4':(sl[0]?sl[0].slot:'');
   $('#target').innerHTML=sl.filter(s=>s.writable).map(s=>`<option value="${s.slot}">${esc(s.label)}</option>`).join('');
   $('#team').innerHTML='<option value="">All teams</option>'+META.teams.map(t=>`<option>${t}</option>`).join('');
+  $('#pleague').innerHTML='<option value="">All leagues</option>'+(META.leagues||[]).map(l=>`<option value="${esc(l.key)}">${esc(l.name)}${l.playable?'':' (not playable)'}</option>`).join('');
+  const xfopt=c=>Object.entries(META.xf[c]||{}).map(([k,n])=>[+k,n]).sort((a,b)=>a[1].localeCompare(b[1])).map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('');
+  $('#xf').innerHTML='<option value="0">— any X-Factor —</option><optgroup label="Skater abilities">'+xfopt('skater')+'</optgroup><optgroup label="Goalie abilities">'+xfopt('goalie')+'</optgroup>';
   const P=META.paths||{};
   $('#pathsInfo').innerHTML=P.ok?`<div>Roster saves</div><div><code>${esc(P.saves)}</code></div><div>Backups</div><div><code>${esc(P.backups)}</code></div><div>Portrait folder</div><div><code>${esc(P.portraits)}</code></div><div>Rosters found</div><div>${P.slots} (${P.writable.length} can be saved to)</div><div>How it was found</div><div>${P.source=='chosen'||P.source=='remembered'?'You picked this folder':'Found automatically'}</div>`:'<div>Status</div><div>No game folder set</div>';
   const hv=$('#helpVer');if(hv)hv.textContent=META.version||'unknown';

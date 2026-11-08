@@ -41,8 +41,17 @@
     <div class="filters">
       <input id="q" placeholder="Search name…" autocomplete="off">
       <select id="team"><option value="">All teams</option></select>
+      <select id="pleague" title="Limit the list to one league. Picking a league also switches the level filter to Everyone."></select>
       <select id="pos"><option value="">All pos</option><option>F</option><option>D</option><option>C</option><option>LW</option><option>RW</option><option>LD</option><option>RD</option><option>G</option></select>
       <select id="lvl" title="Which players to list. With a team picked, Prospects / AHL show that club's players."><option value="nhl">NHL roster</option><option value="pros">Prospects</option><option value="ahl">AHL</option><option value="other">Other / free agents</option><option value="all">Everyone</option></select>
+    </div>
+    <div class="filters adv">
+      <span class="flabel" title="Extra filters for the player list">More filters</span>
+      <label class="hl">Age <input id="agemin" type="number" min="0" max="99" placeholder="min" title="Minimum age (empty = any)">–<input id="agemax" type="number" min="0" max="99" placeholder="max" title="Maximum age (empty = any)"></label>
+      <label class="hl">Ovr <input id="ovmin" type="number" min="0" max="99" placeholder="min" title="Minimum overall (empty = any)">–<input id="ovmax" type="number" min="0" max="99" placeholder="max" title="Maximum overall (empty = any)"></label>
+      <label class="hl">Hand <select id="hand" title="Which hand the player shoots with"><option value="">All</option><option value="R">Right</option><option value="L">Left</option></select></label>
+      <label class="hl">X-Factor <select id="xf" title="Only players that have this X-Factor (gold or silver)"></select></label>
+      <label class="chk" title="Only list players without a team"><input type="checkbox" id="fa">Free agents only</label>
     </div>
     <div id="list"><div class="hint">Load a roster to begin.</div></div>
     <div id="total" class="hint"></div>

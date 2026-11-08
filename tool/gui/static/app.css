@@ -131,3 +131,10 @@ header .pill{white-space:nowrap;flex:none}
 #setup .err{color:var(--bad);margin:10px 0 0;min-height:18px}#setup .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
 #setup details{margin-top:12px;color:var(--mute);font-size:13px}#setup code,.kv code{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px;word-break:break-all}
 .kv{display:grid;grid-template-columns:150px 1fr;gap:8px 14px;align-items:start;margin:4px 0 14px}.kv div:nth-child(odd){color:var(--mute)}
+/* issue #34: player filter controls + list marks */
+.filters input[type=number]{width:54px;flex:none;min-width:0;padding:4px 6px}
+.filters label.hl{display:flex;align-items:center;gap:4px;color:var(--mute);font-size:12px;white-space:nowrap}
+.filters .flabel{color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.4px;align-self:center}
+.hmark{font-size:10px;color:var(--mute);margin-left:3px}
+.row.club{grid-template-columns:1fr 96px 34px 28px 112px 46px 34px}
+.row.club .c{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

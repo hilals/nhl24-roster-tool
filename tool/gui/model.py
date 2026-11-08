@@ -164,6 +164,10 @@ def xf_catalog():
 def pot_tag(v): return 'HIGH' if v == 1 else ('MED' if 2 <= v <= 4 else 'LOW')
 TAG_VALUE = {'HIGH': 1, 'MED': 3, 'LOW': 5}
 
+# The search index re-imports the constants above, so it must be imported only
+# after they exist (module import order avoids the cycle). issue #34.
+import searchindex  # noqa: E402
+
 def _nicknames():
     try:
         import json
@@ -196,6 +200,11 @@ class Model:
         for i in range(self.G.rec_cnt): self.gby.setdefault(d.get(self.G, self.gf, i, 'wBIz'), i)
         self.snap = {}; self.edited = set(); self.log = []
         self.names = [(sync.fixm(d.first(i)), sync.fixm(d.last(i))) for i in range(d.P.n)]
+        # Search index (issue #34): built once per loaded save; kept fresh by
+        # sidx_touch (edits) and sidx_structural (team moves / new players).
+        self.sidx = searchindex.PlayerIndex(self)
+        self.sidx_touched = set()
+        self.sidx_stale = False
 
     # ---- lookup
     def rows(self, i):
@@ -242,22 +251,81 @@ class Model:
         if 37 <= t <= 68: return 'ahl'
         if t >= 69 and self.d.player_get(i, 'dbBW') and self.age(i) <= 29: return 'pros'
         return 'other'
-    def search(self, q='', team='', pos='', nhl_only=True, limit=200, sort='ovr', desc=True, lvl=None):
+
+    # ---- search index maintenance (issue #34)
+    def _sidx_refresh(self):
+        """Apply pending index updates before a search: a full rebuild when a
+        structural op (create / trade / replace / release / park) happened,
+        otherwise an in-place patch of the touched rows only."""
+        if self.sidx_stale:
+            self.sidx_stale = False
+            self.sidx_touched = set()
+            self.sidx.rebuild()
+        else:
+            for i in self.sidx_touched:
+                self.sidx.patch(i)
+            self.sidx_touched = set()
+
+    def sidx_touch(self, i):
+        """A non-structural change (edit / revert / lines / portrait) affected player i."""
+        self.sidx_touched.add(i)
+
+    def sidx_structural(self):
+        """The player set or a player's team changed (issue #34): the index must
+        be rebuilt wholesale before the next search - an in-place patch cannot
+        see new records or a changed team / league / club."""
+        self.sidx_stale = True
+
+    def search(self, q='', team='', pos='', nhl_only=True, limit=200, sort='ovr', desc=True,
+               lvl=None, league=None, agemin=None, agemax=None, ovmin=None, ovmax=None, hand='', xf=0, fa=False):
+        """Same filters, sorting and result shape as the old linear scan, but
+        driven by the player index (issue #34): full-DB searches cost a scan +
+        sort of precomputed rows instead of a per-player summary rebuild.
+        The legacy params keep exactly today's semantics (lvl default 'nhl';
+        team = NHL tri or parent tri); a `team` that is not an NHL tri is tried
+        as an int team number and matches non-NHL clubs, a value that is
+        neither matches nothing, as a nonsense team does today. The new
+        filters combine with AND in this order (cheap static ones first):
+        league (a registry key, validated in the route) -> fa -> pos -> q ->
+        age/ovr (after the kind check, so unrated players are excluded as
+        today) -> hand -> xf. An age/ovr bound left as None (the default,
+        and what the route sends for empty inputs) means 'any' - the UI
+        labels the inputs 'empty = any'. Constraining by default would hide
+        players the old search showed (legends and special records whose
+        computed age exceeds 99), reviewed in #34 round 1. Returned dicts
+        are owned by the index (shared references) - do not mutate them; the
+        server only JSON-encodes them."""
         if lvl is None: lvl = 'nhl' if nhl_only else 'all'
-        q = q.strip().lower(); out = []
-        for i in range(self.d.P.n):
-            first, last = self.names[i]
-            if not last and not first: continue
-            tri = self.team_tri(i); L_ = self.level(i)
-            if lvl != 'all' and L_ != lvl: continue
-            if team and tri != team and (L_ == 'nhl' or self.parent_tri(i) != team): continue
-            if q and q not in (first + ' ' + last).lower(): continue
-            s = self.summary(i)
-            if not s['kind']: continue
+        self._sidx_refresh()
+        ql = q.strip().lower()
+        tnum = None
+        if team and team not in sync.TRI_TEAM0:
+            try: tnum = int(team)
+            except ValueError: tnum = -1   # matches nothing, as a nonsense team today
+        out = []
+        for s in self.sidx.rows:
+            if not s['last'] and not s['first']: continue
+            if '_' in s['first'] or '_' in s['last']: continue   # EA sandbox debug names (SDB_CLASS_NAME_n); kept out at query-time, not in rebuild(), so PlayerIndex.rows[i] still == player i (issue #34)
+            if lvl != 'all' and s['lvl'] != lvl: continue
+            if team:
+                if tnum is not None:
+                    if s['number'] != tnum: continue
+                elif not (s['team'] == team or (s['lvl'] != 'nhl' and s['parent'] == team)): continue
+            if league and s['league'] != league: continue
+            if fa and s['number'] != 0: continue
             if pos and (s['pos'] != pos and not (pos == 'F' and s['pos'] in ('C', 'LW', 'RW')) and not (pos == 'D' and s['pos'] in ('LD', 'RD'))): continue
+            if ql and ql not in s['namekey']: continue
+            if not s['kind']: continue
+            if agemin is not None and s['age'] < agemin: continue
+            if agemax is not None and s['age'] > agemax: continue
+            if ovmin is not None and s['ovr'] < ovmin: continue
+            if ovmax is not None and s['ovr'] > ovmax: continue
+            if hand and s['hand'] != hand: continue
+            if xf and not (xf == s['xf_gold'] or xf in (s['xf_silver'] or ())): continue
             out.append(s)
         POSO = {'C': 0, 'LW': 1, 'RW': 2, 'LD': 3, 'RD': 4, 'G': 5}; POTO = {'LOW': 0, 'MED': 1, 'HIGH': 2}   # ascending = low to high
         key = {'name': lambda s: (s['last'].lower(), s['first'].lower()), 'team': lambda s: (s['team'], s['last'].lower()),
+               'club': lambda s: (s['club'].lower(), s['last'].lower()),
                'pos': lambda s: (POSO.get(s['pos'], 9), -s.get('ovr', 0)), 'age': lambda s: (s['age'], -s.get('ovr', 0)),
                'role': lambda s: ((8 - s['role'] if s.get('role') else -1), s.get('ovr', 0)), 'pot': lambda s: (POTO.get(s.get('pot'), -1), s.get('ovr', 0)),
                'ovr': lambda s: (s.get('ovr', 0), s['last'].lower())}.get(sort) or (lambda s: (s.get('ovr', 0), s['last'].lower()))
@@ -351,6 +419,7 @@ class Model:
         kind, r = self.rows(i)
         if not kind: raise ValueError('player has no rating row')
         d = self.d; s = self.summary(i)
+        s.update(searchindex.detail_fields(self, i))   # number / league / league_name / hand, read live from the DB
         cols = eaattr.GOALIE if kind == 'G' else eaattr.SKATER
         s['attrs'] = {k: self.g(kind, r, c) for k, c in cols.items()}
         gold = self.g(kind, r, 'JGFa')
@@ -375,6 +444,7 @@ class Model:
         if key in self.snap:
             off = T.rec0 + r * T.rs; self.d.db[off:off + T.rs] = self.snap.pop(key)
         self.edited.discard(i); self.log = [l for l in self.log if l[0] != i]
+        self.sidx_touch(i)      # issue #34: values (and the edited flag) came back to what the save had
 
     def ovr_check(self, i, ovr, attrs):
         """Derived overall (our own approximation, tool/ovr_calc.py) and a non-blocking warning when `ovr` is far from it."""
@@ -455,6 +525,7 @@ class Model:
             if (oldg, [x for x in olds if x]) != (gold, sil): changes.append('X-Factors changed')
         if changes:
             self.edited.add(i); self.log.append((i, who, '; '.join(changes)))
+            self.sidx_touch(i)      # issue #34: the search row of this player is now out of date
         return changes
 
     # ---- save
