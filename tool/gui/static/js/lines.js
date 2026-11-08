@@ -5,6 +5,38 @@ function doTrade(){const p=CUR;if(!p.team&&p.lvl!=='ahl'&&p.lvl!=='pros')return 
   pickPlayer('Trade '+p.first+' '+p.last+' for…','Same position group. The two players swap teams, owning NHL clubs, jersey numbers and line spots.',GRP[p.pos],'nhl',async id=>{try{opDone(await api('/api/trade',{a:p.id,b:id}))}catch(e){say(e.message,'err')}})}
 function doReplace(){const p=CUR;
   pickPlayer('Swap in a player for '+p.first+' '+p.last,'He takes '+p.first+"'s roster row (team, jersey, line spot). "+p.first+' goes to the new player\'s old team, or becomes a free agent if he had none.',GRP[p.pos],'other',async id=>{try{opDone(await api('/api/replace',{out:p.id,in:id}))}catch(e){say(e.message,'err')}})}
+async function doMoveTo(){const p=CUR;   // issue #13: move to any team of any playable league, or to the free agents
+  let leagues;try{leagues=(await api('/api/leagues')).leagues.filter(l=>l.playable)}catch(e){return say(e.message,'err')}
+  if(!leagues.length)return say('No leagues known, so there is nowhere to move him.','err');
+  const lg0=p.league&&p.league!=='unknown'&&leagues.some(l=>l.key===p.league)?p.league:'nhl';
+  modal(`<h3 style="margin-top:0">Move ${esc(p.first)} ${esc(p.last)} to…</h3>
+  <div class="sub">Pick a league and a team (or the free agents). The owner club stays consistent with the target's affiliate system, and the displaced player takes ${esc(p.first)}'s old row — or a spare free agent does, if that player had one. The move is one Undo away.</div>
+  <div class="grid2"><label class="f">League<select id="mvLg">${leagues.map(l=>`<option value="${esc(l.key)}"${l.key===lg0?' selected':''}>${esc(l.name)}</option>`).join('')}</select></label>
+  <label class="f">Team<select id="mvTm" disabled></select></label></div>
+  <div class="bar"><span class="sub" id="mvPrev"></span></div>
+  <div class="bar"><button class="primary" id="mvGo" disabled title="Apply the move chosen above">Apply move</button><button id="mc">Cancel</button></div>`);
+  const lg=$('#mvLg'),tm=$('#mvTm'),go=$('#mvGo'),prev=$('#mvPrev');let token=0;
+  const preview=async()=>{const id=++token;const target=+tm.value;prev.textContent='Working…';
+    try{const r=await api('/api/move/preview',{id:p.id,target});if(id!==token)return;
+      prev.innerHTML=`<span style="color:${r.ok?'#7c5':'#e66'}">${esc(r.message)}</span>`;
+      go.disabled=!(r.ok&&target!==p.number);   // same team is a no-op: nothing to apply
+    }catch(e){if(id===token)prev.innerHTML=`<span style="color:#e66">${esc(e.message)}</span>`}};
+  const fill=async()=>{const key=lg.value;tm.disabled=true;go.disabled=true;prev.textContent='Loading teams…';
+    try{
+      const teams=key==='nhl'?await api('/api/teams'):await api('/api/teams?league='+encodeURIComponent(key));
+      const ts=teams.teams.filter(t=>key==='nhl'||t.roster_rows>0);
+      if(!ts.length){tm.innerHTML='';prev.textContent='This league has no team with a roster row, so there is nowhere to move him there.';return}
+      tm.innerHTML=ts.map(t=>{const n=t.number!==undefined?t.number:t.index+1;
+        const lb=t.number!==undefined?(t.name||('Team '+t.number)):t.team;
+        return `<option value="${n}"${n===p.number?' selected':''}>${esc(lb)}</option>`}).join('')+`<option value="0"${p.number===0?' selected':''}>Free agents</option>`;
+      tm.disabled=false;preview();
+    }catch(e){prev.innerHTML=`<span style="color:#e66">${esc(e.message)}</span>`}};
+  $('#mc').onclick=closeModal;
+  lg.onchange=()=>fill();tm.onchange=()=>preview();
+  $('#mvGo').onclick=async()=>{const target=+tm.value;closeModal();
+    try{opDone(await api('/api/move',{id:p.id,target}))}catch(e){say(e.message,'err')}};
+  fill();
+}
 async function openLines(tri){
   try{const r=await api('/api/lines/'+tri);const by=g=>r.players.filter(p=>p.group===g).sort((a,b)=>b.ovr-a.ovr);
     const PL={};r.players.forEach(p=>PL[p.id]=p);
