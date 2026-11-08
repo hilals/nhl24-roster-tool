@@ -3,7 +3,7 @@ import os, time, shutil
 import sync, eaattr
 from .common import TOOL, G_, _label, _has_row
 from .lines import lines_state, set_lines
-from .transfers import trade, replace, _bump_in
+from .transfers import trade, replace, _bump_in, move_to
 
 _ctx = {}
 def _ahl(m):
@@ -205,3 +205,105 @@ def dfo_apply(m, tris):
         try: set_lines(m, tri, p['F'], p['D'], p['G'], p['special']); done.append(tri)
         except Exception as e: failed.append(f'{tri}: {e}')
     return {'applied': len(done), 'teams': done, 'failed': failed}
+
+
+# ---------------- AHL roster sync (issue #19, plan item 19)
+def ahl_preview(m):
+    """What the static AHL rosters file (data/ahl_rosters.txt, sources/ahl.py)
+    would change in the open roster: moves between clubs / the free agents,
+    players to be created, and notes that need a human look. Changes nothing
+    and writes no journal entry. When the file is absent there is no data:
+    an empty preview with `ok: false` and the guidance to show, not an error."""
+    from sources import ahl as ahl_src
+    from sources import ahl_sync
+    src = ahl_src.AhlSource()
+    teams = src.fetch_teams()
+    if not teams:
+        return {'ok': False, 'error': 'data/ahl_rosters.txt is not present - put the static AHL rosters file in the data folder (see GUI_README.md) and try again',
+                'changes': [], 'unmatched': [], 'as_of': ''}
+    p = ahl_sync.plan(m, teams)
+    m._ahl_plan = p   # the plan the preview showed (apply recomputes its own)
+    changes = []
+    for mv in p['moves']:
+        changes.append({'kind': 'move', 'team': mv['team'], 'player': mv['name'], 'player_id': mv['id'], 'detail': mv['detail']})
+    for a in p['adds']:
+        changes.append({'kind': 'add', 'team': a['team'], 'player': a['name'], 'player_id': None, 'detail': a['detail']})
+    for n in p['notes']:
+        changes.append({'kind': 'note', 'team': n['team'], 'player': n.get('player', ''), 'player_id': n.get('id'), 'detail': n['text']})
+    return {'ok': True, 'as_of': src._as_of(), 'changes': changes, 'unmatched': p['unmatched']}
+
+def ahl_apply(m):
+    """Apply the AHL roster sync to the open roster (not saved until you save).
+    Re-reads the file and the current roster, then: a save player on a listed
+    team who is in no source section becomes a free agent; a matched player on
+    the wrong club is moved by the issue #13 move engine, where the players
+    the file lists on the target team are never displaced (`keep`); a player
+    nobody in the save matches is created with the issue #21 policy ratings.
+    Part A of the policy is enforced for the whole batch: a byte snapshot of
+    the existing players' rating rows is taken first and checked at the end,
+    so a sync can never have changed an existing player's ratings. The whole
+    batch is one journal entry (the server's jop); one Undo takes it all back."""
+    from sources import ahl as ahl_src
+    from sources import ahl_sync
+    import ratings_policy
+    from .players import create   # local: players -> sync_ops at module level would cycle
+    src = ahl_src.AhlSource()
+    teams = src.fetch_teams()
+    if not teams:
+        return {'applied': 0, 'lines': [], 'failed': ['data/ahl_rosters.txt is not present - put the static AHL rosters file in the data folder and try again']}
+    d = m.d
+    p = ahl_sync.plan(m, teams)
+    if not p['moves'] and not p['adds']:
+        return {'applied': 0, 'lines': [], 'failed': [], 'message': 'AHL rosters already match the open roster - nothing to do.'}
+    snap = ratings_policy.snapshot_ratings(m)
+    applied = 0; log = []; failed = []
+    for mv in p['moves']:                                     # 1. players the file does not list become free agents
+        if mv['to'] != 0:
+            continue
+        try:
+            msg = move_to(m, mv['id'], 0)
+        except Exception as e:
+            failed.append('%s -> free agents: %s' % (mv['name'], e)); continue
+        applied += 1; log.append('%s: %s' % (mv['name'], msg))
+    for mv in p['moves']:                                     # 2. matched players go to their source team
+        if mv['to'] == 0:
+            continue
+        try:
+            # plan's keep dict is keyed by team0 (the team number minus one)
+            msg = move_to(m, mv['id'], mv['to'], keep=p['keep'].get(mv['to'] - 1, ()))
+        except Exception as e:
+            failed.append('%s -> %s: %s' % (mv['name'], mv['team'], e)); continue
+        applied += 1; log.append('%s: %s' % (mv['name'], msg))
+    for a in p['adds']:                                       # 3. nobody matches -> create with policy ratings
+        name = a['name']; parts = name.split()
+        if len(parts) < 2:
+            failed.append('%s: the file does not give a full name (first and last)' % name); continue
+        first, last = ' '.join(parts[:-1]), parts[-1]
+        if len(a['src'].dob) != 10:
+            failed.append('%s: the file has no birth date - create him manually' % name); continue
+        pos = a['src'].pos
+        if pos not in ('C', 'LW', 'RW', 'LD', 'RD', 'G'):   # the file may say 'D'; the creator wants a side
+            pos = 'G' if ratings_policy.group_of(pos) == 'G' else 'LD'
+        g = ratings_policy.group_of(pos)
+        t1 = a['t0'] + 1
+        cands = []
+        for i in range(d.P.n):
+            if not m.names[i][1] or d.player_get(i, 'dXSB') != t1 or i in p['keep'].get(a['t0'], ()):
+                continue
+            if G_(m.summary(i)['pos']) != g or not _has_row(m, i):
+                continue
+            cands.append((d.player_get(i, 'dbBW') != 0, m.summary(i).get('ovr', 0), i))
+        if not cands:
+            failed.append('%s: no room on %s - every player with a row there is listed in the file, so none may be displaced' % (name, a['team'])); continue
+        victim = min(cands)[2]
+        r = a['rating']
+        spec = {'first': first, 'last': last, 'pos': pos, 'dob': a['src'].dob, 'number': 0,
+                'ovr': r['ovr'], 'role': r['role'], 'pot': r['pot'], 'replace_id': victim}
+        try:
+            newp, msg = create(m, spec)
+        except Exception as e:
+            failed.append('%s: %s' % (name, e)); continue
+        applied += 1; log.append('%s created on %s (overall %d, %s). %s' % (name, a['team'], r['ovr'], r['from'], msg))
+    ratings_policy.check_ratings_unchanged(m, snap)
+    d._maps = None
+    return {'applied': applied, 'lines': log, 'failed': failed}

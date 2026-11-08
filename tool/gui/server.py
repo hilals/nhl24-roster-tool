@@ -183,6 +183,7 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/patch/export':
                     return self.send(200, ops.export_patch(need()))      # the .nhlpatch.json for the open roster (issue #26)
                 if u.path == '/api/dfo': return self.send(200, ops.dfo_preview(need(), q.get('refresh', '1') != '0'))
+                if u.path == '/api/ahlsync': return self.send(200, ops.ahl_preview(need()))
                 if u.path.startswith('/api/lines/'): return self.send(200, ops.lines_state(need(), u.path.rsplit('/', 1)[1]))
                 if u.path == '/api/leagues': return self.send(200, {'leagues': leagueteams.league_list()})
                 if u.path == '/api/teams':
@@ -256,6 +257,11 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {**r, **status()})
                 if u.path == '/api/dfoapply':
                     r = jop(need(), 'lines', lambda: ops.dfo_apply(need(), b.get('teams', [])), label='Daily Faceoff lines')
+                    return self.send(200, {**r, **status()})
+                if u.path == '/api/ahlsync/apply':
+                    # one journal entry for the whole sync batch (issue #19);
+                    # a batch that wrote nothing leaves no entry behind
+                    r = jop(need(), 'sync', lambda: ops.ahl_apply(need()), label='AHL roster sync')
                     return self.send(200, {**r, **status()})
                 if u.path == '/api/realmoves':
                     r = jop(need(), 'move', lambda: ops.apply_moves(need(), b.get('ids', [])), label='move players',

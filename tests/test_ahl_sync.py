@@ -10,6 +10,8 @@ players carry (qFnd = 96).
 import os
 import sys
 
+import pytest
+
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO = os.path.dirname(_HERE)
 sys.path.insert(0, os.path.join(_REPO, "tool"))
@@ -19,7 +21,7 @@ sys.path.insert(0, _HERE)
 import lineup
 from sources import ahl_sync
 from sources import base
-from test_move_to import fresh
+from test_move_to import fresh, req, srv
 
 
 def _sp(name, pos, dob='1996-01-01'):
@@ -192,3 +194,103 @@ def test_the_source_changeset_delegates_to_the_pure_core():
     teams = _teams(m, _players(m, 0, 22), _players(m, 22, 44), _players(m, 44, 66))
     cs = src.changeset(m, teams=teams)                    # explicit teams: no data file involved
     assert (cs.source, cs.league, cs.changes, cs.unmatched) == ('ahl', 'ahl', [], [])
+
+
+# ---------------------------------------------------------------- the server routes (in-memory)
+
+def test_ahl_sync_routes_preview_apply_and_are_idempotent(srv, monkeypatch):
+    """GET /api/ahlsync shows the change set and writes nothing; POST /api/ahlsync/apply
+    applies it as one undoable 'sync' journal entry; afterwards the file describes the
+    open roster exactly (an empty re-preview = idempotent); one Undo restores the bytes."""
+    import server as servermod
+    from sources import ahl as ahl_mod
+    servermod.STATE['m'] = None
+    m = fresh()
+    servermod.STATE['m'] = m
+    d = m.d
+    t1 = _players(m, 0, 22)
+    t1.remove(t1[1]); t1.append(_sp('Test45 Skater45', 'RW'))     # 44 per the file, 1 per the file
+    t37 = _players(m, 44, 66)
+    t37.remove(t37[0]); t37.append(_sp('Test02 Skater02', 'RW'))
+    monkeypatch.setattr(ahl_mod, 'load_ahl', lambda path=None: {
+        'Club001': [(p.name, p.pos, p.dob) for p in t1],
+        'Club002': [(p.name, p.pos, p.dob) for p in _players(m, 22, 44)],
+        'Club037': [(p.name, p.pos, p.dob) for p in t37]})
+    code, r = req(srv, '/api/ahlsync')
+    assert code == 200 and r['ok'] and len(r['changes']) == 2 and r['unmatched'] == [], r
+    assert {c['player_id'] for c in r['changes']} == {44, 1}
+    assert d.player_get(44, 'dXSB') == 37 and d.player_get(1, 'dXSB') == 1   # the preview writes nothing
+    assert len(m.journal.entries) == 0
+    code, r = req(srv, '/api/ahlsync/apply', {})
+    assert code == 200 and r['applied'] == 2 and not r['failed'], r
+    assert r['pending'] == 1 and r['edited'] > 0
+    assert d.player_get(44, 'dXSB') == 1 and d.player_get(1, 'dXSB') == 37
+    code, j = req(srv, '/api/pending')
+    assert j['entries'][0]['kind'] == 'sync', j
+    # idempotent: the file now describes the open roster exactly
+    code, r = req(srv, '/api/ahlsync')
+    assert code == 200 and r['ok'] and r['changes'] == [] and r['unmatched'] == [], r
+    code, r = req(srv, '/api/journal/undo', {})
+    assert code == 200 and r['pending'] == 0
+    assert d.player_get(44, 'dXSB') == 37 and d.player_get(1, 'dXSB') == 1
+
+
+def test_ahl_sync_routes_report_missing_data_gracefully(srv, monkeypatch):
+    """No static file (or no sections in it): the preview and the apply both say what
+    to do instead of failing."""
+    import server as servermod
+    from sources import ahl as ahl_mod
+    servermod.STATE['m'] = None
+    m = fresh()
+    servermod.STATE['m'] = m
+    monkeypatch.setattr(ahl_mod, 'load_ahl', lambda path=None: {})
+    code, r = req(srv, '/api/ahlsync')
+    assert code == 200 and r['ok'] is False and 'ahl_rosters.txt' in r['error'], r
+    code, r = req(srv, '/api/ahlsync/apply', {})
+    assert code == 200 and r['applied'] == 0 and r['failed'] and 'ahl_rosters.txt' in r['failed'][0], r
+
+
+def test_ahl_apply_creates_a_missing_player_with_policy_ratings(real_save, monkeypatch):
+    """The create path needs a real model (m.edit / m.sk / detail), so it runs on a tmp
+    copy of the user's save (NHL24_TEST_SAVE convention) and skips elsewhere. The file
+    is one AHL club's full roster minus one forward (the one displaced) plus
+    'Ziggy Testface' (LW, born 2000): apply must create him on that club with the
+    policy ratings (62 overall = 62 base, bottom role, MED potential) and must not
+    touch any existing player's ratings (Part A, enforced by ahl_apply itself)."""
+    import leagues, model, ops
+    from ops.common import _has_row
+    from sources import ahl as ahl_mod
+    orig = model.SAVES
+    model.SAVES = os.path.dirname(real_save)
+    try:
+        m = model.Model(os.path.basename(real_save))
+        d = m.d
+        FPOS = ('C', 'LW', 'RW')
+        n = next((t for t in range(37, 69)
+                  if leagues.league_of(t) is not None and leagues.league_of(t).key == 'ahl'
+                  and m.club_name(t)
+                  and any(m.names[i][1] and d.player_get(i, 'dXSB') == t and _has_row(m, i) and m.summary(i)['pos'] in FPOS
+                          for i in range(d.P.n))), None)
+        if n is None:
+            pytest.skip('the save has no usable AHL club (one with a forward holding a row)')
+        x = next(i for i in range(d.P.n)
+                 if m.names[i][1] and d.player_get(i, 'dXSB') == n and _has_row(m, i) and m.summary(i)['pos'] in FPOS)
+        known = ('C', 'LW', 'RW', 'LD', 'RD', 'G')
+        roster = []
+        for i in range(d.P.n):
+            if i == x or not m.names[i][1] or d.player_get(i, 'dXSB') != n:
+                continue
+            pos = m.summary(i)['pos']
+            if pos not in known:
+                continue     # a position the file format cannot express: left unlisted
+            roster.append((m.names[i][0] + ' ' + m.names[i][1], pos, '%04d-01-01' % (d.player_get(i, 'qFnd') + 1900)))
+        roster.append(('Ziggy Testface', 'LW', '2000-01-01'))
+        monkeypatch.setattr(ahl_mod, 'load_ahl', lambda path=None: {m.club_name(n): roster})
+        r = ops.ahl_apply(m)
+        assert not [f for f in r['failed'] if f.startswith('Ziggy')], r
+        z = next(i for i in range(d.P.n) if m.names[i] == ('Ziggy', 'Testface'))
+        assert d.player_get(z, 'dXSB') == n
+        s = m.summary(z)
+        assert (s['ovr'], s['role'], s['pot']) == (62, 5, 'MED')   # LW age 26: 62 + 0; bottom role; MED
+    finally:
+        model.SAVES = orig

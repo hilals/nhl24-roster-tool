@@ -94,6 +94,7 @@
   <nav id="toolsNav">
     <button data-sec="check" title="Check rosters against the real NHL" class="on"><b>Check real rosters</b><span>Compare with the NHL, move or create players</span></button>
     <button data-sec="dfo" title="Sync lines from Daily Faceoff"><b>Sync with Daily Faceoff</b><span>Lines, power play and penalty kill</span></button>
+    <button data-sec="ahlsync" title="Sync the AHL club rosters from the static file"><b>Sync AHL rosters</b><span>Club moves, releases and new players</span></button>
     <button data-sec="fix" title="Repair rosters and lines"><b>Fix roster problems</b><span>Lines and leftover players</span></button>
     <button data-sec="create" title="Create a new player"><b>Create a player</b><span>New free agent, or take a spot</span></button>
     <button data-sec="portraits" title="Manage the custom portrait pictures of your players"><b>Portrait library</b><span>Pictures, re-link, bulk import</span></button>
@@ -137,6 +138,9 @@
     <div class="issues" style="margin:8px 0"><b>Injured players will be scratched.</b> The game has no injuries, so players Daily Faceoff lists on injured reserve are left out of the lines and their slot goes to the best healthy player of that position on the team. If your roster has nobody else for a slot, the injured player is kept and flagged. Players Daily Faceoff lists as day-to-day stay in.</div>
     <div class="sub">Synced: forward lines, defence pairs, goalies, power play 1 and 2, penalty kill 1 and 2. The 4-man power play, penalty kill 3, 3-man penalty kill, 4 on 4, 3 on 3, extra attacker and shootout keep their current players (a player who stops dressing hands his roles to his replacement). Players Daily Faceoff lists who are not on that team in your roster are skipped and the slot is filled.</div>
     <div class="bar" style="margin-top:0"><button id="dfoBtn" title="Download the latest lines from Daily Faceoff and show a preview; nothing is changed until you apply">Download lines and preview</button></div><div id="dfoOut"></div></section>
+  <section class="panel card tsec" data-sec="ahlsync"><h3>Sync the AHL rosters</h3>
+    <div class="sub">Reads the static AHL rosters file (<b>data/ahl_rosters.txt</b>: one section per club, entries are <i>name|position|birth date</i>) and shows who would move between clubs, who would be released to the free agents, and who would be created. Created players get the tool's policy ratings (see GUI_README.md); exact cards can be pinned in the local <b>data/ratings_override.csv</b>. Existing players' ratings, roles, potential and X-Factors are never touched. Nothing changes until you press <b>Apply</b>, and nothing is written to disk until you save as usual (a backup is made first).</div>
+    <div class="bar" style="margin-top:0"><button id="ahlBtn" title="Read data/ahl_rosters.txt and show what would change; nothing is changed until you apply">Preview changes</button></div><div id="ahlOut"></div></section>
   <section class="panel card tsec" data-sec="fix"><h3>Fix roster problems</h3>
     <div class="sub">Two clean-up tools. Both only change the roster that is open; nothing is saved until you press Save.</div>
     <div class="cform">
