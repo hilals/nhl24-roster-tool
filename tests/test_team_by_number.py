@@ -117,7 +117,12 @@ def test_non_nhl_payload_sort_counts_and_keys():
     got = m.team_by_number(37)
     assert got['team'] == '37' and got['number'] == 37
     assert got['name'] == 'Team 37' and got['league'] == 'ahl' and got['league_name'] == 'AHL'
-    assert got['issues'] == [] and got['info_only'] is True
+    assert got['info_only'] is True
+    # issue #12: the measured AHL rules report this team's state (it is broken
+    # relative to 18 skaters + 2 goalies)
+    assert got['issues'] == ['3 skaters dressed (AHL rule: should be 18)',
+                             '1 goalies dressed (AHL rule: should be 2)',
+                             'on the team but without a roster row (not dressable): F10 L10']
     assert [(p['id'], p['group'], p['dressed'], p['row']) for p in got['players']] == \
         [(5, 'F', True, 5), (6, 'F', True, 6), (7, 'F', False, 7),
          (8, 'D', True, 8), (9, 'G', True, 9)]   # F/D/G, dressed first, then overall desc
@@ -133,9 +138,16 @@ def test_players_but_no_rows_and_empty_team():
     g40 = m.team_by_number(40)      # one player on the team, zero roster rows
     assert g40['players'] == [] and g40['dressed_skaters'] == 0 and g40['dressed_goalies'] == 0
     assert [p['id'] for p in g40['not_dressable']] == [11]
-    assert g40['issues'] == [] and g40['info_only'] is True and g40['team'] == '40'
+    assert g40['info_only'] is True and g40['team'] == '40'
+    # issue #12: the AHL rules name the league; the empty team-40 row counts
+    assert g40['issues'] == ['0 skaters dressed (AHL rule: should be 18)',
+                             '0 goalies dressed (AHL rule: should be 2)',
+                             '1 empty roster row(s)',
+                             'on the team but without a roster row (not dressable): F11 L11']
     g41 = m.team_by_number(41)      # a shell: no players at all
     assert g41['players'] == [] and g41['not_dressable'] == [] and g41['dressed_skaters'] == 0
+    assert g41['issues'] == ['0 skaters dressed (AHL rule: should be 18)',
+                             '0 goalies dressed (AHL rule: should be 2)']
 
 
 def test_unknown_bucket_rejected():
@@ -177,7 +189,11 @@ def test_api_team_route_end_to_end():
                        'league': 'nhl', 'league_name': 'NHL'}      # old payload + only the new keys
         code, byn = get('/api/team?n=37')
         assert code == 200
-        assert byn['team'] == '37' and byn['league'] == 'ahl' and byn['info_only'] is True and byn['issues'] == []
+        assert byn['team'] == '37' and byn['league'] == 'ahl' and byn['info_only'] is True
+        # issue #12: the route returns the same league-named issues as the model
+        assert byn['issues'] == ['3 skaters dressed (AHL rule: should be 18)',
+                                 '1 goalies dressed (AHL rule: should be 2)',
+                                 'on the team but without a roster row (not dressable): F10 L10']
         assert [(p['id'], p['group'], p['dressed']) for p in byn['players']] == \
             [(5, 'F', True), (6, 'F', True), (7, 'F', False), (8, 'D', True), (9, 'G', True)]
         assert byn['dressed_skaters'] == 3 and byn['dressed_goalies'] == 1

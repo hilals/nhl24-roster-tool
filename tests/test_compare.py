@@ -219,18 +219,21 @@ def test_compare_teams_group_stats_and_diff_rows():
         'D': {'count': 1, 'dressed': 1, 'ovr_sum': 82, 'ovr_avg': 82.0, 'age_avg': 30.0},
         'G': {'count': 1, 'dressed': 1, 'ovr_sum': 70, 'ovr_avg': 70.0, 'age_avg': 30.0},
     }
-    assert t37['norow_n'] == 1 and t37['issues_n'] == 0
+    assert t37['norow_n'] == 1 and t37['issues_n'] == 3   # issue #12: the AHL rules report 3 problems
     # team 40 has players on the team but none with a roster row: zeros/None
     assert t40['dressed_skaters'] == 0 and t40['dressed_goalies'] == 0
     assert all(v == {'count': 0, 'dressed': 0, 'ovr_sum': 0, 'ovr_avg': None,
                      'age_avg': None} for v in t40['groups'].values())
-    assert t40['norow_n'] == 1 and t40['issues_n'] == 0
-    # everything group- and dressing-related differs; norow/issue counts do not
+    assert t40['norow_n'] == 1 and t40['issues_n'] == 4   # 0/0 dressed + the empty row
+    # everything group- and dressing-related differs; the norow counts are
+    # equal, but the issue counts now differ (issue #12: the measured AHL
+    # rules report both teams' broken states, 3 vs 4 issues)
     for key in ('name', 'dsk', 'dg', 'F_count', 'F_dressed', 'F_ovr_sum',
                 'F_ovr_avg', 'F_age_avg', 'D_count', 'D_ovr_sum', 'G_count',
                 'G_ovr_sum', 'G_ovr_avg'):
         assert key in out['diff_rows'], key
-    assert 'norow_n' not in out['diff_rows'] and 'issues_n' not in out['diff_rows']
+    assert 'norow_n' not in out['diff_rows']
+    assert 'issues_n' in out['diff_rows']
 
 
 def test_compare_teams_nhl_payload_has_no_name_key():
