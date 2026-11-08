@@ -238,6 +238,7 @@ class Model:
         for i in range(self.d.P.n):
             first, last = self.names[i]
             if not last and not first: continue
+            if '_' in first or '_' in last: continue   # EA sandbox debug placeholder (SDB_CLASS_NAME_n etc.), not a real player; real names have no underscore
             tri = self.team_tri(i); L_ = self.level(i)
             if lvl != 'all' and L_ != lvl: continue
             if team and tri != team and (L_ == 'nhl' or self.parent_tri(i) != team): continue

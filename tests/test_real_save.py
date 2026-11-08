@@ -8,6 +8,8 @@ the in-memory bytearray, but no Roster.save() is ever called, so nothing is
 written back to disk - not even to the tmp copy. When the variable is unset
 (as on CI) the tests are skipped.
 """
+import os
+
 import nhlsave
 import slotmap
 
@@ -48,3 +50,33 @@ def test_slotmap_tags_resolve_in_real_save(real_save):
     tags = [t for _, _, _, ts in slotmap.MODES for t in ts] + list(slotmap.G_TAGS) + list(slotmap.OTHER_TAGS)
     missing = [t for t in tags if t not in d.ef]
     assert not missing, f"slotmap tags missing from eGlu in this save: {missing}"
+
+
+def test_search_hides_sandbox_debug_players(real_save):
+    """EA sandbox debug placeholders (SDB_CLASS_NAME_n etc.) carry real game ids
+    and ratings, so the empty-name check alone cannot hide them; the underscore
+    guard in Model.search must. Real player names never contain an underscore, so
+    the guard also must not remove any real player from the listing.
+    """
+    model.SAVES = os.path.dirname(real_save)
+    slot = os.path.basename(real_save)
+    m = model.Model(slot)
+    expected = set()
+    sandbox_visible = 0
+    for i in range(m.d.P.n):
+        first, last = m.names[i]
+        if not first and not last:
+            continue
+        kind, _ = m.rows(i)
+        if kind is None:
+            continue
+        if '_' in first or '_' in last:
+            sandbox_visible += 1
+            continue
+        expected.add(i)
+    assert sandbox_visible, "expected at least one sandbox debug player in this save"
+    out, total = m.search(lvl="all", limit=10 ** 6)
+    got = {s["id"] for s in out}
+    assert total == len(expected), "the guard must drop exactly the debug-named players, nothing else"
+    assert got == expected
+    assert not any("_" in s["first"] or "_" in s["last"] for s in out)
