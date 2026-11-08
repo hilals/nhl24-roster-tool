@@ -55,6 +55,7 @@ DENYLIST_PATTERNS = [
     (r"^data/prospects_report\.txt$", "Script execution log"),
     (r"^data/dfo_cache\.json$", "Cached Daily Faceoff scrape"),
     (r"^data/teamsel_log\.txt$", "Diagnostic emulator log"),
+    (r"^data/ratings_override\.csv$", "User-local ratings override for sync-created players (issue #21)"),
 ]
 
 
