@@ -73,6 +73,9 @@ async function openInfoTeam(id){
     const r=await api('/api/team?n='+encodeURIComponent(id));   // ?n= is only used for non-NHL teams; the NHL page keeps /api/team/<tri>
     if(seq!==INFO_SEQ)return;
     let h=`<h2 style="margin:12px 10px 0">${esc(r.name||t.name||('Team '+r.number))} <span class="sub">#${r.number} · ${esc(r.league_name)}</span> <button id="tcmpBtn" style="font-size:12px;margin-left:10px" title="Add this team to the compare tray (pick 2 to 4 teams of this league, then press Compare)">Compare</button></h2>`;
+    // the roster health issues (issue #12): same ⚠ list as the NHL page, no
+    // Fix-lines button because this page cannot edit the lines of another league
+    if(r.issues.length)h+='<div class="issues" style="margin:8px 10px">'+r.issues.map(x=>'<div>⚠ '+esc(x)+'</div>').join('')+'</div>';
     if(r.players.length===0&&r.not_dressable.length===0){
       h+='<div class="hint" style="margin:8px 10px">No players on this team.</div>';
     }else{
