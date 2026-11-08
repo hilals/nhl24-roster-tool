@@ -234,18 +234,22 @@ lines/injuries capabilities stay unimplemented for AHL.
 
 ## 5. Open questions for the maintainer
 
-1. **AHL feed verdict (gates everything):** option a-1 (ask the AHL for
-   written consent), a-2 (local-only fetcher, risk accepted, fetcher code
-   never committed / or committed with an explicit exemption note in
-   DATA_POLICY.md), or a-3 (reject the feed; static file source stays the
-   only source)? Until answered, #19 should build against the `ahl.py` static
-   source interface so the winner can slot in later.
-2. If a-1: who contacts the AHL, and do we ask for (a) personal-use fetch
-   permission only, or (b) permission to ship the fetcher in the open repo?
-3. DATA_POLICY.md / README: the `data/README.md` note calling StatsCrew
+**Maintainer verdict (2026-11-08):** the static CSV source (`tool/sources/ahl.py`
+over `data/ahl_rosters.txt`) is the source for issue #19 — it avoids the ToS
+issues of the live feed, is clean and reproducible, and works with the
+existing `AhlMatcher`. If a live feed is ever consented (a-1) or accepted
+local-only (a-2), it can slot in behind the same `Source` interface.
+The stale `data/README.md` "restrictive terms" note was corrected on 2026-11-08.
+
+1. ~~**AHL feed verdict (gates everything):**~~ answered — see verdict above.
+2. ~~If a-1: who contacts the AHL, and do we ask for (a) personal-use fetch
+   permission only, or (b) permission to ship the fetcher in the open repo?~~
+   Moot — the static CSV was chosen, so no AHL consent is needed.
+3. ~~DATA_POLICY.md / README: the `data/README.md` note calling StatsCrew
    "restrictive terms" contradicts the live ToS (no such clauses found on
    2026-11-08) — update the README note, or point to what the restriction
-   actually was?
-4. If the feed is accepted for local use: should the (never-committed) fetch
+   actually was?~~ Done — `data/README.md` corrected on 2026-11-08.
+4. ~~If the feed is accepted for local use: should the (never-committed) fetch
    helper live in `user/` or a local script outside the repo, and should
-   `DATA_POLICY.md` gain an explicit line like "AHL feed data: local only"?
+   `DATA_POLICY.md` gain an explicit line like "AHL feed data: local only"?~~
+   Moot — the live feed was not accepted.
