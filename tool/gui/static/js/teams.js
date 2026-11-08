@@ -18,6 +18,7 @@ function onLeagueChange(){
   try{sessionStorage.setItem('nhl24.league',LEAGUE)}catch(e){}
   TEAM=null;TEAMDATA=[];INFO_SEQ++;   // a league switch invalidates any in-flight team page (issue #9)
   tcmpReset();   // a team pick is only valid inside its league (issue #25)
+  if(typeof lcReset==='function')lcReset();   // a check report belongs to its league (issue #11)
   $('#teamDetail').innerHTML='<div class="hint">Select a team.</div>';   // never show a stale team page under another league
   hideLeagueNote();
   loadTeams()
