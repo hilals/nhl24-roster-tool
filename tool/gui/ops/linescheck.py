@@ -16,8 +16,11 @@ auto-fill (12 forwards / 6 defencemen / 2 goalies, best overall first):
 the preview shows the current lines, the lines the repair would set and
 the problems they fix; the apply writes them through the same set_lines
 path the lines editor uses, so its pre-save checks (counts, duplicates,
-position groups, the post-write slot-column check) run as well. In the
-server context the write is one journal entry (issue #23); a caller
+position groups, the post-write slot-column check) run as well. A deal
+that cannot be written - too few players with rows, or a picked player
+whose rows cannot be resolved to one each (the duplicated-row layout) -
+is reported in the preview's apply_error and refused by the apply. In
+the server context the write is one journal entry (issue #23); a caller
 without a journal gets an in-memory backup of the save bytes in the
 result instead.
 """
@@ -195,19 +198,65 @@ def lines_check(m, league_key):
             'teams': out, 'teams_checked': len(out),
             'with_issues': sum(1 for t in out if t['issues'])}
 
+def _dealt(m, number, st):
+    """The #10 auto-fill with one guard added for the repair (issue #11): a
+    player who is on a line but no longer on the team (left_team) is dropped
+    from the deal and his slot goes to the best player of the team, in the
+    same dressed-first / ovr order the #10 guess uses. For a team whose line
+    occupants are all its own players this returns the #10 auto-fill
+    unchanged, so the repair and the editor's Auto-fill agree everywhere
+    except where the editor could not fix the problem on its own. `number`
+    is the team number (dXSB value = team0 + 1)."""
+    have = lambda i: m.d.player_get(i, 'dXSB') == number
+    picked = {x for k in ('F', 'D', 'G') for x in st['auto'][k] if x is not None and have(x)}
+    out = {}
+    for g, k in (('F', 'F'), ('D', 'D'), ('G', 'G')):
+        slots = st['auto'][k]
+        lst = [x for x in slots if x is not None and have(x)]
+        bench = sorted((p for p in st['players']
+                        if p['group'] == g and have(p['id']) and p['id'] not in picked),
+                       key=lambda p: (not p['dressed'], -p.get('ovr', 0)))
+        out[k] = (lst + [p['id'] for p in bench] + [None] * len(slots))[:len(slots)]
+    return out
+
+def _rowless(m, t0, ids):
+    """Dealt players who hold no unique active roster row of the team - the
+    condition lineup.set_all needs, it resolves every picked player to a
+    single row before it can re-deal. A player who holds two rows (the
+    duplicate-row layout a 'duplicate' check found) or none ('norow')
+    cannot be re-dealt until the roster rows themselves are fixed
+    (issue #11)."""
+    tm = lineup.Team(m, t0)
+    return [i for i in ids if tm.row_of(i) is None]
+
+def _deal_error(m, t0, st, auto):
+    """'' when the auto-fill deal can be written, otherwise the human
+    reason it cannot: too few players with rows, or picked players whose
+    roster rows cannot be resolved to one row each (issue #11)."""
+    ids = auto['F'] + auto['D'] + auto['G']
+    if any(x is None for x in ids):
+        return 'not enough players with a roster row to fill 12 forwards, 6 defencemen and 2 goalies (this team has too few rows)'
+    rowless = _rowless(m, t0, ids)
+    if rowless:
+        names = {p['id']: p['name'] for p in st['players']}
+        return 'the lines cannot be re-dealt until the roster rows are fixed: %s hold no unique roster row' % ', '.join(names[i] for i in rowless)
+    return ''
+
 def lines_repair_preview(m, team_id):
     """What lines_repair would do for one team, without writing anything:
-    the current problems, the lines as they are now and as the auto-fill
-    would set them (the same ovr/position guess the lines editor's
-    Auto-fill button uses, issue #10). can_apply is false when the team
-    cannot be re-dealt (too few players with rows) or has nothing the
-    re-deal fixes."""
+    the current problems, the lines as they are now and as the re-deal
+    would set them - the #10 ovr/position guess restricted to the team's
+    own players, so a player on a line who left the team is dropped and
+    replaced by the best available player of the team (issue #11).
+    can_apply is false when the team cannot be re-dealt (too few players
+    with rows, or a picked player whose rows cannot be resolved - the
+    apply_error field then says why) or has nothing the re-deal fixes."""
     t0, lg = resolve_team(team_id)     # read-only leagues are rejected up front
     chk = lines_check(m, lg.key)
     mine = next((t for t in chk['teams'] if t['number'] == t0 + 1), None)
     st = lines_state(m, team_id)       # players + default (the real lines) + auto guess
-    auto = st['auto']
-    after_ok = all(x is not None for x in auto['F'] + auto['D'] + auto['G'])
+    auto = _dealt(m, t0 + 1, st)       # the #10 guess, restricted to the team's own players
+    error = _deal_error(m, t0, st, auto)
     issues = mine['issues'] if mine else []
     fixes = [i for i in issues if i['kind'] in REPAIRABLE]
     names, pos = {}, {}
@@ -216,19 +265,24 @@ def lines_repair_preview(m, team_id):
     return {'team': t0 + 1, 'name': st.get('name', m.club_name(t0 + 1)), 'league': lg.key,
             'before': st['default'], 'after': auto, 'names': names, 'positions': pos,
             'issues': issues, 'fixes': [i['message'] for i in fixes],
-            'can_apply': after_ok and bool(fixes)}
+            'can_apply': error == '' and bool(fixes), 'apply_error': error}
 
 def lines_repair(m, team_id):
     """Apply the auto-fill re-deal to one team (issue #11): the same
-    ovr/position pick as the preview, written through the #10 set_lines
-    path, so its pre-save checks (counts, duplicates, position groups, the
-    post-write slot-column check) run before the change is kept. Without a
-    journal (standalone callers) an in-memory backup of the save bytes is
-    taken first and returned under 'backup'; server Models always carry
-    one, and the server wraps the call in a journal entry (issue #23)."""
+    team-restricted ovr/position pick as the preview. Before anything is
+    written it re-runs the same deal feasibility check the preview shows
+    (apply_error), then the #10 set_lines pre-save checks (counts,
+    duplicates, position groups, the post-write slot-column check).
+    Without a journal (standalone callers) an in-memory backup of the
+    save bytes is taken first and returned under 'backup'; server Models
+    always carry one, and the server wraps the call in a journal entry
+    (issue #23)."""
     t0, lg = resolve_team(team_id)
     st = lines_state(m, team_id)
-    auto = st['auto']
+    auto = _dealt(m, t0 + 1, st)
+    error = _deal_error(m, t0, st, auto)
+    if error:
+        raise ValueError(error)
     backup = None
     if m.d.journal is None:
         backup = bytes(m.d.db)
