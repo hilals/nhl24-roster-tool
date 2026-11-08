@@ -37,6 +37,17 @@ def need():
     if STATE['m'] is None: raise ValueError('no roster loaded yet')
     return STATE['m']
 
+def _move_target(v):
+    """'target' of /api/move: a team number (int or digit string), or an NHL
+    three-letter code (converted to its dXSB number)."""
+    if isinstance(v, str) and v.isdigit():
+        v = int(v)
+    if isinstance(v, int):
+        return v
+    if isinstance(v, str) and v in model.sync.TRI_TEAM0:
+        return model.sync.TRI_TEAM0[v] + 1
+    raise ValueError('target must be a team number (a whole number) or an NHL team code')
+
 def meta():
     return {'slots': model.list_slots(), 'writable': model.WRITABLE, 'xf': model.xf_catalog(),
             'xf_info': xfdata.meta_payload(),
@@ -334,6 +345,17 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {'message': msg, **ops.portrait_library(m)})
                 if u.path == '/api/release':
                     msg = jop(need(), 'release', lambda: ops.release(need(), int(b['id'])), players=[int(b['id'])])
+                    return self.send(200, {'message': msg, **status()})
+                if u.path == '/api/move/preview':
+                    # what a move would do; no writes, so no journal entry
+                    tn = _move_target(b.get('target'))
+                    return self.send(200, {**ops.move_preview(need(), int(b['id']), tn), **status()})
+                if u.path == '/api/move':
+                    # one journal entry for the whole move (issue #13); the
+                    # players list is auto-mapped - both the mover's and the
+                    # displaced player's records change
+                    tn = _move_target(b.get('target'))
+                    msg = jop(need(), 'move', lambda: ops.move_to(need(), int(b['id']), tn))
                     return self.send(200, {'message': msg, **status()})
 
                 if u.path == '/api/autofix':
