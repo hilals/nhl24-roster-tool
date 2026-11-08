@@ -13,13 +13,20 @@ import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.abspath(os.path.join(HERE, '..'))
 sys.path.insert(0, TOOL)
-from leagues import LEAGUES  # noqa: E402  the registry (issue #7) is the source of truth
+from leagues import LEAGUES, RosterRules, health_issues, league_of  # noqa: E402  registry (issue #7) is the source of truth; rules (issue #12)
 
 # Keys the GUI accepts as the ?league= value: the registry keys minus the
 # explicit "unknown" bucket. "unknown" classifies team numbers that belong to
 # no league (issue 06), so it must never be offered or accepted as a league
 # (issue #8) - the route whitelists against this list and 400s anything else.
 KNOWN_KEYS = [key for key in LEAGUES if key != 'unknown']
+
+#: Explicit "no rules" value for the `rules` parameter (issue #12): a caller
+#: that wants the pure listings without any health checks passes it instead of
+#: a rule set. The issue #51 spike script uses it: its stub model has no
+#: ratings (summary() is a deliberate trap), and its Teams-tab cross-check
+#: compares the counts only.
+NO_RULES = RosterRules(league='', name='', dressed_skaters=None, dressed_goalies=None)
 
 
 def league_list():
@@ -46,10 +53,18 @@ def league_teams(model, league_key, rules=None):
     strings), number, name (kOtt via model.club_name), players (players with
     dXSB == number), roster_rows (eGlu rows with dXSB == number-1 and toWX > 0),
     roster (players who have a roster row), dressed (roster rows with the
-    dressed flag), issues (always [] for now) and info_only (True).
+    dressed flag), issues and info_only (True: the listing cannot edit lines,
+    whatever the issues say).
 
-    `rules` is the hook reserved for issue 12 (per-league roster rules): until
-    then it is accepted and ignored, and no roster limits are invented here.
+    `rules` is the league's roster rules (issue #12, plan item 12): None (the
+    default) uses the league's own rules from the tool/leagues.py registry,
+    which is None for the rule-less leagues (classic, national, chel,
+    circuit, circuit_9) - those keep issues == [] (info only, no false
+    problems, no invented limits). NO_RULES turns the health checks off
+    entirely for a caller that only wants the counts (issue #12). A league
+    with rules gets the same checks as the NHL page: dressed skaters /
+    goalies against the rule values (the messages name the league), empty
+    roster rows, and team players without a roster row.
 
     Only players and rows of the asked league are scanned (roster_row() is
     called for league players only), so this cannot slow down the NHL path.
@@ -59,6 +74,10 @@ def league_teams(model, league_key, rules=None):
     if league_key not in KNOWN_KEYS:
         raise ValueError(f'unknown league {league_key!r}; known keys: {", ".join(KNOWN_KEYS)}')
     lg = LEAGUES[league_key]
+    if rules is NO_RULES:  # the caller opted out of the health checks (issue #12)
+        rules = None
+    elif rules is None:
+        rules = lg.roster_rules  # the registry default; None for the rule-less leagues
     d = model.d
     E, ef = d.E, d.ef
     bits = [f[0] for f in E.fields if f[3] == 1]
@@ -66,42 +85,76 @@ def league_teams(model, league_key, rules=None):
     band0 = set()
     for lo, hi in lg.team_numbers:
         band0.update(range(lo - 1, hi))  # team0 = team number - 1
-    rows_by, dressed_by = {}, {}
+    rows_by, dressed_by, team_rows = {}, {}, {}
     for r in range(E.n):
         t0 = d.get(E, ef, r, 'dXSB')
         if t0 in band0 and d.get(E, ef, r, 'toWX') > 0:
             rows_by[t0] = rows_by.get(t0, 0) + 1
+            team_rows.setdefault(t0, []).append(r)
             if d.get(E, ef, r, on):
                 dressed_by[t0] = dressed_by.get(t0, 0) + 1
-    players_by, roster_by = {}, {}
+    players_by, roster_by, norow_by = {}, {}, {}
+    occ = {} if rules is not None else None  # row -> league players on it (row-based, like model._roster_index)
     for i in range(d.P.n):
         t = d.player_get(i, 'dXSB')
         if not lg.has(t):
             continue
+        t0 = t - 1
         players_by[t] = players_by.get(t, 0) + 1
-        if any(d.get(E, ef, r, 'toWX') > 0 for r in d.roster_row(i)):
+        rs = [r for r in d.roster_row(i) if d.get(E, ef, r, 'toWX') > 0]
+        if rs:
             roster_by[t] = roster_by.get(t, 0) + 1
+            if occ is not None:
+                for r in rs:
+                    if d.get(E, ef, r, 'dXSB') == t0:
+                        occ.setdefault(r, []).append(i)
+        else:
+            norow_by.setdefault(t, []).append(i)
+    pos_of = {}
+    def pos(i):  # positions are looked up once per player (the rule checks need skater/goalie)
+        if i not in pos_of:
+            pos_of[i] = model.summary(i)['pos']
+        return pos_of[i]
     out = []
     for lo, hi in lg.team_numbers:
         for number in range(lo, hi + 1):
             t0 = number - 1
+            issues = []
+            if rules is not None:
+                dsk = dg = 0
+                for r in team_rows.get(t0, ()):
+                    if not d.get(E, ef, r, on):
+                        continue
+                    for i in occ.get(r, ()):
+                        if pos(i) == 'G':
+                            dg += 1
+                        else:
+                            dsk += 1
+                empty = sum(1 for r in team_rows.get(t0, ()) if not occ.get(r))
+                names = []
+                for i in norow_by.get(number, ()):
+                    s = model.summary(i)
+                    names.append(s['first'] + ' ' + s['last'])
+                issues = health_issues(rules, dsk, dg, empty, names, roster_by.get(number, 0))
             out.append({'team': str(number), 'number': number,
                         'name': model.club_name(number),
                         'players': players_by.get(number, 0),
                         'roster_rows': rows_by.get(t0, 0),
                         'roster': roster_by.get(number, 0),
                         'dressed': dressed_by.get(t0, 0),
-                        'issues': [], 'info_only': True})
+                        'issues': issues, 'info_only': True})
     return out
 
 
-def roster_for(model, number):
+def roster_for(model, number, rules=None):
     """Roster payload for one non-NHL team number (issue #9, plan item 09).
 
     Same keys as model.team() (team, players, not_dressable, dressed_skaters,
-    dressed_goalies, issues) with team = the number as a string, issues = []
-    and info_only = True: there are no per-league roster rules until issue 12,
-    so no limits are checked or invented here.
+    dressed_goalies, issues) with team = the number as a string and
+    info_only = True. `rules` (issue #12, plan item 12): None (the default)
+    uses the league's own rules from the tool/leagues.py registry; a league
+    without rules keeps issues == [] (info only - no false problems, no
+    invented limits); NO_RULES turns the checks off entirely.
 
     A player is on the roster when he holds a row of this team (eGlu dXSB =
     number - 1, toWX > 0 - the same predicate league_teams() counts, so the
@@ -115,6 +168,11 @@ def roster_for(model, number):
     Only this team's players are looked up (roster_row() is called for them
     alone), so the NHL path is untouched.
     """
+    if rules is NO_RULES:  # the caller opted out of the health checks (issue #12)
+        rules = None
+    elif rules is None:
+        lg = league_of(number)
+        rules = lg.roster_rules if lg is not None else None
     d = model.d
     E, ef = d.E, d.ef
     bits = [f[0] for f in E.fields if f[3] == 1]
@@ -122,6 +180,7 @@ def roster_for(model, number):
     slots = [b for b in bits if b != on]
     t0 = number - 1
     players, norow = [], []
+    used_rows = set()
     for i in range(d.P.n):
         if d.player_get(i, 'dXSB') != number:
             continue
@@ -129,6 +188,7 @@ def roster_for(model, number):
         if not rs:
             norow.append(model.summary(i))
             continue
+        used_rows.update(rs)
         for r in rs:
             s = model.summary(i)
             s['row'] = r
@@ -140,5 +200,13 @@ def roster_for(model, number):
     players.sort(key=lambda s: (order[s['group']], not s['dressed'], -s.get('ovr', 0)))
     dsk = sum(1 for s in players if s['dressed'] and s['group'] != 'G')
     dg = sum(1 for s in players if s['dressed'] and s['group'] == 'G')
+    issues = []
+    if rules is not None:
+        empty = 0
+        for r in range(E.n):
+            if d.get(E, ef, r, 'dXSB') == t0 and d.get(E, ef, r, 'toWX') > 0 and r not in used_rows:
+                empty += 1  # a roster row of this team with no own player on it
+        names = [s['first'] + ' ' + s['last'] for s in norow]
+        issues = health_issues(rules, dsk, dg, empty, names, len(players))
     return {'team': str(number), 'players': players, 'not_dressable': norow,
-            'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': [], 'info_only': True}
+            'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': issues, 'info_only': True}

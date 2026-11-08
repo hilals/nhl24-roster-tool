@@ -463,7 +463,9 @@ def cross_check(stub, key, sample):
     """The Teams-tab numbers (leagueteams.league_teams, issue #8) for the sample
     team next to this script's own counts. Same predicates by construction - any
     difference here is a bug in one of the two count paths, not a data property."""
-    entries = {e['number']: e for e in leagueteams.league_teams(stub, key)}
+    # NO_RULES: the cross-check compares counts only, and the stub's summary()
+    # is a deliberate trap (issue #12 added health checks to league_teams).
+    entries = {e['number']: e for e in leagueteams.league_teams(stub, key, leagueteams.NO_RULES)}
     e = entries.get(sample['number'])
     if e is None:
         return None
