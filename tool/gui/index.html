@@ -83,6 +83,7 @@
     <button data-sec="fix" title="Repair rosters and lines"><b>Fix roster problems</b><span>Lines and leftover players</span></button>
     <button data-sec="create" title="Create a new player"><b>Create a player</b><span>New free agent, or take a spot</span></button>
     <button data-sec="csv" title="Export and import a CSV"><b>Export / import</b><span>Edit ratings in a spreadsheet</span></button>
+    <button data-sec="patch" title="Share roster card changes as a patch file"><b>Roster patch</b><span>Send or apply your card changes</span></button>
     <button data-sec="share" title="Share the tool with a friend"><b>Share roster</b><span>Zip with an installer</span></button>
     <button data-sec="settings" title="Game folder and other settings"><b>Game folder</b><span>Where your saves are found</span></button>
     <button data-sec="backups" title="Backups the tool made, and how to manage them"><b>Backups</b><span>Restore one, or move old ones to the Recycle Bin</span></button>
@@ -108,6 +109,11 @@
     <div class="bar" style="margin-top:0"><a href="/api/export.csv"><button title="Download all players of the open roster as a CSV file you can edit and import again">Download CSV</button></a></div>
     <div class="bar"><input type="file" id="csvFile" accept=".csv,text/csv"><button id="csvPrev" title="Show what the CSV would change, without changing anything yet">Preview import</button></div>
     <div id="csvOut"></div></section>
+  <section class="panel card tsec" data-sec="patch"><h3>Roster patch</h3>
+    <div class="sub">A patch is a small text file (<b>.nhlpatch.json</b>) of the card changes you made in the open roster - overall, role, potential, X-Factors and attribute edits, plus any players you created. Send it to someone else, or apply it to a different roster with the same players. It carries no portraits, database details, or ratings you did not touch. Line changes and team moves are not part of a patch yet.</div>
+    <div class="bar" style="margin-top:0"><button id="patchExp" title="Download the card changes in the open roster as a .nhlpatch.json file">Download patch</button></div>
+    <div class="bar"><input type="file" id="patchFile" accept=".json,application/json"><button id="patchPrev" title="Show what the patch would change, without changing anything yet">Preview patch</button></div>
+    <div id="patchOut"></div></section>
   <section class="panel card tsec on" data-sec="check"><h3>Check against the real NHL rosters</h3>
     <div class="sub">Downloads the current rosters of all 32 NHL teams (falls back to the last saved copy if that fails) and lists real NHL players who are on the wrong team in the open roster or missing from the game. Tick players, then <b>Move selected</b> (swaps each one with a same-position player who does not belong on that team) or <b>Create missing</b>. Nothing is saved until you press Save.</div>
     <div class="bar" style="margin-top:0"><button id="rcBtn" title="Download the current NHL rosters and compare them with the game">Run check</button></div><div id="rcOut"></div></section>
