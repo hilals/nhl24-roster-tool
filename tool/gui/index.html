@@ -53,6 +53,12 @@
       <label class="hl">X-Factor <select id="xf" title="Only players that have this X-Factor (gold or silver)"></select></label>
       <label class="chk" title="Only list players without a team"><input type="checkbox" id="fa">Free agents only</label>
     </div>
+    <div id="cmpTray" class="filters" style="display:none" title="Side-by-side comparison: add 2 to 4 players with the Compare button on their page, then press Compare.">
+      <span class="flabel" title="Side-by-side comparison of 2 to 4 players">Compare</span>
+      <span id="cmpChips" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+      <button id="cmpGo" disabled>Compare (0)</button>
+      <button id="cmpClear" title="Remove all players from the compare tray">Clear</button>
+    </div>
     <div id="list"><div class="hint">Load a roster to begin.</div></div>
     <div id="total" class="hint"></div>
   </section>
@@ -165,7 +171,7 @@
   </div>
 </main>
 <main id="teamsMain">
-  <section class="panel"><div id="leagueBar"><label class="hl" title="Which league to list. The NHL keeps the full editor; the other leagues are list-only for now.">League <select id="league"></select></label></div><div id="teamList"><div class="hint">Load a roster to begin.</div></div><div class="hint">Dressed = skaters / goalies in the game lineup (should be 18 / 2).</div></section>
+  <section class="panel"><div id="leagueBar"><label class="hl" title="Which league to list. The NHL keeps the full editor; the other leagues are list-only for now.">League <select id="league"></select></label></div><div id="tcmpTray" class="filters" style="display:none" title="Side-by-side comparison of 2 to 4 teams of the selected league: add teams with the Compare button on their page, then press Compare."><span class="flabel" title="Side-by-side comparison of 2 to 4 teams (stays inside the selected league)">Compare</span><span id="tcmpChips" style="display:flex;gap:6px;flex-wrap:wrap"></span><button id="tcmpGo" disabled>Compare (0)</button><button id="tcmpClear" title="Remove all teams from the compare tray">Clear</button></div><div id="teamList"><div class="hint">Load a roster to begin.</div></div><div class="hint">Dressed = skaters / goalies in the game lineup (should be 18 / 2).</div></section>
   <section class="panel" id="teamDetail"><div class="hint">Select a team.</div></section>
 </main>
 <div class="log" id="log"></div>
@@ -176,4 +182,5 @@
 <script src="static/js/portraits.js"></script>
 <script src="static/js/lines.js"></script>
 <script src="static/js/tools.js"></script>
+<script src="static/js/compare.js"></script>
 </body></html>

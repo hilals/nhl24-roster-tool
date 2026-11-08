@@ -138,3 +138,44 @@ header .pill{white-space:nowrap;flex:none}
 .hmark{font-size:10px;color:var(--mute);margin-left:3px}
 .row.club{grid-template-columns:1fr 96px 34px 28px 112px 46px 34px}
 .row.club .c{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* issue #25: compare tray, X-Factor chips and the side-by-side table */
+#cmpTray{background:var(--panel2);flex-wrap:wrap}
+.cmpchip{display:inline-flex;align-items:center;gap:5px;padding:2px 4px 2px 10px;background:var(--panel);border:1px solid var(--line);white-space:nowrap}
+.cmpchip b{font-weight:600}
+button.cmpx{width:18px;height:18px;min-width:18px;padding:0;border-radius:99px;border:1px solid var(--line);background:var(--panel2);color:var(--mute);font-size:12px;line-height:1;flex:none;transition:none}
+button.cmpx:hover:not(:disabled){border-color:var(--bad);color:var(--bad);background:var(--panel2)}
+.na{color:var(--mute)}
+.xfchip{display:inline-block;margin:1px 4px 1px 0;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line);background:var(--panel2);cursor:help;white-space:nowrap}
+.xfchip.gold{color:var(--gold);border-color:color-mix(in srgb,var(--gold) 50%,transparent)}
+.xfchip.silver{color:var(--mute)}
+.cmptbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+.cmptbl th,.cmptbl td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.cmptbl thead th{background:var(--panel2)}
+.cmptbl thead th:first-child{background:transparent}
+.cmptbl td:first-child{width:170px;min-width:130px;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+.cmptbl thead th{font-weight:400}
+.cmptbl thead th b{font-size:14px}
+.cmptbl small{color:var(--mute);font-weight:400}
+.cmptbl tr.cmpdiff td{background:color-mix(in srgb,var(--warn) 13%,transparent)}
+/* issue #25: printing a compare view. Forces the light theme (a dark print
+   comes out as black boxes), hides everything except the pane holding the
+   table, and uses opaque tints so the output does not depend on the
+   "background graphics" print option. The inactive tab's pane is already
+   display:none via inline styles from showTab(), so it never prints. */
+@media print{
+  @page{margin:14mm}
+  :root{--bg:#fff;--panel:#fff;--panel2:#f2f4f8;--ink:#14181f;--mute:#5c6470;--line:#b9c0cc;--accent:#1f6feb;--accent-ink:#fff;--warn:#b54708;--warnbg:#fff4e5;--ok:#067647;--okbg:#e7f6ee;--bad:#b42318;--badbg:#fdecea;--gold:#b7791f;--shadow:none}
+  body{background:#fff}
+  header,#msg,#log,#copyPanel,#setup,#modal,#splitter{display:none!important}
+  /* keep each main's own display (the inactive tab's main is display:none via
+     inline styles from showTab()); collapse the grid to one column so the
+     surviving pane spans the page */
+  main{grid-template-columns:1fr!important;padding:0}
+  #teamsMain{grid-template-columns:1fr!important;padding:0}
+  #lsec,#teamsMain>section:first-of-type,#toolsMain{display:none!important}
+  #detail,#teamDetail{display:block!important;border:none;padding:8px}
+  .bar,button{display:none!important}
+  .xfchip{background:var(--panel2)}
+  .cmptbl tr.cmpdiff td{background:#fdf3e7}
+  .cmptbl tr{page-break-inside:avoid}
+}
