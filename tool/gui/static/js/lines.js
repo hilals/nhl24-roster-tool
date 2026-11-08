@@ -37,8 +37,8 @@ async function doMoveTo(){const p=CUR;   // issue #13: move to any team of any p
     try{opDone(await api('/api/move',{id:p.id,target}))}catch(e){say(e.message,'err')}};
   fill();
 }
-async function openLines(tri){
-  try{const r=await api('/api/lines/'+tri);const by=g=>r.players.filter(p=>p.group===g).sort((a,b)=>b.ovr-a.ovr);
+async function openLines(teamId,name=''){   // issue #10: teamId = an NHL tri code or a team number of any line-editable league
+  try{const r=await api('/api/lines/'+teamId);const by=g=>r.players.filter(p=>p.group===g).sort((a,b)=>b.ovr-a.ovr);
     const PL={};r.players.forEach(p=>PL[p.id]=p);
     const sel=(g,i,lab,def)=>`<label>${lab}<select class="ls" data-g="${g}">${by(g).map(p=>`<option value="${p.id}"${p.id===def?' selected':''}>${esc(p.name)} (${p.pos} ${p.hand} ${p.ovr})</option>`).join('')}</select></label>`;
     let F='';for(let k=0;k<4;k++)['LW','C','RW'].forEach((pp,j)=>F+=sel('F',k,`Line ${k+1} · ${pp}`,r.default.F[3*k+j]));
@@ -46,7 +46,7 @@ async function openLines(tri){
     const Gg=sel('G',0,'Starter',r.default.G[0])+sel('G',1,'Backup',r.default.G[1]);
     const SP=(r.modes||[]).map(md=>`<details class="spd" style="margin:.4em 0"><summary style="cursor:pointer">${esc(md.label)}</summary><div class="lg">${md.slots.map((sl,j)=>`<label>${esc(sl)}<select class="sp" data-m="${md.key}" data-j="${j}" data-cur="${md.values[j]==null?'':md.values[j]}"></select></label>`).join('')}</div></details>`).join('');
     const note=r.real_lines?'Everything below is read from the roster, in the same order the game shows. Each pick goes into exactly that slot. A player keeps his power-play, penalty-kill and extra roles when he changes line; a player who stops dressing hands his roles to whoever takes his even-strength spot. Everyone not picked becomes a scratch.':'<b style="color:#e66">Warning: this team\'s line slots could not be read'+(r.lines_problem?' ('+esc(r.lines_problem)+')':'')+', so the order below is only a guess and power-play / penalty-kill lines cannot be edited. Pressing Set lines re-deals the slots by a statistical rule that may not match what the game shows, and can undo lines you set in game.</b> Everyone not picked becomes a scratch.';
-    modal(`<h3 style="margin-top:0">${tri} lines</h3><div class="sub">${note}</div>
+    modal(`<h3 style="margin-top:0">${esc(name||teamId)} lines</h3><div class="sub">${note}</div>
       <h3>Forwards</h3><div class="lg">${F}</div><h3>Defence (3 pairs)</h3><div class="lg lg2">${D}</div><h3>Goalies</h3><div class="lg">${Gg}</div>
       ${r.modes?`<h3>Power play, penalty kill and extra lines</h3><div class="sub">Open a section to change it. Only the 20 players picked above can be used. A slot left on "(replacement takes over)" goes to whoever takes over the even-strength spot of the player who held it.</div>${SP}`:''}
       <div class="bar"><button class="primary" id="lgo" title="Apply the lines chosen above">Set lines</button><button id="mc">Cancel</button></div>`);
@@ -57,7 +57,14 @@ async function openLines(tri){
     document.querySelectorAll('select.sp').forEach(s=>s.onchange=()=>{s.dataset.cur=s.value});
     document.querySelectorAll('.ls').forEach(s=>s.onchange=fillSp);fillSp();
     $('#mc').onclick=closeModal;
+    if(r.league&&r.league!=='nhl'){   // issue #10: the Auto-fill button is for the non-NHL leagues; the NHL modal keeps its pre-issue-10 layout
+      const b=document.createElement('button');b.id='lauto';b.textContent='Auto-fill by overall';
+      b.title='Set every slot to the best available player by overall and position, ignoring the team\'s current lines';
+      $('#lgo').insertAdjacentElement('beforebegin',b);
+      b.onclick=()=>{for(const gk of['F','D','G'])[...document.querySelectorAll('.ls[data-g="'+gk+'"]')].forEach((s,j)=>{
+        const v=r.auto[gk][j];if(v==null)return;const opt=[...s.options].find(o=>+o.value===+v);if(opt)s.value=String(v)});fillSp()};
+    }
     $('#lgo').onclick=async()=>{const g=k=>[...document.querySelectorAll('.ls[data-g="'+k+'"]')].map(s=>+s.value);
       const special={};document.querySelectorAll('select.sp').forEach(s=>{(special[s.dataset.m]=special[s.dataset.m]||[])[+s.dataset.j]=s.value===''?null:+s.value});
-      try{closeModal();opDone(await api('/api/lines/'+tri,{F:g('F'),D:g('D'),G:g('G'),special:r.modes?special:undefined}))}catch(e){say(e.message,'err')}}
+      try{closeModal();opDone(await api('/api/lines/'+teamId,{F:g('F'),D:g('D'),G:g('G'),special:r.modes?special:undefined}))}catch(e){say(e.message,'err')}}
   }catch(e){say(e.message,'err')}}

@@ -182,7 +182,7 @@
     <div class="kv"><div>Tool version</div><div><code id="helpVer">…</code></div></div>
     <h4>What the tool does</h4>
     <div class="sub"><b>Players tab:</b> search and filter every player in the save, edit overall / role / potential / X-Factors / attributes / portrait, trade or replace players, and revert a single player's edits.
-    <b>Teams tab:</b> NHL teams get the full editor — roster rows, dressed flags, lines and special teams; the other leagues (AHL, ECHL, CHL, European and national teams) are listed for now.
+    <b>Teams tab:</b> NHL teams get the full editor — roster rows, dressed flags, lines and special teams; the other own-league teams (AHL, ECHL, CHL, European leagues) also get the lines editor, and the remaining leagues (classic / legends blocks, national teams and some test leagues) are listed read-only.
     <b>Tools tab:</b> check against the real NHL rosters, sync lines from Daily Faceoff, fix lines and leftover players, create players, export / import CSV, share a roster zip, set the game folder — and this page.</div>
     <h4>Glossary</h4>
     <div class="kv">
@@ -210,7 +210,7 @@
   </div>
 </main>
 <main id="teamsMain">
-  <section class="panel"><div id="leagueBar"><label class="hl" title="Which league to list. The NHL keeps the full editor; the other leagues are list-only for now.">League <select id="league"></select></label></div><div id="tcmpTray" class="filters" style="display:none" title="Side-by-side comparison of 2 to 4 teams of the selected league: add teams with the Compare button on their page, then press Compare."><span class="flabel" title="Side-by-side comparison of 2 to 4 teams (stays inside the selected league)">Compare</span><span id="tcmpChips" style="display:flex;gap:6px;flex-wrap:wrap"></span><button id="tcmpGo" disabled>Compare (0)</button><button id="tcmpClear" title="Remove all teams from the compare tray">Clear</button></div><div id="teamList"><div class="hint">Load a roster to begin.</div></div><div class="hint">Dressed = skaters / goalies in the game lineup (should be 18 / 2).</div></section>
+  <section class="panel"><div id="leagueBar"><label class="hl" title="Which league to list. The NHL keeps the full editor; the other leagues are list-only, except the ones whose lines can be edited (AHL, ECHL, CHL and the European leagues).">League <select id="league"></select></label></div><div id="tcmpTray" class="filters" style="display:none" title="Side-by-side comparison of 2 to 4 teams of the selected league: add teams with the Compare button on their page, then press Compare."><span class="flabel" title="Side-by-side comparison of 2 to 4 teams (stays inside the selected league)">Compare</span><span id="tcmpChips" style="display:flex;gap:6px;flex-wrap:wrap"></span><button id="tcmpGo" disabled>Compare (0)</button><button id="tcmpClear" title="Remove all teams from the compare tray">Clear</button></div><div id="teamList"><div class="hint">Load a roster to begin.</div></div><div class="hint">Dressed = skaters / goalies in the game lineup (should be 18 / 2).</div></section>
   <section class="panel" id="teamDetail"><div class="hint">Select a team.</div></section>
 </main>
 <div class="log" id="log"></div>

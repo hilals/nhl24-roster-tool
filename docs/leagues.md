@@ -178,6 +178,17 @@ scattered through the code:
   test slot (RC5/RC6) until the game refuses another dressed player and record the count per
   league (in-game experiment, open question).
 
+**Line writes are restricted to the 14 `roster_rules` leagues (issue #10).** The lines editor
+(`tool/gui/ops/lines.py`, `resolve_team`) only opens and saves lines for leagues that carry
+`roster_rules`: the cross-held `classic`/`national` blocks hold roster rows that belong to
+other teams' players (the tool must not re-deal them — the same reason they are rule-less
+above), and the unplayable `chel`/`circuit`/`circuit_9` leagues have no usable roster. All
+other league/team numbers are rejected with a named error before anything is written (both
+opening the editor and saving), and the UI shows the reason instead of an **Edit lines**
+button. There is no per-league slot difference to document: the #51 spike measured the 20-slot
+layout identical across every line-editable league, so one column map (`tool/slotmap.py`)
+drives them all.
+
 Edge cases: an "empty roster row" is a team row on which no own player sits (on the team page:
 no player of that team; in the league listing: no player of that league — so a cross-held row
 counts as empty for the listing). On the base saves this only affects `swedish_2nd` numbers
