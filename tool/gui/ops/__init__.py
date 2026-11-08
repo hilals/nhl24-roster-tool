@@ -1,7 +1,7 @@
 """Structural + bulk operations for the roster GUI (Stage 2.2 trade / 2.3 replace + create / 2.4 lines / 3.2 CSV / real-roster check).
 All of them work on the open Model in memory (like edits); nothing is written until Save. Discard reloads the slot from disk."""
-import os, sys, io, csv, json, time, collections
-TOOL = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import os, sys, io, csv, collections
+TOOL = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 sys.path.insert(0, TOOL); sys.path.insert(0, os.path.join(TOOL, '..', 'data'))
 import sync, lineup, eaattr, model
 G_ = lineup.group
@@ -9,7 +9,6 @@ G_ = lineup.group
 def _label(m, i): return '%s %s' % m.names[i]
 def _mark(m, ids, who, what):
     m.edited.update(ids); m.log.append((ids[0], who, what)); m.d._maps = None
-    for i in ids: m.sidx_touch(i)   # issue #34: the edited flag of every marked player changed
 
 def _team_of(m, i):
     t = m.d.player_get(i, 'dXSB')
@@ -28,7 +27,6 @@ def trade(m, a, b):
     lineup.swap_rows(tma, a, b)
     na, nb = m.summary(a), m.summary(b)
     _mark(m, [a, b], 'Trade', f'{_label(m, a)} <-> {_label(m, b)}')
-    m.sidx_structural()   # issue #34: both players changed team/league/club
     return f'{_label(m, a)} is now with {na["team"] or na.get("club")}, {_label(m, b)} with {nb["team"] or nb.get("club")}. Each took the other\'s line spot.'
 
 def replace(m, out, inn):
@@ -44,7 +42,6 @@ def replace(m, out, inn):
     else:
         lineup.remap_in(tm, inn, out, parent=par); how = f'{_label(m, out)} is now a free agent'
     _mark(m, [inn, out], 'Replace', f'{_label(m, inn)} in, {_label(m, out)} out')
-    m.sidx_structural()   # issue #34: inn takes out's team, out moves or is released
     return f'{_label(m, inn)} took the roster row; {how}.'
 
 _ctx = {}
@@ -94,7 +91,6 @@ def create(m, spec):
         m.edit(newp, {'ovr': ovr, 'attrs': {kk: max(1, min(99, vv + dl)) for kk, vv in det['attrs'].items()}, 'role': role, 'pot': pot})
     m.names[newp] = (first, last)
     _mark(m, [newp, out], 'Create', f'{first} {last} created, {_label(m, out)} released')
-    m.sidx_structural()   # issue #34: a new player record exists and out changed team
     return newp, f'{first} {last} created (#{num}); {_label(m, out)} is now a free agent.'
 
 def create_free_agent(m, spec):
@@ -125,7 +121,6 @@ def create_free_agent(m, spec):
     if pot: ch['pot'] = pot
     m.edit(newp, ch); m.names[newp] = (first, last)
     _mark(m, [newp], 'Create', f'{first} {last} created as a free agent')
-    m.sidx_structural()   # issue #34: a new player record exists
     return newp, f'{first} {last} created as a free agent (#{num}). Put him on a team with Trade / Replace on his player page.'
 
 SLOT_LABELS = {
@@ -469,7 +464,6 @@ def release(m, i):
     par = d.player_get(i, 'dbBW') if t > 32 else None
     lineup.remap_in(tm, x, i, parent=par)
     _mark(m, [x, i], 'Release', f'{_label(m, i)} released, {_label(m, x)} takes the row')
-    m.sidx_structural()   # issue #34: i becomes a free agent, x changes team
     return f'{_label(m, i)} is now a free agent. {_label(m, x)} (a spare free agent, {m.summary(x).get("pos")} {m.summary(x).get("ovr")}) took the roster row.'
 
 def autofix(m, tri=None):
@@ -505,149 +499,9 @@ def park(m, apply=False):
     _, info = real_rosters(True)
     log.append('NHL rosters: ' + ('downloaded just now' if info['source'] == 'live' else 'WARNING - ' + info['warning']))
     moved, pf = roster_review.run(m, not apply, lambda *a: log.append(' '.join(str(x) for x in a)))
-    if apply: m.sidx_structural()   # issue #34: only a non-dry run moves players between teams
     keep = [_park_text(l) for l in log if not l.startswith('affiliates') and not l.startswith('moved ')]
     return {'moved': moved, 'parent_fixes': pf, 'lines': keep, 'applied': bool(apply)}
-# ---- bulk edit (issue #24): one change applied to many selected players
-# Each op is one journal entry (the server wraps this in jop). A problem with
-# one player never aborts the rest: failures are collected and reported.
-BULK_OPS = ('attr_set', 'attr_add', 'xf_set', 'hand', 'move_team', 'portrait_reset')
-BULK_ATTRS = set(model.SKATER_ATTRS) | set(model.GOALIE_ATTRS)
 
-def _rows_any(m, i):
-    """All active roster rows (any team) of player i, via the same wBIz -> ZBac -> eGlu
-    chain d.roster_row uses (rostermod.py), which only looks at the player's current team."""
-    d = m.d; w2k, k2rows = d.maps()
-    out = []
-    for k in w2k.get(d.player_get(i, 'wBIz'), []):
-        out += [r for r in k2rows.get(k, []) if d.get(d.E, d.ef, r, 'toWX') > 0]
-    return out
-
-def _tname(d, t):
-    return sync.TEAM_NAME.get(t - 1, 'team %d' % t) if t else 'no team'
-
-def _bulk_move(m, ids, t):
-    """Move each player to NHL team number t (1-32). A player who already has a row on t
-    just gets his player record pointed there; a player with a row on his own team swaps
-    rows with the best same-position candidate on t (exact position first, then nearest
-    overall - the candidate rule of apply_moves); a free agent takes a candidate's row
-    (lineup.remap_in), who is released. A player whose rows and player record disagree is
-    skipped with a hint to run "Fix roster problems" first."""
-    d = m.d; tm = lineup.Team(m, t - 1)
-    summ = [m.summary(p) for p in range(d.P.n)]
-    cands = {}                                     # position group -> [(pos, ovr, player)]
-    for p in range(d.P.n):
-        if not m.names[p][1] or d.player_get(p, 'dXSB') != t or tm.row_of(p, t - 1) is None: continue
-        cands.setdefault(G_(summ[p]['pos']), []).append((summ[p]['pos'], summ[p].get('ovr', 0), p))
-    moved, failed = [], []
-    for i in ids:
-        i = int(i); lab = _label(m, i); s = summ[i]
-        cur = d.player_get(i, 'dXSB')
-        if cur == t: moved.append(lab + ': already on ' + sync.TEAM_NAME[t - 1]); continue
-        if s['pos'] == '?': failed.append(lab + ': unknown position; fix his player type first'); continue
-        pool = cands.get(G_(s['pos']), [])
-        ranked = sorted((0 if cp == s['pos'] else 1, abs(co - s.get('ovr', 0)), p) for cp, co, p in pool)
-        if not ranked:
-            failed.append('%s: no same-position player with a roster spot on %s to take one from' % (lab, sync.TEAM_NAME[t - 1]))
-            continue
-        rs = _rows_any(m, i)
-        tms = {d.get(d.E, d.ef, r, 'dXSB') + 1 for r in rs}
-        try:
-            if t in tms:
-                d.player_put(i, 'dXSB', t); d.player_put(i, 'dbBW', t)
-                how = 'his roster row was already there; only the player record was out of line'
-            elif not rs:
-                lineup.remap_in(tm, i, ranked[0][2])
-                how = _label(m, ranked[0][2]) + ' was released to make room'
-            elif cur in tms:
-                lineup.swap_rows(tm, ranked[0][2], i)
-                how = 'roster row swapped with ' + _label(m, ranked[0][2])
-            else:
-                raise ValueError('his roster rows are on %s but his player record says %s; run "Fix roster problems" first'
-                                 % (', '.join(sorted(_tname(d, x) for x in tms)), _tname(d, cur)))
-        except Exception as e:
-            failed.append('%s: %s' % (lab, e)); continue
-        d._maps = None
-        moved.append('%s -> %s. %s' % (lab, sync.TEAM_NAME[t - 1], how))
-    return moved, failed
-
-def bulk_edit(m, op, ids, params=None):
-    """Apply one change to many players at once (issue #24). Nothing is saved until the
-    user saves; the server records the whole call as one journal entry, so one Undo
-    undoes the whole batch. Returns counts/lists plus a human 'message' (the journal label)."""
-    params = params or {}
-    if op not in BULK_OPS: raise ValueError('unknown bulk op: ' + op)
-    ids = [int(x) for x in dict.fromkeys(ids)]      # dedupe, keep order
-    if not ids: raise ValueError('select at least one player first')
-    d = m.d
-    applied, failed, skipped, lines = [], [], [], []
-    clamped = 0
-    if op in ('attr_set', 'attr_add'):
-        attr = params['attr']; val = int(params['value'])
-        for i in ids:
-            lab = _label(m, i)
-            try:
-                if op == 'attr_set':
-                    m.edit(i, {'attrs': {attr: val}})
-                else:
-                    kind, r = m.rows(i)
-                    if not kind: raise ValueError('player has no rating row')
-                    T, f = m.table(kind)
-                    cols = model.eaattr.GOALIE if kind == 'G' else model.eaattr.SKATER
-                    if attr not in cols:
-                        raise ValueError('unknown attribute ' + attr)
-                    want = m.g(kind, r, cols[attr]) + val   # table field maps are keyed by tag, not name
-                    cv = min(99, max(1, want))
-                    if cv != want: clamped += 1
-                    m.edit(i, {'attrs': {attr: cv}})
-                applied.append(lab); lines.append(lab)
-            except ValueError as e:
-                failed.append('%s: %s' % (lab, e))
-        if op == 'attr_set':
-            what = 'set %s to %d' % (attr, val)
-        else:
-            what = ('%s %s' % (('+%d' % val) if val >= 0 else str(val), attr))
-    elif op == 'xf_set':
-        xf = int(params['xf'])
-        for i in ids:
-            lab = _label(m, i)
-            try:
-                kind, r = m.rows(i)
-                if not kind: raise ValueError('player has no rating row')
-                T, f = m.table(kind)
-                sil = [d.get(T, f, r, c) for c in (model.GOALIE_SILVER if kind == 'G' else model.SKATER_SILVER)]
-                m.edit(i, {'xf': {'gold': xf, 'silver': sil}})   # silver is passed back unchanged
-                applied.append(lab); lines.append(lab)
-            except ValueError as e:
-                failed.append('%s: %s' % (lab, e))
-        what = 'set X-Factor %s' % (xf if xf else 'none')
-    elif op == 'hand':
-        v = 1 if params['hand'] == 'R' else 0
-        for i in ids:
-            d.player_put(i, 'GRkp', v)      # 1 = right-handed (same field the #34 search index reads)
-            m.edited.add(i); m.sidx_touch(i)
-            applied.append(_label(m, i)); lines.append(_label(m, i))
-        what = 'set %s-handed' % ('Right' if v == 1 else 'Left')
-    elif op == 'move_team':
-        t = int(params['team'])
-        moved, failed = _bulk_move(m, ids, t)
-        lines = moved; applied = [l.split(' -> ')[0] for l in moved]
-        if moved: m.sidx_structural()
-        what = 'move to ' + sync.TEAM_NAME.get(t - 1, 'team %d' % t)
-    else:  # portrait_reset
-        for i in ids:
-            lab = _label(m, i)
-            try:
-                portrait_remove(m, i)       # backs the file up, then empties it (game shows the grey placeholder)
-                applied.append(lab); lines.append(lab)
-            except ValueError as e:
-                skipped.append('%s (%s)' % (lab, e))
-        what = 'reset portraits'
-    msg = '%s for %d player(s)' % (what, len(applied))
-    if clamped: msg += ' (%d clamped to the 1-99 range)' % clamped
-    if skipped: msg += '; %d skipped' % len(skipped)
-    if failed: msg += '; %d could not be done' % len(failed)
-    return {'applied': len(applied), 'clamped': clamped, 'lines': lines, 'skipped': skipped, 'failed': failed, 'message': msg}
 
 # ---------------- player portraits (user/portrait_override/<wBIz>.dds, read by the patched emulator)
 import base64, shutil, time
@@ -669,14 +523,11 @@ def _backup_portrait(w):
         os.makedirs(os.path.join(model.PORT_DIR, 'backup'), exist_ok=True)
         shutil.move(f, os.path.join(model.PORT_DIR, 'backup', f'{w}_{time.strftime("%Y%m%d_%H%M%S")}.dds'))
 
-def _validate_portrait_dds(data):
+def portrait_set(m, i, dds_b64, png_b64=None):
+    data = base64.b64decode(dds_b64); w = _pid(m, i)
     import struct
     if len(data) != 233392 or data[:4] != b'DDS ' or data[84:88] != b'DXT5' or struct.unpack('<II', data[12:20]) != (340, 512) or struct.unpack('<I', data[28:32])[0] != 10:
         raise ValueError('not a 512x340 DXT5 .dds with 10 mip levels')
-
-def portrait_set(m, i, dds_b64, png_b64=None):
-    data = base64.b64decode(dds_b64); w = _pid(m, i)
-    _validate_portrait_dds(data)
     os.makedirs(model.PORT_DIR, exist_ok=True); _backup_portrait(w)
     open(os.path.join(model.PORT_DIR, f'{w}.dds'), 'wb').write(data)
     if png_b64:
@@ -696,7 +547,6 @@ def portrait_set(m, i, dds_b64, png_b64=None):
                 d.put(X, xf, xi, 'vwKT', 0); d.put(X, xf, xi, 'DUUx', 0)
     if changed:
         m.edited.add(p)
-        m.sidx_touch(p)      # issue #34: the player's edited flag changed (only that field)
         return f'Portrait saved for {_label(m, p)} (id {w}). Note: player flags updated; save the roster and restart the game.'
     return f'Portrait saved for {_label(m, int(i))} (id {w}). Restart the game to see it.'
 
@@ -709,156 +559,10 @@ def portrait_remove(m, i):
     return f'Portrait removed for {_label(m, int(i))}. Restart the game.'
 
 
-# ---------------- portrait library (Tools tab, issue #27)
-
-def _lib_team(m, i):
-    """Short club label for the library: NHL tri, else the farm / Euro club name, else Free agent."""
-    t = m.team_tri(i)
-    if t: return t
-    d = m.d; t_ = d.player_get(i, 'dXSB')
-    if t_:
-        c = m.club_name(t_) or (m.club_name(d.player_get(i, 'dbBW')) if d.player_get(i, 'dbBW') else '')
-        if c: return c
-    return 'Free agent'
-
-def portrait_library(m):
-    """Read-only inventory of user/portrait_override for the library manager (issue #27).
-
-    Files are keyed by game id (wBIz); `player.id` is the row index in the open save
-    (the same index /api/portrait/<id> uses). `missing` lists created players
-    (wBIz >= 56000, the same rule as model.ensure_portrait_placeholders) without a file;
-    the game shows those as grey silhouettes.
-    """
-    d = m.d
-    have = {}
-    if model.PORT_DIR and os.path.isdir(model.PORT_DIR):
-        for n in os.listdir(model.PORT_DIR):
-            if n.endswith('.dds'):
-                w = n[:-4]
-                if w.isdigit():
-                    size = os.path.getsize(os.path.join(model.PORT_DIR, n))
-                    have[int(w)] = {'id': int(w), 'size': size, 'real': size > 128,
-                                    'preview': os.path.isfile(os.path.join(model.PORT_DIR, 'src', n[:-4] + '.png'))}
-    by_w = {}
-    for i in range(d.P.n):
-        by_w.setdefault(int(d.player_get(i, 'wBIz')), i)
-    files = []
-    for w in sorted(have):
-        e = dict(have[w])
-        i = by_w.get(w)
-        e['player'] = {'id': i, 'name': _label(m, i), 'team': _lib_team(m, i)} if i is not None else None
-        files.append(e)
-    missing = []
-    for i in range(d.P.n):
-        w = int(d.player_get(i, 'wBIz'))
-        if w >= 56000 and w not in have:
-            missing.append({'id': i, 'name': _label(m, i), 'pos': model.POS.get(d.player_get(i, 'gkKW'), '?'), 'team': _lib_team(m, i)})
-    return {'dir_ok': bool(model.PORT_DIR and os.path.isdir(model.PORT_DIR)), 'dir': model.PORT_DIR, 'files': files, 'missing': missing}
-
-def _lib_resolve(m, who, orphan=False):
-    """`who` -> (row index, game id). A player's row index by default; a raw game id when orphan=True."""
-    if orphan:
-        return None, int(who)
-    i = int(who)
-    if not (0 <= i < m.d.P.n): raise ValueError('no such player (id %d) in the open roster' % i)
-    return i, _pid(m, i)
-
-def portrait_set_file(m, id_, dds_b64, png_b64=None):
-    """Write a portrait file for a raw game id (an orphan file, issue #27). Same DXT5 check as portrait_set."""
-    data = base64.b64decode(dds_b64)
-    _validate_portrait_dds(data)
-    os.makedirs(model.PORT_DIR, exist_ok=True); _backup_portrait(id_)
-    open(os.path.join(model.PORT_DIR, f'{id_}.dds'), 'wb').write(data)
-    if png_b64:
-        os.makedirs(os.path.join(model.PORT_DIR, 'src'), exist_ok=True)
-        open(os.path.join(model.PORT_DIR, 'src', f'{id_}.png'), 'wb').write(base64.b64decode(png_b64))
-    return f'Portrait file saved for id {id_}. Restart the game to see it.'
-
-def portrait_file_remove(m, id_):
-    """Delete the portrait file of a raw game id (real files go to backup/ first, issue #27)."""
-    f = os.path.join(model.PORT_DIR, f'{id_}.dds')
-    if not os.path.isfile(f): raise ValueError('no portrait file for id %d' % id_)
-    _backup_portrait(id_)
-    if os.path.isfile(f): os.remove(f)   # a real file was just moved to backup/; an empty placeholder is deleted
-    s = os.path.join(model.PORT_DIR, 'src', f'{id_}.png')
-    if os.path.isfile(s):
-        os.makedirs(os.path.join(model.PORT_DIR, 'backup'), exist_ok=True)
-        shutil.move(s, os.path.join(model.PORT_DIR, 'backup', f'{id_}_{time.strftime("%Y%m%d_%H%M%S")}.png'))
-    return f'Portrait file for id {id_} removed. Restart the game.'
-
-def portrait_lib_remove(m, i, orphan=False):
-    """Remove of the library (issue #27): a player keeps an empty placeholder (like the
-    editor's Remove, so the emulator still tracks him); an orphan id's file is deleted."""
-    if not orphan:
-        return portrait_remove(m, i)
-    return portrait_file_remove(m, int(i))
-
-def portrait_relink(m, who, to, orphan=False):
-    """Move the portrait file of a player (row index) or an orphan game id onto player `to`
-    (row index). Any portrait `to` already has goes to backup/ first; a known-player source
-    keeps an empty placeholder behind it so the emulator still tracks him (issue #27)."""
-    si, w = _lib_resolve(m, who, orphan)
-    ti, nw = _lib_resolve(m, to, False)
-    if nw == w: raise ValueError('choose a different player')
-    src = os.path.join(model.PORT_DIR, f'{w}.dds')
-    if not os.path.isfile(src): raise ValueError('no portrait file to move for this player')
-    if os.path.getsize(src) <= 128: raise ValueError('this player has no portrait to move (only a placeholder)')
-    data = open(src, 'rb').read()
-    p = os.path.join(model.PORT_DIR, 'src', f'{w}.png')
-    pdata = open(p, 'rb').read() if os.path.isfile(p) else None
-    _backup_portrait(w); _backup_portrait(nw)
-    if os.path.isfile(src): os.remove(src)      # a real file is gone once backed up
-    tp = os.path.join(model.PORT_DIR, 'src', f'{nw}.png')
-    if os.path.isfile(tp):
-        os.makedirs(os.path.join(model.PORT_DIR, 'backup'), exist_ok=True)
-        shutil.move(tp, os.path.join(model.PORT_DIR, 'backup', f'{nw}_{time.strftime("%Y%m%d_%H%M%S")}.png'))
-    os.makedirs(model.PORT_DIR, exist_ok=True)
-    open(os.path.join(model.PORT_DIR, f'{nw}.dds'), 'wb').write(data)
-    if pdata is not None:
-        os.makedirs(os.path.join(model.PORT_DIR, 'src'), exist_ok=True)
-        open(os.path.join(model.PORT_DIR, 'src', f'{nw}.png'), 'wb').write(pdata)
-        if os.path.isfile(p): os.remove(p)
-    if not orphan:
-        open(src, 'wb').close()      # empty placeholder so the original player is still tracked
-    return f'Portrait of id {w} moved to {_label(m, ti)} (id {nw}). Restart the game.'
-
-def portrait_placeholder(m, i):
-    """Create the empty placeholder file of a player created in the editor (issue #27): the
-    game then tracks him (grey silhouette) instead of showing another player's picture."""
-    w = _pid(m, i)
-    os.makedirs(model.PORT_DIR, exist_ok=True)
-    f = os.path.join(model.PORT_DIR, f'{w}.dds')
-    if os.path.isfile(f):
-        return f'{_label(m, int(i))} already has a file (id {w}).'
-    open(f, 'wb').close()
-    return f'Created the placeholder file for {_label(m, int(i))} (id {w}); the game will show the silhouette until a picture is saved. Restart the game.'
-
-def portrait_match(m, names):
-    """Match file names (or "Last, First" / "First Last" strings) against players of the open
-    save for bulk import (issue #27): case / punctuation / number insensitive. Returns
-    {name: player or None}."""
-    import re
-    def norm(s):
-        s = re.sub(r'\d+', '', s.lower())
-        s = re.sub(r'[^a-z]+', ' ', s)
-        return re.sub(r'\s+', ' ', s).strip()
-    cands = {}
-    for i in range(m.d.P.n):
-        first, last = m.names[i]
-        for key in (norm(last + ' ' + first), norm(first + ' ' + last)):
-            cands.setdefault(key, i)
-    out = {}
-    for name in names:
-        stem = os.path.splitext(os.path.basename(str(name)))[0]
-        i = cands.get(norm(stem))
-        out[name] = {'id': i, 'name': _label(m, i), 'team': _lib_team(m, i)} if i is not None else None
-    return out
-
-
 # ---------------- Daily Faceoff sync
 def dfo_preview(m, refresh=True):
     """Download the Daily Faceoff lines (or use the saved copy) and work out what each team would look like. Changes nothing."""
-    from sources import dailyfaceoff as dfosync
+    import dfosync
     data, info = dfosync.fetch_all(refresh); plans = dfosync.plan_all(m, data); m._dfo_plans = plans
     teams = []
     for tri in sorted(plans):
@@ -946,319 +650,3 @@ def export_package(m, title=''):
         z.writestr(name + '/install-roster.bat', '@echo off\r\npowershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install-roster.ps1"\r\npause\r\n')
         z.writestr(name + '/INSTALL.txt', _INSTALL_TXT.replace('__SRC__', m.slot).replace('__TITLE__', label).replace('\n', '\r\n'))
     return name + '.zip', buf.getvalue()
-
-
-# ---------------------------------------------------------------------------
-# Roster patch export / import (issue #26, plan item 26)
-#
-# A .nhlpatch.json carries the changes the user made since load (or the last
-# save) - card edits, new players, releases - identified by a stable key
-# (name + birth year, team as a soft hint) and containing NO database rows,
-# offsets, portraits or ratings copied from EA: only the fields the user
-# actually changed (read from the #23 journal) plus the players they created.
-# A patch made on one save applies to another save with the same players and
-# reports a conflict otherwise.
-#
-# Deliberately NOT in a patch: line sets (entangled with the still-blocked
-# line-slot work, #10/#11/#13) and team moves (a roster-row bookkeeping
-# operation). Both stay in the tool itself; export reports them as skipped.
-
-PATCH_FORMAT = 'nhlpatch/1'
-
-
-def _key(m, i):
-    first, last = m.names[i]
-    return (first.lower(), last.lower(), m.detail(i)['bio']['birth_year'])
-
-
-def _ch_from_fields(m, entry, player_i):
-    """Group a journal entry's rating-table notes into the ch dict model.edit()
-    understands ({ovr, role, pot, attrs, xf}). P-row (moves) and roster (lines)
-    notes are ignored - a patch record is a card edit, a create or a release.
-    Only the card fields the user changed are returned; hidden ratings (which
-    follow the card delta) are left for the target's edit() to re-derive."""
-    rating = {m.sk.T.tag: 'S', m.G.tag: 'G'}
-    kind = next((rating[f['table']] for f in entry['fields'] if f['table'] in rating), None)
-    if kind is None:
-        return {}
-    cols = eaattr.GOALIE if kind == 'G' else eaattr.SKATER
-    tag2name = {c: k for k, c in cols.items()}
-    hidden = set(eaattr.GOALIE_HIDDEN if kind == 'G' else eaattr.SKATER_HIDDEN)
-    ch = {'attrs': {}, 'xf': None}
-    for f in entry['fields']:
-        if rating.get(f['table']) != kind:
-            continue
-        t = f['field']
-        if t in hidden:
-            continue
-        if t == 'hFLF':
-            ch['ovr'] = int(f['new'])
-        elif t == 'QoMA':
-            ch['role'] = int(f['new'])
-        elif t == 'mBef':
-            ch['pot'] = model.pot_tag(f['new'])
-        elif t == 'JGFa':
-            # any X-Factor touch means the user re-set the abilities: carry the
-            # player's full current set (gold + silver), not just the changed slots
-            ch['xf'] = m.detail(player_i)['xf']
-        elif t in tag2name:
-            ch['attrs'][tag2name[t]] = int(f['new'])
-    for k in ('attrs', 'xf'):
-        if not ch[k]:
-            del ch[k]
-    return ch
-
-
-def _create_spec(m, i):
-    """Rebuild the create() / create_free_agent() spec from a created player's
-    card, so the same player can be re-created on another save."""
-    d = m.d
-    first, last = m.names[i]
-    s = m.summary(i); det = m.detail(i); bio = det['bio']
-    spec = {'first': first, 'last': last, 'pos': model.POS.get(d.player_get(i, 'gkKW'), 'C'),
-            'dob': '%d-01-01' % bio['birth_year'], 'number': bio['number'],
-            'ovr': s['ovr'], 'role': s['role'], 'pot': s['pot']}
-    yw = d.player_get(i, 'YKzW')
-    if yw != 255:
-        spec.update({'draft_year': yw + 1900, 'draft_pick': bio['draft_pick'], 'draft_round': bio['draft_round']})
-        dt = d.player_get(i, 'vgWu')
-        if 1 <= dt <= 32:
-            spec['draft_team'] = sync.TEAM_NAME.get(dt - 1)
-    return spec
-
-
-def _released_player(m, entry):
-    """The player a release entry took off the roster: the P-row note whose dXSB
-    went to 0. The player who took the row keeps a non-zero dXSB, so only the
-    released one matches."""
-    d = m.d
-    for f in entry['fields']:
-        if f['table'] == 'ubPc' and f['field'] == 'dXSB' and int(f['new']) == 0:
-            return f['row']
-    return None
-
-
-def export_patch(m):
-    """The .nhlpatch.json for the open roster: card edits, new players and
-    releases from the journal. Line sets and team moves are reported as skipped,
-    not exported."""
-    if m is None:
-        raise ValueError('load a roster first')
-    bykey = {}; order = []; skipped_lines = []; skipped_moves = []
-    for e in m.journal.entries:
-        kind = (e.get('kind') or '').lower()
-        if kind == 'lines' or kind.startswith('lines '):
-            if e.get('label'):
-                skipped_lines.append(e['label'])
-            continue
-        if kind == 'release':
-            rel = _released_player(m, e)
-            if rel is None:
-                continue
-            k = _key(m, rel)
-            if k in bykey:
-                continue
-            bykey[k] = {'op': 'release', 'name': {'first': m.names[rel][0], 'last': m.names[rel][1]},
-                        'birth_year': k[2], 'team': m.team_tri(rel) or None}
-            order.append(k)
-            continue
-        players = e.get('players', [])
-        if not players:
-            continue
-        head = players[0]
-        if kind == 'create':
-            k = _key(m, head)
-            if k in bykey:
-                continue
-            bykey[k] = {'op': 'create', 'name': {'first': m.names[head][0], 'last': m.names[head][1]},
-                        'birth_year': k[2], 'team': m.team_tri(head) or None, 'spec': _create_spec(m, head)}
-            order.append(k)
-            continue
-        # an edit (or any other kind that touched card fields)
-        ch = _ch_from_fields(m, e, head)
-        if not ch:
-            if e.get('label'):
-                skipped_moves.append(e['label'])
-            continue
-        k = _key(m, head)
-        rec = bykey.get(k)
-        if rec is None:
-            rec = {'op': 'edit', 'name': {'first': m.names[head][0], 'last': m.names[head][1]},
-                   'birth_year': k[2], 'team': m.team_tri(head) or None, 'changes': {}}
-            bykey[k] = rec; order.append(k)
-        for field in ('ovr', 'role', 'pot'):
-            if field in ch:
-                rec['changes'][field] = ch[field]
-        for a, v in ch.get('attrs', {}).items():
-            rec['changes'].setdefault('attrs', {})[a] = v
-        if 'xf' in ch:
-            rec['changes']['xf'] = ch['xf']
-        if not rec['changes'].get('attrs'):
-            rec['changes'].pop('attrs', None)
-    skipped = {}
-    if skipped_lines:
-        skipped['lines'] = skipped_lines
-    if skipped_moves:
-        skipped['moves'] = skipped_moves
-    return {'format': PATCH_FORMAT, 'created': time.strftime('%Y-%m-%d %H:%M:%S'),
-            'source': {'save': m.slot, 'label': model.slot_label(m.slot)},
-            'players': [bykey[k] for k in order], 'lines': None, **({'skipped': skipped} if skipped else {})}
-
-
-def _validate_patch(patch):
-    """Normalise a .nhlpatch.json (a dict with a 'players' list, or a bare list
-    of records) into a list of record dicts. Raises ValueError on a bad format."""
-    if isinstance(patch, str):
-        patch = json.loads(patch)
-    if isinstance(patch, dict):
-        if patch.get('format') not in (None, PATCH_FORMAT):
-            raise ValueError('unknown patch format %r (this tool writes %s)' % (patch.get('format'), PATCH_FORMAT))
-        recs = patch.get('players')
-    else:
-        recs = patch
-    if not isinstance(recs, list):
-        raise ValueError('a patch is a list of player records (or an object with a "players" list)')
-    out = []
-    for i, r in enumerate(recs):
-        if not isinstance(r, dict) or r.get('op') not in ('edit', 'create', 'release') or not r.get('name'):
-            raise ValueError('record %d is not a valid edit / create / release record' % i)
-        nm = r['name']
-        if not nm.get('first') or not nm.get('last'):
-            raise ValueError('record %d is missing a first or last name' % i)
-        out.append(r)
-    return out
-
-
-def _find(m, first, last, birth_year):
-    """Players on this save whose name matches and (if a birth year is given)
-    whose year matches too."""
-    first = first.lower(); last = last.lower()
-    out = []
-    for i in range(m.d.P.n):
-        f, l = m.names[i]
-        if not l and not f:
-            continue
-        if f.lower() != first or l.lower() != last:
-            continue
-        if birth_year and m.d.player_get(i, 'qFnd') + 1900 != birth_year:
-            continue
-        out.append(i)
-    return out
-
-
-def _summ(m, i):
-    s = m.summary(i)
-    return {'name': _label(m, i), 'team': s['team'] or 'FA', 'pos': s['pos'], 'ovr': s.get('ovr')}
-
-
-def _on_nhl_roster(m, i):
-    """True when the player holds a roster row on an NHL team (the precondition
-    release() needs to hand the row to a spare free agent)."""
-    d = m.d
-    if not 1 <= d.player_get(i, 'dXSB') <= 32:
-        return False
-    return any(d.get(d.E, d.ef, r, 'toWX') > 0 for r in d.roster_row(i))
-
-
-def _resolve(m, patch):
-    """Match each patch record against this save. Returns one entry per record:
-    the record plus status (ok | conflict), reason, warnings and the matched
-    player (target for apply). Nothing is written."""
-    out = []
-    for r in _validate_patch(patch):
-        nm = (r['name']['first'], r['name']['last'])
-        cands = _find(m, nm[0], nm[1], r.get('birth_year'))
-        base = {'record': r, 'name': _label_by_name(nm)}
-        if r['op'] == 'create':
-            if cands:
-                base.update(status='conflict', reason='a player named %s already exists on this save' % nm[1],
-                            matches=[_summ(m, i) for i in cands])
-            else:
-                base.update(status='ok', reason='will be created as a free agent')
-        elif not cands:
-            base.update(status='conflict', reason='player not found on this save')
-        elif len(cands) > 1:
-            base.update(status='conflict', reason='%d players match that name' % len(cands),
-                        matches=[_summ(m, i) for i in cands])
-        else:
-            i = cands[0]
-            if r['op'] == 'release' and not _on_nhl_roster(m, i):
-                base.update(status='conflict', reason='not on an NHL roster here (nothing to release)', match=_summ(m, i))
-            else:
-                warn = []
-                if r.get('team') and m.team_tri(i) and r['team'] != m.team_tri(i):
-                    warn.append('on %s here (the patch said %s)' % (m.team_tri(i), r['team']))
-                base.update(status='ok', match=_summ(m, i), target=i, warnings=warn)
-        out.append(base)
-    return out
-
-
-def _label_by_name(nm):
-    return (nm[0] + ' ' + nm[1]).strip()
-
-
-def _jop(m, kind, fn, players=None, label=None):
-    """Run one patch apply as a single journal entry, like the server's jop. The
-    entry is committed even if the operation fails partway (the DB may already
-    have changed then); the exception is re-raised for the caller to record."""
-    m.d.journal.begin(kind, label)
-    try:
-        out = fn()
-    except Exception as e:
-        m.d.journal.commit(label=(label or kind) + ' - failed: ' + str(e), players=players)
-        raise
-    lab = label
-    if isinstance(out, tuple) and out and isinstance(out[-1], str):
-        lab = out[-1]
-    m.d.journal.commit(label=lab, players=players)
-    return out
-
-
-def preview_patch(m, patch):
-    """What applying `patch` to this save would do, per record - no writes."""
-    res = _resolve(m, patch)
-    return {'format': PATCH_FORMAT,
-            'ok': sum(1 for r in res if r['status'] == 'ok'),
-            'conflicts': sum(1 for r in res if r['status'] == 'conflict'),
-            'records': [{k: v for k, v in r.items() if k != 'target'} for r in res]}
-
-
-def apply_patch(m, patch):
-    """Apply the records that preview/resolve marked ok to the open roster: edit via
-    m.edit, release via release(), create via create_free_agent() - each as its own
-    journal entry, so the whole import is one reviewable set of pending changes.
-    Like every other op here, nothing is written to disk until the user Saves
-    (which makes the backup). Conflicting records are reported, not applied.
-    Returns {applied, skipped, message}."""
-    res = _resolve(m, patch)
-    applied = []; skipped = []
-    for r in res:
-        rec = r['record']
-        if r['status'] != 'ok':
-            skipped.append({'name': r['name'], 'reason': r.get('reason', 'conflict')})
-            continue
-        try:
-            if rec['op'] == 'edit':
-                ch = dict(rec.get('changes') or {})
-                if not ch:
-                    skipped.append({'name': r['name'], 'reason': 'no changes to apply'})
-                    continue
-                _jop(m, 'edit', lambda: m.edit(r['target'], ch), players=[r['target']], label='patch: ' + r['name'])
-                applied.append({'name': r['name'], 'op': 'edit'})
-            elif rec['op'] == 'release':
-                _jop(m, 'release', lambda: release(m, r['target']), players=[r['target']], label='patch: %s released' % r['name'])
-                applied.append({'name': r['name'], 'op': 'release'})
-            else:  # create
-                spec = dict(rec.get('spec') or {})
-                spec.pop('replace_id', None)
-                _jop(m, 'create', lambda: create_free_agent(m, spec), label='patch: %s created' % r['name'])
-                applied.append({'name': r['name'], 'op': 'create'})
-        except Exception as e:
-            skipped.append({'name': r['name'], 'reason': str(e)})
-    if applied:
-        message = '%d change(s) applied to the open roster, %d skipped. Nothing is written until you Save (a backup is made first).' % (len(applied), len(skipped))
-    elif skipped:
-        message = 'Nothing applied: ' + '; '.join(s['reason'] for s in skipped[:3])
-    else:
-        message = 'The patch had no records.'
-    return {'applied': applied, 'skipped': skipped, 'message': message}
