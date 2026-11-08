@@ -335,8 +335,8 @@ class H(BaseHTTPRequestHandler):
                     if not b.get('apply'):
                         return self.send(200, {**pv, **status()})
                     after = pv['after']
-                    if any(x is None for x in after['F'] + after['D'] + after['G']):
-                        return self.send(400, {'error': 'not enough players with a roster row to fill 12 forwards, 6 defencemen and 2 goalies (this team has too few rows)'})
+                    if pv.get('apply_error'):
+                        return self.send(400, {'error': pv['apply_error']})
                     if not pv['fixes']:
                         return self.send(400, {'error': 'no repairable issue on %s - the check found nothing the lines re-deal fixes' % pv['name']})
                     r = jop(need(), 'lines', lambda: ops.lines_repair(need(), team),

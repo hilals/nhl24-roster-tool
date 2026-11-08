@@ -128,7 +128,10 @@ async function lcRepair(n){
   let pv;
   try{pv=await api('/api/lines/repair',{team:n})}   // no apply: the preview, no journal entry
   catch(e){return say(e.message,'err')}
-  if(!pv.can_apply)return say('Nothing to repair on '+pv.name+' - the check found no issue the lines re-deal fixes.','warn');
+  if(!pv.can_apply){
+    if(pv.apply_error)return say('Cannot repair '+pv.name+': '+pv.apply_error,'warn');
+    return say('Nothing to repair on '+pv.name+' - the check found no issue the lines re-deal fixes.','warn');
+  }
   const nm=id=>id==null?'—':(pv.names[id]||'player #'+id);
   const show=(g,L)=>{
     if(g==='F'){let s='';for(let k=0;k<4;k++)s+='Line '+(k+1)+': '+[0,1,2].map(j=>nm(L[3*k+j])).join(' · ')+'<br>';return s}
