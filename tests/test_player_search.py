@@ -226,6 +226,22 @@ def test_empty_ranges_mean_any(m):
     assert 16 in ids(all_levels(m2, ovmin=50, ovmax=80))
 
 
+def test_sandbox_debug_names_hidden():
+    # EA sandbox debug placeholders are literally named like SDB_CLASS_NAME_11.
+    # Real names never contain an underscore, so underscore-named rows are hidden
+    # at QUERY time (issue #34, restoring the #53 guard on the index path) - never
+    # in rebuild(), which would break the PlayerIndex.rows[i] == player i invariant.
+    m2 = make_model(players=list(PLAYERS) + [
+        P(0, 0, 'SDB_CLASS_STRENGTHS_11', 'SDB_CLASS_NAME_11', 1, 1, 1999, 'S', ovr=90, role=1, pot=1),
+    ])
+    rows, total = all_levels(m2)
+    assert total == 14                                     # SDB row hidden; the 14 real players are untouched
+    assert 16 not in ids(rows)
+    assert ids(m2.search(q='sdb', lvl='all', limit=100)) == []   # not findable by name either
+    assert len(m2.sidx.rows) == 17                         # build-time kept it (rows[i] == i preserved)
+    assert m2.sidx.rows[16]['first'] == 'SDB_CLASS_STRENGTHS_11'
+
+
 # ---- sorting and limit
 def test_sorts_and_limit(m):
     rows, total = all_levels(m, sort='ovr', desc=True)

@@ -295,6 +295,7 @@ class Model:
         out = []
         for s in self.sidx.rows:
             if not s['last'] and not s['first']: continue
+            if '_' in s['first'] or '_' in s['last']: continue   # EA sandbox debug names (SDB_CLASS_NAME_n); kept out at query-time, not in rebuild(), so PlayerIndex.rows[i] still == player i (issue #34)
             if lvl != 'all' and s['lvl'] != lvl: continue
             if team:
                 if tnum is not None:
