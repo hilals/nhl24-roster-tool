@@ -2,7 +2,6 @@
 Also move_to / plan_move: a generalised move between any two teams of any league,
 including free agents (issue #13, plan item 13)."""
 import collections
-import slotmap
 import sync, lineup, leagues
 from .common import G_, _label, _mark, _team_of, _has_row, _same_kind, _spare_fas
 from .lines import lines_state
@@ -170,29 +169,6 @@ def _first_empty_row(m, target, g):
             best = key
     return best[2] if best else None
 
-def _slot_after(m, tm, lost_row, gained_row):
-    """Decoded line-slot columns that would be held by nobody / by several
-    rows on team `tm` if `lost_row` left it and `gained_row` (None = nobody
-    arrives) joined it. Only the decoded columns (lineup.ALL_TAGS) are
-    checked: an undecoded one-bit column is the game's business, the same
-    rule lineup.bad_columns applies."""
-    issues = []
-    fl = set(tm.flags(lost_row)) if lost_row is not None else set()
-    fg = set(tm.flags(gained_row)) if gained_row is not None else set()
-    rows = tm.rows()
-    for b in sorted(fl | fg):
-        if b not in lineup.ALL_TAGS:
-            continue
-        n = sum(tm.g(r, b) for r in rows) - (1 if b in fl else 0) + (1 if b in fg else 0)
-        if n != 1 and not (n == 0 and b in slotmap.OTHER_TAGS):
-            issues.append('team %d: line slot %s would be held by %d roster rows (needs exactly 1)' % (tm.t + 1, b, n))
-    return issues
-
-def _swap_slot_issue(m, tmA, rA, tmB, rB):
-    """Slots that would break if rows rA (team A) and rB (team B) traded
-    places; either row may be None (a claim onto / off an empty row)."""
-    return _slot_after(m, tmA, rA, rB) + _slot_after(m, tmB, rB, rA)
-
 def _occupied_rows(d):
     """{eGlu row: player wBIz} for every in-use row (toWX > 0) with a bound player."""
     L = d.L
@@ -329,20 +305,18 @@ def _plan_move(m, pid, target, plan):
             else:
                 plan['message'] = 'no room on %s: no %s with a roster row there and no empty roster row' % (plan['target_name'], _GROUP_NOUN[g])
         return
-    # the mover has a row on his team t
-    tmA, tmB = lineup.Team(m, t - 1), lineup.Team(m, target - 1)
-    rA = tmA.row_of(i, t - 1)
-    blocked = None
-    for v, rB in candidates:
-        issues = _swap_slot_issue(m, tmA, rA, tmB, rB)
-        if not issues:
-            _ok(plan, 'swap',
-                '%s moves to %s, taking the roster row of %s, who takes %s\'s old row on %s.' % (
-                    _label(m, i), plan['target_name'], _label(m, v), _label(m, i), _target_name(m, t)),
-                victim=v)
-            return
-        if blocked is None:
-            blocked = issues
+    # the mover has a row on his team t. swap_rows only exchanges the two
+    # rows' occupants (the XSWT keys) - each row keeps its team and its line
+    # slots, so a swap can never break a slot column and no pre-check is
+    # needed (issue #13). The displaced player is the first candidate:
+    # undressed before dressed, then overall closest, then lowest id.
+    if candidates:
+        v = candidates[0][0]
+        _ok(plan, 'swap',
+            '%s moves to %s, taking the roster row of %s, who takes %s\'s old row on %s.' % (
+                _label(m, i), plan['target_name'], _label(m, v), _label(m, i), _target_name(m, t)),
+            victim=v)
+        return
     row = _first_empty_row(m, target, g)
     if row is not None:
         spares = _spare_fas(m, g, ovr)
@@ -356,11 +330,7 @@ def _plan_move(m, pid, target, plan):
         plan['message'] = 'no room on %s: an empty roster row is there, but no spare %s is available to take %s\'s old row on %s' % (
             plan['target_name'], _GROUP_NOUN[g], _label(m, i), _target_name(m, t))
         return
-    if blocked:
-        plan['message'] = 'no room on %s: every %s with a roster row there would break a line slot (%s) and the team has no empty roster row' % (
-            plan['target_name'], _GROUP_NOUN[g], '; '.join(blocked[:2]))
-    else:
-        plan['message'] = 'no room on %s: no %s with a roster row there and no empty roster row' % (plan['target_name'], _GROUP_NOUN[g])
+    plan['message'] = 'no room on %s: no %s with a roster row there and no empty roster row' % (plan['target_name'], _GROUP_NOUN[g])
 
 def move_to(m, pid, target):
     """Move `pid` to team `target` (0 = the free agents; any league) - the
