@@ -252,11 +252,11 @@ class TestMissingCacheDegradation(unittest.TestCase):
         self.assertEqual(res_json, {})
 
     def test_ops_real_rosters_with_missing_cache(self):
-        orig_api_txt = ops.API_TXT
+        orig_api_txt = ops.sync_ops.API_TXT   # the package re-export is static; real_rosters reads sync_ops' module global
         try:
             missing_path = os.path.join(REPO_ROOT, "data", "nonexistent_api32_test.txt")
             self.assertFalse(os.path.exists(missing_path))
-            ops.API_TXT = missing_path
+            ops.sync_ops.API_TXT = missing_path
 
             # With refresh=False, must not attempt download and must return empty result without error
             rosters, info = ops.real_rosters(refresh=False)
@@ -265,7 +265,7 @@ class TestMissingCacheDegradation(unittest.TestCase):
             self.assertEqual(info.get("as_of"), "never")
             self.assertTrue(len(info.get("warning", "")) > 0)
         finally:
-            ops.API_TXT = orig_api_txt
+            ops.sync_ops.API_TXT = orig_api_txt
 
 
 if __name__ == "__main__":
