@@ -38,7 +38,7 @@ import ratings_policy
 from ahl_match import GAME_NAME, AhlMatcher
 from dfo_match import norm
 
-from . import base
+from . import base, links
 
 # team numbers the game knows (NHL 1-32, AHL 37-68, ECHL 69-96, then the
 # CHL / European / national ranges; anything above the kOtt table simply has
@@ -66,11 +66,13 @@ def _where(m, number):
     return m.club_name(number) or 'team %d' % number
 
 
-def plan(m, teams):
+def plan(m, teams, source_key='ahl'):
     """The full sync plan for (model state, source teams) - pure, see the module
     docstring. -> {'keep', 'covered', 'moves', 'adds', 'notes', 'unmatched'}
     where `keep` is {team0: set of player ids the source lists on that team}
-    (the apply path must never displace them when making room)."""
+    (the apply path must never displace them when making room).
+    `source_key` selects the search-and-link table consulted as a first-pass
+    override before the name matcher (issue #20, sources/links.py)."""
     d = m.d
     am = AhlMatcher(m)
     keep, covered, seen_on = {}, {}, {}
@@ -84,7 +86,9 @@ def plan(m, teams):
             continue
         covered.setdefault(t0, t.name)
         for p in t.roster:
-            i = am.find(p.name, p.pos, p.dob)
+            i = links.linked_player_id(m, source_key, p.name)   # user's search-and-link choice wins (issue #20)
+            if i is None:
+                i = am.find(p.name, p.pos, p.dob)
             if i is not None and i in seen_on:
                 notes.append({'team': t.name, 'player': p.name, 'id': i,
                               'text': '%s is listed on both %s and %s; kept on %s (first listing wins - a mid-season trade in the file?)' % (p.name, seen_on[i], t.name, seen_on[i])})
@@ -121,10 +125,10 @@ def plan(m, teams):
     return {'keep': keep, 'covered': covered, 'moves': moves, 'adds': adds, 'notes': notes, 'unmatched': unmatched}
 
 
-def changeset(m, teams, as_of=''):
+def changeset(m, teams, as_of='', source_key='ahl'):
     """The plan as an issue #17 ChangeSet (kinds add / move / note; the #17
     contract expresses everything this sync needs)."""
-    p = plan(m, teams)
+    p = plan(m, teams, source_key=source_key)
     cs = base.ChangeSet(source='ahl', league='ahl', as_of=as_of)
     for mv in p['moves']:
         cs.changes.append(base.Change('move', mv['team'], mv['name'], mv['id'], mv['detail']))

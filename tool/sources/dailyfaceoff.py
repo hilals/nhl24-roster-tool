@@ -101,6 +101,9 @@ class Planner:
         return out
 
     def match(self, name, pool):
+        li = links.linked_player_id(self.m, 'dailyfaceoff', name)   # user's search-and-link choice wins (issue #20)
+        if li is not None and li in pool:
+            return li
         n = norm(name)
         hit = [p for p in pool.values() if p['full'] == n]
         if len(hit) == 1: return hit[0]['id']
@@ -219,7 +222,7 @@ def plan_all(m, data):
 # is unchanged, and the GUI (ops.dfo_preview / dfo_apply) keeps calling
 # fetch_all / plan_all directly. The class below wraps the same machinery in the
 # common Source interface so the Sync page (#20) can serve every league alike.
-from . import base
+from . import base, links
 
 
 class DailyFaceoffSource(base.Source):
