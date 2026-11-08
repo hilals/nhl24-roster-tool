@@ -25,8 +25,9 @@ tool/gui/index.html         the whole UI (being split, see issue 04)
 tool/lineup.py              Team class: roster rows, dressed flags, line slots; accepts team0 index
 tool/slotmap.py             decoded line slots incl. power play / penalty kill
 tool/sync.py                NHL tri <-> team index (TRI_TEAM0, TEAM_NAME), Sync.tname
-tool/dfosync.py, dfo_*.py   Daily Faceoff sync and matching
-tool/ahl_*.py               AHL scripts (static data), to become a source plugin (issue 17)
+tool/sources/               sync source plugins (issue 17): base.py (contract), dailyfaceoff.py (DFO, moved from tool/dfosync.py), ahl.py (static file)
+tool/dfo_match.py, dfo_*.py name matching shared by all sources + DFO apply script
+tool/ahl_*.py               AHL apply script + AhlMatcher (DOB tie-break used by the ahl source)
 tool/nhlapi.py              NHL public API client
 data/                       data files (audit in issue 05)
 GUI_PLAN.md, GUI_README.md  design notes and user manual

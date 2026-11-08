@@ -17,8 +17,8 @@ In accordance with [DATA_POLICY.md](../DATA_POLICY.md) and project principles in
 | `api9.txt` | NHL Public Web API (9 teams) | Early test script calling `nhlapi.fetch()`; obsolete | **No** | Early development test snapshot. Superseded by `api32.txt`. |
 | `bio.txt` | NHL Public Web API player bio endpoints | Batch fetch script via `api-web.nhle.com/v1/player/<id>/landing` | **No** | Cached player bio data (height, weight, shoots, dob) used by `tool/newplayers.py`. |
 | `decode_round2.json` | Save format reverse engineering | Internal save table diff script | **No** | One-off reverse-engineering artifact mapping player tags to field identifiers. |
-| `dfo_cache.json` | Daily Faceoff line combinations | `tool/dfosync.py` (`fetch_all()`) | **No** | Transient local web cache. Regenerated via GUI Tools tab (**Daily Faceoff Sync**). |
-| `dfo_lines.py` | Daily Faceoff (scraped 2026-10-20) | Scraped static dictionary (superseded by dynamic sync in `tool/dfosync.py`) | **No** | Static snapshot of lines used by `tool/dfo_apply.py`. Third-party scraped data. |
+| `dfo_cache.json` | Daily Faceoff line combinations | `tool/sources/dailyfaceoff.py` (`fetch_all()`) | **No** | Transient local web cache. Regenerated via GUI Tools tab (**Daily Faceoff Sync**). |
+| `dfo_lines.py` | Daily Faceoff (scraped 2026-10-20) | Scraped static dictionary (superseded by dynamic sync in `tool/sources/dailyfaceoff.py`) | **No** | Static snapshot of lines used by `tool/dfo_apply.py`. Third-party scraped data. |
 | `draft_picks.txt` | NHL Draft API (`api-web.nhle.com/v1/draft/picks`) | Script fetch for 2024–2026 draft rounds | **No** | Cached draft data used by `tool/prospects_apply.py`. Regenerable from public API. |
 | `ea.txt` | EA Sports NHL 24 / NHL 27 | Extracted game memory/database dumps (no generator script) | **No** | Proprietary EA player attributes, ratings, and X-Factors. Must never be committed or published. |
 | `ea300.txt` | EA Sports NHL 27 Ratings Site | Scraped from `ea.com/games/nhl/ratings` | **No** | Proprietary EA top 300 ratings list. Must never be committed or published. |
@@ -38,6 +38,6 @@ In accordance with [DATA_POLICY.md](../DATA_POLICY.md) and project principles in
 
 Rather than committing static data outputs, data should be generated or fetched on demand:
 - **NHL Rosters & Hands**: Run through the GUI (**Tools > Check against real NHL rosters**) or run `python tool/nhlapi.py`.
-- **Daily Faceoff Lines**: Synced live via **Tools > Daily Faceoff Sync** (`python tool/dfosync.py`).
+- **Daily Faceoff Lines**: Synced live via **Tools > Daily Faceoff Sync** (module `tool/sources/dailyfaceoff.py`).
 - **Prospect Pools & Draft Picks**: Fetched from the public NHL API via scripts when applying prospect pools (`python tool/prospects_apply.py`).
 - **Missing Data Handling**: All tool modules degrade gracefully when optional cache files are absent, providing clear console and GUI guidance.

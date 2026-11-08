@@ -1,7 +1,10 @@
 import sys, os, collections, unicodedata, re
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, 'gui')); sys.path.insert(0, os.path.join(HERE, '..', 'data'))
 import model, sync, lineup
-from dfo_lines import LINES
+try:
+    from dfo_lines import LINES
+except ImportError:
+    LINES = {}          # the data file is gitignored (scraped); the __main__ checker simply has no data
 
 def norm(s):
     s = unicodedata.normalize('NFKD', s).encode('ascii', 'ignore').decode().lower()

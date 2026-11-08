@@ -858,7 +858,7 @@ def portrait_match(m, names):
 # ---------------- Daily Faceoff sync
 def dfo_preview(m, refresh=True):
     """Download the Daily Faceoff lines (or use the saved copy) and work out what each team would look like. Changes nothing."""
-    import dfosync
+    from sources import dailyfaceoff as dfosync
     data, info = dfosync.fetch_all(refresh); plans = dfosync.plan_all(m, data); m._dfo_plans = plans
     teams = []
     for tri in sorted(plans):
