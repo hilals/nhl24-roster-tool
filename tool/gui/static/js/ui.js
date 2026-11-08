@@ -4,9 +4,12 @@ function setStatus(s){
   $('#editedCount').textContent=s.edited+' player'+(s.edited==1?'':'s')+' edited';
   $('#saveBtn').disabled=!s.loaded||!s.edited;$('#discardBtn').disabled=!s.edited;
   if(!s.edited){confirmSave=false;$('#saveBtn').textContent='Save'}
+  $('#reviewBtn').textContent='Review changes ('+(s.pending||0)+')';
+  $('#jUndo').disabled=!(s.pending>0);$('#jRedo').disabled=!(s.redo>0);$('#jRevertAll').disabled=!(s.pending>0);
   $('#log').innerHTML=s.log&&s.log.length?'<b>Unsaved changes</b><br>'+s.log.map(l=>esc(l.who)+': '+esc(l.what)).reverse().join('<br>'):'';
   // a save/copy/restore made a new backup - refresh the Backups section if it is on screen (issue #30)
   if(typeof bkLoad==='function'){const nb=document.querySelector('#toolsNav button[data-sec=backups]');if(nb&&nb.classList.contains('on'))bkLoad()}
+  if(JOPEN)jRefresh().catch(()=>{});
 }
 function fillMeta(){
   const sl=META.slots;
@@ -77,3 +80,37 @@ $('#copyBtn').onclick=async()=>{
     say(`Copied into ${r.saved_label}. Backup of what was there: ${r.backup||'none'}. Check: ${r.crc_bad.length?'FAILED '+r.crc_bad.join(','):'ok'}.`,r.crc_bad.length?'err':'ok')}catch(e){say(e.message,'err')}
 };
 $('#loadBtn').onclick=async()=>{try{setStatus(await api('/api/load',{slot:$('#src').value}));SEL=null;$('#detail').innerHTML='<div class="hint">Select a player.</div>';refresh();say('Loaded '+$('#src').selectedOptions[0].textContent.split(' — ')[0])}catch(e){say(e.message,'err')}};
+// Review-changes drawer (issue #23): lists the in-memory journal of everything not
+// saved yet, newest first, grouped by player; per-entry Revert, plus Undo/Redo/Revert all.
+let JOPEN=false;
+async function jRefresh(){
+  if(!JOPEN)return;
+  const es=(await api('/api/pending')).entries||[],box=$('#jList');
+  if(!es.length){box.innerHTML='<div class="hint">No unsaved changes yet — every edit lands here before you press Save.</div>';return}
+  let html='',cur='~';
+  es.forEach(e=>{
+    const head=e.names&&e.names.length?e.names.join(' / '):'Roster-wide';
+    if(head!==cur){cur=head;html+='<div class="jgrp">'+esc(head)+'</div>'}
+    html+='<div class="jrow"><span class="jkind">'+esc(e.kind)+'</span><span class="jlab">'+esc(e.label||e.kind)+'</span><span class="jwhen">'+esc(e.when||'')+'</span>'+
+      (e.revertible?'<button class="jrev" data-id="'+e.id+'" title="Revert this change only">Revert</button>':'<span class="jno">added new rows - cannot be undone (Discard clears it)</span>')+'</div>';
+  });
+  box.innerHTML=html;
+  box.querySelectorAll('.jrev').forEach(b=>{b.onclick=async()=>{
+    try{const s=await api('/api/journal/revert',{id:+b.dataset.id});setStatus(s);say('Reverted: '+(s.reverted||''));await jRefresh();refresh()}
+    catch(err){say(err.message,'err')}}});
+}
+function jOpen(){JOPEN=true;$('#journalDrawer').style.display='block';jRefresh().catch(()=>{})}
+function jClose(){JOPEN=false;$('#journalDrawer').style.display='none'}
+$('#reviewBtn').onclick=()=>{$('#journalDrawer').style.display==='none'?jOpen():jClose()};
+$('#jClose').onclick=jClose;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#journalDrawer').style.display!=='none')jClose()});
+async function jAct(p,done){
+  try{const s=await api(p,{});setStatus(s);say(done(s));await jRefresh();refresh()}
+  catch(err){say(err.message,'err')}
+}
+$('#jUndo').onclick=()=>jAct('/api/journal/undo',s=>'Undid: '+(s.undone||''));
+$('#jRedo').onclick=()=>jAct('/api/journal/redo',s=>'Redone: '+(s.redone||''));
+$('#jRevertAll').onclick=()=>{
+  if(!confirm('Revert every unsaved change? You can bring them back one by one with Redo.'))return;
+  jAct('/api/journal/undoall',s=>'Reverted '+(s.undone||0)+' change'+(s.undone==1?'':'s'));
+};
