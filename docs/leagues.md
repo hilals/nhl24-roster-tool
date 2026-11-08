@@ -148,3 +148,39 @@ helpers for the dXSB ↔ team0 off-by-one (team number = `dXSB` = team index + 1
 outside every band — 33–36, 269–270, 379–381, 426–500, 503–577, plus 0 (free agent), negatives
 and numbers above 577 — classify as the explicit `unknown` entry rather than a league. Before
 trusting the registry on a new game version, re-run `scripts/dump_leagues.py` on a test slot.
+
+## Roster rules (issue #12)
+
+`tool/leagues.py` additionally carries the per-league roster rules the team health checks use
+(a `RosterRules` per league on `League.roster_rules`; `NHL_ROSTER_RULES` is the NHL's legacy
+18 skaters + 2 goalies, byte-identical after issue #12). One registry, no `if league == ...`
+scattered through the code:
+
+- **Measured: 18 dressed skaters + 2 dressed goalies** — `nhl, ahl, echl, ohl, qmjhl, whl,
+  top_prospects, swedish_2nd, shl, liiga, del, czech, swiss_nl, mixed_europe` (the 14 leagues
+  with own-held save data). Source: the issue #51 lines-readability spike
+  (`docs/lines-readability.md`, "teams with rows == d=20" column, measured read-only on test
+  slots RC5/RC6): every team of these leagues that has roster rows has exactly 20 dressed rows,
+  and with the uniform 20-slot line layout (12 forward + 6 defence + 2 goalie slots,
+  `tool/slotmap.py` — measured identical across all leagues, which is why the line structure is
+  deliberately NOT a per-league field) 20 dressed rows = 18 skaters + 2 goalies. The issue asks
+  to "verify against what the game actually enforces, by experiment": the save data does not
+  confirm the issue's premise that "other leagues differ" — every measured league shows the same
+  18+2, so no per-league difference exists in the data.
+- **Rule-less (`roster_rules = None`; health checks off, listings stay info-only and never
+  report a problem):** `classic` and `national` (both blocks are cross-held — the rows are held
+  by other teams' players — so measured dressed counts say nothing about a team's own lineup,
+  and the block semantics are unconfirmed), `chel` / `circuit` / `circuit_9` (unplayable;
+  circuit_9 has no rows at all) and `unknown` (not a league).
+- **`max_roster` is `None` for every league.** The game's per-league roster caps are not
+  measurable from a save (a save shows what the user dressed/rostered, not the cap the game
+  enforces), and the issue forbids guessing offsets/limits. To close this: fill a team on a
+  test slot (RC5/RC6) until the game refuses another dressed player and record the count per
+  league (in-game experiment, open question).
+
+Edge cases: an "empty roster row" is a team row on which no own player sits (on the team page:
+no player of that team; in the league listing: no player of that league — so a cross-held row
+counts as empty for the listing). On the base saves this only affects `swedish_2nd` numbers
+159/160, whose rows are cross-held with zero own players: their page shows 0/0 dressed and
+reports it against the rules, exactly the way the NHL page treats an empty team. Shells (rows
+but no players, e.g. OHL 97/98) likewise report the 0/0 issue set.
