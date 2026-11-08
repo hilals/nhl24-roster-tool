@@ -1,14 +1,16 @@
 """Local roster-editor server. Run:  python tool/gui/server.py   (opens http://127.0.0.1:8765). Standard library only."""
-import json, os, sys, threading, webbrowser, traceback
+import collections, json, os, sys, threading, time, webbrowser, traceback
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import model, ops, leagueteams
+import diagnostics, version
 
 PORT = 8765
 LOCK = threading.Lock()
 STATE = {'m': None}
+LOG = collections.deque(maxlen=200)     # recent request lines, served inside the diagnostics bundle (#31)
 
 STATIC_DIR = os.path.join(HERE, 'static')
 
@@ -36,7 +38,8 @@ def need():
 def meta():
     return {'slots': model.list_slots(), 'writable': model.WRITABLE, 'xf': model.xf_catalog(),
             'teams': sorted(model.sync.TRI_TEAM0), 'skater_attrs': model.SKATER_ATTRS, 'goalie_attrs': model.GOALIE_ATTRS,
-            'loaded': STATE['m'].slot if STATE['m'] else None, 'paths': model.PATH_INFO}
+            'loaded': STATE['m'].slot if STATE['m'] else None, 'paths': model.PATH_INFO,
+            'version': version.__version__}
 
 def status():
     m = STATE['m']
@@ -44,7 +47,10 @@ def status():
             'edited': len(m.edited) if m else 0, 'log': [{'id': i, 'who': w, 'what': c} for i, w, c in m.log][-50:] if m else []}
 
 class H(BaseHTTPRequestHandler):
-    def log_message(self, *a): pass
+    def log_message(self, fmt, *a):
+        # keep the last 200 request lines in memory; the diagnostics bundle
+        # (GET /api/diagnostics, issue #31) ships them for support
+        LOG.append(time.strftime('%Y-%m-%d %H:%M:%S') + ' ' + self.address_string() + ' ' + fmt % a)
     def send(self, code, obj, ctype='application/json'):
         b = obj if isinstance(obj, bytes) else json.dumps(obj).encode()
         self.send_response(code); self.send_header('Content-Type', ctype); self.send_header('Content-Length', str(len(b)))
@@ -83,6 +89,12 @@ class H(BaseHTTPRequestHandler):
                     self.send_header('Content-Disposition', 'attachment; filename="%s_players.csv"' % m.slot); self.end_headers(); self.wfile.write(b_); return
                 if u.path == '/api/exportpkg':
                     fn, b_ = ops.export_package(need(), q.get('title', ''))
+                    self.send_response(200); self.send_header('Content-Type', 'application/zip'); self.send_header('Content-Length', str(len(b_)))
+                    self.send_header('Content-Disposition', 'attachment; filename="%s"' % fn); self.end_headers(); self.wfile.write(b_); return
+                if u.path == '/api/diagnostics':
+                    # issue #31: the support bundle. Works with no roster loaded,
+                    # and must never contain save data (see diagnostics.py).
+                    fn, b_ = diagnostics.build_zip(diagnostics.collect(STATE['m'], list(LOG)))
                     self.send_response(200); self.send_header('Content-Type', 'application/zip'); self.send_header('Content-Length', str(len(b_)))
                     self.send_header('Content-Disposition', 'attachment; filename="%s"' % fn); self.end_headers(); self.wfile.write(b_); return
                 if u.path == '/api/realcheck': return self.send(200, ops.realcheck(need(), q.get('refresh', '1') != '0'))

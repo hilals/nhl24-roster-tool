@@ -19,6 +19,13 @@ $('#shareBtn').onclick=async()=>{const o=$('#shareOut');o.textContent='Building 
     const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=fn;document.body.appendChild(a);a.click();a.remove();
     o.textContent='Downloaded '+fn+'. Send that file; the installer is inside.'}
   catch(e){o.textContent='';say(e.message,'warn')}};
+$('#diagBtn').onclick=async()=>{const o=$('#diagOut');o.textContent='Building the bundle...';
+  try{const r=await fetch('/api/diagnostics');
+    if(!r.ok){const j=await r.json();throw new Error(j.error||r.statusText)}
+    const cd=r.headers.get('Content-Disposition')||'',fn=(cd.match(/filename="([^"]+)"/)||[])[1]||'diagnostics.zip';
+    const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=fn;document.body.appendChild(a);a.click();a.remove();
+    o.textContent='Downloaded '+fn+'. Attach it when you ask for support.'}
+  catch(e){o.textContent='';say(e.message,'warn')}};
 $('#csvPrev').onclick=async()=>{const f=$('#csvFile').files[0];if(!f)return say('Choose a CSV file first.','warn');CSVTEXT=await f.text();
   try{const r=await api('/api/import',{csv:CSVTEXT,apply:false});
     $('#csvOut').innerHTML=`<div class="sub" style="margin-top:8px">${r.players} player(s) would change${r.errors.length?', '+r.errors.length+' line(s) skipped':''}.</div>`+(r.errors.length?'<div class="issues">'+r.errors.map(x=>'<div>'+esc(x)+'</div>').join('')+'</div>':'')+
