@@ -139,5 +139,16 @@ def test_ahl_source_from_static_file():
     p = src.fetch_player(first)
     assert p is not None and p.name == first
     assert src.fetch_player('No Such Player Xyz') is None
-    with pytest.raises(NotImplementedError):
-        src.changeset(None)
+    # issue #19: the changeset now exists (pure core in sources/ahl_sync); it
+    # needs a model, so the shape-only degradation test below covers the
+    # no-data case and the scenario tests live in test_ahl_sync.py
+
+
+def test_ahl_changeset_degrades_gracefully_without_data():
+    """No data/ahl_rosters.txt -> fetch_teams() is empty -> an empty change set,
+    not an error (the GUI shows what to do instead of failing)."""
+    if os.path.isfile(os.path.join(REPO_ROOT, 'data', 'ahl_rosters.txt')):
+        pytest.skip('data/ahl_rosters.txt present locally - the no-file path cannot be exercised')
+    src = ahl_mod.AhlSource()
+    cs = src.changeset(None)
+    assert (cs.source, cs.league, cs.changes, cs.unmatched) == ('ahl', 'ahl', [], [])
