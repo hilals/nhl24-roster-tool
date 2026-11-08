@@ -231,12 +231,14 @@ class DailyFaceoffSource(base.Source):
     """
     key = 'dailyfaceoff'
     league = 'nhl'
+    name = 'Daily Faceoff'
     needs_network = True
     capabilities = {'rosters': True, 'lines': True, 'injuries': True, 'stats': False}
 
     def fetch_teams(self, refresh=True):
         """-> [SrcTeam] for the 32 NHL teams, keyed by tri code."""
-        data, _info = fetch_all(refresh)
+        data, info = fetch_all(refresh)
+        self._last_info = info     # the fetch's info (a warning when the download fell back to the saved copy)
         out = []
         for tri in sorted(data, key=lambda t: sync.TRI_TEAM0.get(t, 99)):
             t = data[tri]
@@ -244,6 +246,14 @@ class DailyFaceoffSource(base.Source):
             out.append(base.SrcTeam(name=t['name'], tri=tri, slug=tri, roster=roster, lines=t['players'],
                                     injuries=[p.name for p in roster if (p.extra['group'] == 'ir' and p.extra['injury'] != 'dtd') or p.extra['injury'] in OUT]))
         return out
+
+    def preview_info(self):
+        """Info of the last fetch (source label, as-of, a fallback warning);
+        the recorded copy's stamp when no fetch ran in this process."""
+        info = getattr(self, '_last_info', None)
+        if info is None:
+            info = fetch_all(refresh=False)[1]
+        return info
 
     def fetch_player(self, ref):
         """ref = the full name as Daily Faceoff lists it. -> SrcPlayer or None (uses the recorded copy)."""
@@ -255,12 +265,16 @@ class DailyFaceoffSource(base.Source):
 
     def changeset(self, m, teams=None):
         """The change set a sync of `teams` (default: all 32) would produce against the open model `m`.
-        Read-only: computes the plan, writes nothing (the Sync page, #20, applies it)."""
+        Read-only: computes the plan, writes nothing (the Sync page, #20, applies it).
+        `teams` may be [SrcTeam] (the Sync page passes what fetch_teams returned)
+        or [tri codes]; selection is by the source slug, which for this source
+        is the tri code (issue #20)."""
+        want = {t.slug for t in teams} if teams is not None else None
         data, info = fetch_all(refresh=False)
         plans = plan_all(m, data)
         cs = base.ChangeSet(source=self.key, league=self.league, as_of=info.get('as_of', ''))
         for tri, p in plans.items():
-            if teams is not None and tri not in teams:
+            if want is not None and tri not in want:
                 continue
             if p['status'] != 'ok':
                 continue

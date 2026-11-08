@@ -44,6 +44,7 @@ class Source:
     capabilities and implement fetch_teams() (usually fetch_player() too)."""
     key = ''
     league = ''
+    name = ''                  # human label for the UI (issue #20); defaults to the key
     needs_network = False
     capabilities = {'rosters': False, 'lines': False, 'injuries': False, 'stats': False}
 
@@ -59,6 +60,11 @@ class Source:
         """What syncing `teams` (default: every team with data) would change in the open model `m`.
         -> ChangeSet. Read-only: never writes the save (the Sync page, #20, applies it)."""
         raise NotImplementedError
+
+    def preview_info(self):
+        """Extra info for the sync preview page (issue #20): source label, as-of stamp,
+        a warning when the data is a fallback copy. {} when the source has none."""
+        return {}
 
 
 # ----------------------------------------------------------------- change set

@@ -25,6 +25,7 @@ class AhlSource(base.Source):
     """AHL rosters from data/ahl_rosters.txt. Static, offline, rosters only."""
     key = 'ahl'
     league = 'ahl'
+    name = 'AHL rosters (static file)'
     needs_network = False
     capabilities = {'rosters': True, 'lines': False, 'injuries': False, 'stats': False}
 
