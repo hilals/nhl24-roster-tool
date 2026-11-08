@@ -243,6 +243,10 @@ class Model:
         if kind:
             s['ovr'] = self.g(kind, r, 'hFLF'); s['role'] = self.g(kind, r, 'QoMA'); s['pot'] = pot_tag(self.g(kind, r, 'mBef'))
             s['role_name'] = role_labels(kind, s['pos']).get(s['role'], 'Role %d' % s['role'])
+            # same gold/silver shape as detail(); lets the list rows and the
+            # team tables draw X-Factor chips (issue #15)
+            s['xf'] = {'gold': self.g(kind, r, 'JGFa'),
+                       'silver': [self.g(kind, r, c) for c in (GOALIE_SILVER if kind == 'G' else SKATER_SILVER)]}
         return s
 
     def level(self, i):

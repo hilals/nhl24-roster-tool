@@ -157,6 +157,14 @@ button.cmpx:hover:not(:disabled){border-color:var(--bad);color:var(--bad);backgr
 .cmptbl thead th b{font-size:14px}
 .cmptbl small{color:var(--mute);font-weight:400}
 .cmptbl tr.cmpdiff td{background:color-mix(in srgb,var(--warn) 13%,transparent)}
+/* issue #15: X-Factor description tooltip + picker description lines */
+#xfTip{position:fixed;z-index:70;max-width:320px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:10px 12px;font-size:12px;line-height:1.45;pointer-events:none;display:none}
+#xfTip b{font-size:13px}
+#xfTip .xftipmeta{color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin:2px 0 5px}
+#xfTip .xftipdesc{color:var(--ink)}
+.xflist{display:block;margin-top:3px}
+.xfchip:focus-visible{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 24%,transparent)}
+.xfdesc{color:var(--mute);font-size:12px;line-height:1.35}
 /* issue #25: printing a compare view. Forces the light theme (a dark print
    comes out as black boxes), hides everything except the pane holding the
    table, and uses opaque tints so the output does not depend on the
@@ -166,7 +174,7 @@ button.cmpx:hover:not(:disabled){border-color:var(--bad);color:var(--bad);backgr
   @page{margin:14mm}
   :root{--bg:#fff;--panel:#fff;--panel2:#f2f4f8;--ink:#14181f;--mute:#5c6470;--line:#b9c0cc;--accent:#1f6feb;--accent-ink:#fff;--warn:#b54708;--warnbg:#fff4e5;--ok:#067647;--okbg:#e7f6ee;--bad:#b42318;--badbg:#fdecea;--gold:#b7791f;--shadow:none}
   body{background:#fff}
-  header,#msg,#log,#copyPanel,#setup,#modal,#splitter{display:none!important}
+  header,#msg,#log,#copyPanel,#setup,#modal,#splitter,#xfTip{display:none!important}
   /* keep each main's own display (the inactive tab's main is display:none via
      inline styles from showTab()); collapse the grid to one column so the
      surviving pane spans the page */

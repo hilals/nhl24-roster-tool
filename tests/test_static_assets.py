@@ -28,6 +28,7 @@ INLINE_SCRIPT = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>")
 EXPECTED_SCRIPT_ORDER = [
     "static/js/api.js",
     "static/js/ui.js",
+    "static/js/xfinfo.js",   # shared X-Factor tooltip (issue #15); the placement scripts below use XF
     "static/js/players.js",
     "static/js/teams.js",
     "static/js/portraits.js",

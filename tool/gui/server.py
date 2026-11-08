@@ -4,8 +4,10 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))   # the tool/ directory: xfdata (issue #15)
 import model, ops, leagueteams, compare
 import diagnostics, version
+import xfdata  # X-Factor descriptions (issue #14) served to the GUI as meta['xf_info'] (issue #15)
 
 PORT = 8765
 LOCK = threading.Lock()
@@ -37,6 +39,7 @@ def need():
 
 def meta():
     return {'slots': model.list_slots(), 'writable': model.WRITABLE, 'xf': model.xf_catalog(),
+            'xf_info': xfdata.meta_payload(),
             'teams': sorted(model.sync.TRI_TEAM0), 'skater_attrs': model.SKATER_ATTRS, 'goalie_attrs': model.GOALIE_ATTRS,
             'leagues': leagueteams.league_list(),
             'loaded': STATE['m'].slot if STATE['m'] else None, 'paths': model.PATH_INFO,

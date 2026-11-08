@@ -14,7 +14,7 @@ Works today:
 - Sync: NHL lines/rosters from Daily Faceoff (`tool/dfosync.py`), AHL rosters from a **static** scrape (`data/ahl_rosters.txt`, applied with `tool/ahl_apply.py`, `tool/ahl_lines.py`; not in the GUI).
 - First-run game-folder picker, backups, share-export package (`ops.export_package`).
 
-Known limits: no automated tests; `ops.py` and `index.html` are very large; no league concept beyond NHL/AHL; X-Factor shows without any explanation; goalie ability codes 207/208/212/213 undecoded; team-select screen shows grey silhouettes (decided: accepted).
+Known limits: no automated tests; `ops.py` and `index.html` are very large; no league concept beyond NHL/AHL; goalie ability codes 207/208/212/213 undecoded; team-select screen shows grey silhouettes (decided: accepted).
 
 Useful fact: `lineup.Team` already accepts a team0 index (it was written for AHL teams), so most "all leagues" work is generalising callers, not rewriting the lines engine.
 

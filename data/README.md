@@ -30,6 +30,7 @@ In accordance with [DATA_POLICY.md](../DATA_POLICY.md) and project principles in
 | `prospects.txt` | NHL Prospects API (`api-web.nhle.com/v1/prospects`) | Batch fetch script of team prospect pools | **No** | Cached prospect pools used by `tool/prospects_apply.py`. Regenerable from public API. |
 | `prospects_report.txt` | `tool/prospects_apply.py` | Generated when running `python tool/prospects_apply.py <slot>` | **No** | Local execution log. Created at runtime. |
 | `teamsel_log.txt` | shadPS4 texture cache emulator logs | Diagnostic emulator run | **No** | Local diagnostic log. Created at runtime. |
+| `xfactors.json` | Our own wording (issue #14) | Hand-written names/tiers/one-to-two-sentence effect summaries for every X-Factor ability code in the in-repo tables (`tool/eaattr.py`), descriptions in our own words per DATA_POLICY.md "Original Descriptions & Research" | **Yes** | X-Factor table read by `tool/xfdata.py` (GUI tooltips, issue #15) and checked by `scripts/dump_xfactors.py` (codes a save holds but the table does not know are reported, never guessed). |
 
 ---
 
