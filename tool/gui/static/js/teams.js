@@ -72,9 +72,10 @@ async function openInfoTeam(id){
   try{
     const r=await api('/api/team?n='+encodeURIComponent(id));   // ?n= is only used for non-NHL teams; the NHL page keeps /api/team/<tri>
     if(seq!==INFO_SEQ)return;
-    let h=`<h2 style="margin:12px 10px 0">${esc(r.name||t.name||('Team '+r.number))} <span class="sub">#${r.number} · ${esc(r.league_name)}</span> <button id="tcmpBtn" style="font-size:12px;margin-left:10px" title="Add this team to the compare tray (pick 2 to 4 teams of this league, then press Compare)">Compare</button></h2>`;
-    // the roster health issues (issue #12): same ⚠ list as the NHL page, no
-    // Fix-lines button because this page cannot edit the lines of another league
+    let h=`<h2 style="margin:12px 10px 0">${esc(r.name||t.name||('Team '+r.number))} <span class="sub">#${r.number} · ${esc(r.league_name)}</span>${r.line_editable?' <button id="linesBtn" style="font-size:12px;margin-left:10px" title="Open the line editor for this team (forward, defence, goalie lines, power play and penalty kill)">Edit lines</button>':''} <button id="tcmpBtn" style="font-size:12px;margin-left:10px" title="Add this team to the compare tray (pick 2 to 4 teams of this league, then press Compare)">Compare</button></h2>`;   // issue #10: line-editable leagues get the lines editor
+    // the roster health issues (issue #12): same ⚠ list as the NHL page; the
+    // page has no Fix-lines button, but the line-editable leagues (issue #10)
+    // get an Edit lines button in the header
     if(r.issues.length)h+='<div class="issues" style="margin:8px 10px">'+r.issues.map(x=>'<div>⚠ '+esc(x)+'</div>').join('')+'</div>';
     if(r.players.length===0&&r.not_dressable.length===0){
       h+='<div class="hint" style="margin:8px 10px">No players on this team.</div>';
@@ -83,12 +84,16 @@ async function openInfoTeam(id){
       h+=r.players.length
         ?`<div class="sub" style="margin:0 10px">${r.players.length} player${r.players.length===1?'':'s'} on the roster · dressed ${r.dressed_skaters} skater${r.dressed_skaters===1?'':'s'} + ${r.dressed_goalies} goalie${r.dressed_goalies===1?'':'s'}</div>`
         :`<div class="sub" style="margin:0 10px">${r.not_dressable.length} player${r.not_dressable.length===1?'':'s'} on the team, but ${r.not_dressable.length===1?'he has no roster row, so he cannot':'none has a roster row, so none of them can'} be dressed</div>`;
-      h+='<div class="hint" style="margin:8px 10px">Lines for this league can be edited in a later update.</div>';
+      if(!r.line_editable){   // issue #10: read-only leagues explain why their lines cannot be edited here
+        const lg=LEAGUES.find(l=>l.key===r.league);
+        h+='<div class="hint" style="margin:8px 10px">Lines for this league are read-only here: '+(lg&&!lg.playable?"the game cannot use this league, so it has no usable lines.":"its roster rows are shared with other teams' players, so the tool cannot re-deal them (issue #51).")+'</div>';
+      }
       for(const g of ['F','D','G']){const L=r.players.filter(p=>p.group===g);const d=L.filter(p=>p.dressed).length;
         h+=`<div class="grp"><span>${G[g]}</span><span>${d} dressed of ${L.length}</span></div>`+L.map(p=>`<div class="prow${p.dressed?'':' off'}" data-id="${p.id}"><span class="dr" title="${p.dressed?'dressed':'not dressed (scratched)'}">${p.dressed?'●':'○'}</span><div>${esc(p.first)} ${esc(p.last)}${p.edited?' <span class="dot">●</span>':''}${XF.chips(p)}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('')}
       if(r.not_dressable.length)h+='<div class="grp"><span>On the team but without a roster row (cannot be dressed)</span></div>'+r.not_dressable.map(p=>`<div class="prow off" data-id="${p.id}"><span>–</span><div>${esc(p.first)} ${esc(p.last)}${XF.chips(p)}</div><div>${p.pos}</div><div>${esc(roleName(p))}</div><div class="tag ${p.pot}">${p.pot}</div><div class="num">${p.age}</div><div class="num"><b>${p.ovr}</b></div></div>`).join('');
     }
     $('#teamDetail').innerHTML=h;
+    if($('#linesBtn'))$('#linesBtn').onclick=()=>openLines(r.number,r.name||t.name);   // issue #10: the lines editor takes a team number
     document.querySelectorAll('.prow').forEach(el=>el.onclick=()=>{showTab('P');select(+el.dataset.id)})
   }catch(e){if(seq===INFO_SEQ)$('#teamDetail').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
 }

@@ -33,15 +33,19 @@ def league_list():
     """Payload of GET /api/leagues: one entry per browsable league, in registry order.
 
     Entries carry key, name, tier, playable, team_count (teams in the band,
-    shells included) and the registry notes (the UI shows them as a banner for
-    unplayable / empty leagues). The "unknown" bucket is left out on purpose.
+    shells included), the registry notes (the UI shows them as a banner for
+    unplayable / empty leagues) and line_editable (issue #10: whether the
+    lines editor can open for this league's teams - the leagues that carry
+    roster_rules in the registry). The "unknown" bucket is left out on
+    purpose.
     """
     out = []
     for key in KNOWN_KEYS:
         lg = LEAGUES[key]
         out.append({'key': key, 'name': lg.name, 'tier': lg.tier, 'playable': lg.playable,
                     'team_count': sum(hi - lo + 1 for lo, hi in lg.team_numbers),
-                    'notes': lg.notes})
+                    'notes': lg.notes,
+                    'line_editable': lg.roster_rules is not None})
     return out
 
 
@@ -151,10 +155,12 @@ def roster_for(model, number, rules=None):
 
     Same keys as model.team() (team, players, not_dressable, dressed_skaters,
     dressed_goalies, issues) with team = the number as a string and
-    info_only = True. `rules` (issue #12, plan item 12): None (the default)
-    uses the league's own rules from the tool/leagues.py registry; a league
-    without rules keeps issues == [] (info only - no false problems, no
-    invented limits); NO_RULES turns the checks off entirely.
+    info_only = True (plus line_editable, issue #10: whether the lines
+    editor can open for this team - True for the leagues that carry
+    roster_rules, the 14 own-held leagues). `rules` (issue #12, plan item 12):
+    None (the default) uses the league's own rules from the tool/leagues.py
+    registry; a league without rules keeps issues == [] (info only - no false
+    problems, no invented limits); NO_RULES turns the checks off entirely.
 
     A player is on the roster when he holds a row of this team (eGlu dXSB =
     number - 1, toWX > 0 - the same predicate league_teams() counts, so the
@@ -168,10 +174,10 @@ def roster_for(model, number, rules=None):
     Only this team's players are looked up (roster_row() is called for them
     alone), so the NHL path is untouched.
     """
+    lg = league_of(number)
     if rules is NO_RULES:  # the caller opted out of the health checks (issue #12)
         rules = None
     elif rules is None:
-        lg = league_of(number)
         rules = lg.roster_rules if lg is not None else None
     d = model.d
     E, ef = d.E, d.ef
@@ -209,4 +215,5 @@ def roster_for(model, number, rules=None):
         names = [s['first'] + ' ' + s['last'] for s in norow]
         issues = health_issues(rules, dsk, dg, empty, names, len(players))
     return {'team': str(number), 'players': players, 'not_dressable': norow,
-            'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': issues, 'info_only': True}
+            'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': issues, 'info_only': True,
+            'line_editable': bool(lg is not None and lg.roster_rules is not None)}
