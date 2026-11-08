@@ -6,7 +6,7 @@ import pytest
 
 import leagues
 import sync
-from leagues import LEAGUES, TeamRef, league_of, number_of, team0_of, teams_in
+from leagues import LEAGUES, NHL_ROSTER_RULES, RosterRules, TeamRef, health_issues, league_of, number_of, team0_of, teams_in
 
 # Per-league team counts = number of team numbers in each band, per docs/leagues.md
 # (issue 06 corrected ranges). Note the corrected bands cover more numbers than the
@@ -121,12 +121,64 @@ def test_team0_number_off_by_one():
         assert nhl[number_of(team0)].tri == tri  # registry agrees with sync at number = team0 + 1
 
 
-def test_playable_flags_and_tiers_and_roster_rules():
+def test_playable_flags_and_tiers():
     for key, league in LEAGUES.items():
         assert league.playable is (key not in PLAYABLE_FALSE), f"{key} playable"
         expected_tier = {"nhl": 1, "ahl": 2, "echl": 3}.get(key)
         assert league.tier == expected_tier, f"{key} tier"
-        assert league.roster_rules is None  # issue 12
+
+
+# The own-held leagues the issue #51 lines-readability spike measured with the
+# standard 18 skaters + 2 goalies dressed on every team that has rows
+# (docs/lines-readability.md, "teams with rows == d=20" column). Every other
+# registry entry keeps roster_rules = None: cross-held / unconfirmed blocks
+# (classic, national) and the unplayable / non-league buckets (issue #12).
+RULED_LEAGUES = {
+    "nhl", "ahl", "echl", "ohl", "qmjhl", "whl", "top_prospects",
+    "swedish_2nd", "shl", "liiga", "del", "czech", "swiss_nl", "mixed_europe",
+}
+
+
+def test_roster_rules_are_data_in_the_registry_not_code():
+    for key, league in LEAGUES.items():
+        if key in RULED_LEAGUES:
+            assert league.roster_rules is not None, f"{key} should carry rules"
+            assert league.roster_rules.league == key
+            assert league.roster_rules.name == league.name  # messages say the league name
+            assert league.roster_rules.dressed_skaters == 18, f"{key} skaters"
+            assert league.roster_rules.dressed_goalies == 2, f"{key} goalies"
+            # game per-league roster caps are not measurable from a save: no guessing
+            assert league.roster_rules.max_roster is None, f"{key} max_roster"
+        else:
+            assert league.roster_rules is None, f"{key} must stay rule-less (info only)"
+    assert LEAGUES["nhl"].roster_rules is NHL_ROSTER_RULES
+
+
+def test_health_issues_nhl_legacy_wording_unchanged():
+    # rules=None and NHL_ROSTER_RULES both fall back to the pre-issue-12 NHL
+    # wording (these exact strings are pinned by the team-view tests too).
+    for rules in (None, NHL_ROSTER_RULES):
+        assert health_issues(rules, 18, 2) == []
+        got = health_issues(rules, 0, 0, 1, ["F L"])
+        assert got == ["0 skaters dressed (should be 18)", "0 goalies dressed (should be 2)",
+                       "1 empty roster row(s)",
+                       "on the team but without an NHL roster row (not dressable): F L"]
+
+
+def test_health_issues_other_leagues_name_the_rule():
+    ahl = LEAGUES["ahl"].roster_rules
+    assert health_issues(ahl, 3, 1) == \
+        ["3 skaters dressed (AHL rule: should be 18)", "1 goalies dressed (AHL rule: should be 2)"]
+    assert health_issues(ahl, 18, 2) == []  # healthy under the league's rules
+
+
+def test_health_issues_none_fields_are_skipped_and_max_roster_is_checked():
+    quiet = RosterRules(league="x", name="X", dressed_skaters=None, dressed_goalies=None)
+    assert health_issues(quiet, 0, 0, 3, ["F L"]) == \
+        ["3 empty roster row(s)", "on the team but without a roster row (not dressable): F L"]
+    capped = RosterRules(league="x", name="X", dressed_skaters=18, dressed_goalies=2, max_roster=20)
+    assert health_issues(capped, 18, 2, 0, (), 21) == ["21 players on the roster (max 20 in X)"]
+    assert health_issues(capped, 18, 2, 0, (), 20) == []
 
 
 def test_teams_in_per_league_counts_and_bands():

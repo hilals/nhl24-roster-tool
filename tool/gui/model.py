@@ -8,7 +8,7 @@ from rostermod import DB
 import journal
 import verify_crc
 import leagueteams  # non-NHL team listings (issue #8), same directory
-from leagues import league_of  # the registry (issue #7); classifies team numbers
+from leagues import NHL_ROSTER_RULES, health_issues, league_of  # the registry (issue #7); rules + health messages (issue #12)
 
 ROOT = os.path.abspath(os.path.join(TOOL, '..'))          # ...\NHL 24\RosterTool
 GAME = os.path.abspath(os.path.join(ROOT, '..'))          # first guess: RosterTool sits inside the game folder
@@ -360,7 +360,14 @@ class Model:
             for r in rs: occ.setdefault(r, []).append(i)
         return blocks, occ, norow, on, [b for b in bits if b != on]
 
-    def _team_state(self, t, idx):
+    def _team_state(self, t, idx, rules=None):
+        """One team's players + health under `rules` (issue #12): (players, dsk, dg, issues, norow).
+
+        rules=None keeps the pre-issue-12 behaviour: the NHL rules with the
+        legacy wording byte for byte (this index is NHL-only); any other
+        RosterRules set from tool/leagues.py is applied instead and names its
+        league in the messages.
+        """
         blocks, occ, norow, on, slots = idx; d = self.d; E = d.E
         players = []; empty = 0
         for r in blocks[t]:
@@ -373,26 +380,27 @@ class Model:
                 s['group'] = 'G' if s['pos'] == 'G' else ('D' if s['pos'] in ('LD', 'RD') else 'F')
                 players.append(s)
         dsk = sum(1 for s in players if s['dressed'] and s['group'] != 'G'); dg = sum(1 for s in players if s['dressed'] and s['group'] == 'G')
-        issues = []
-        if dsk != 18: issues.append(f'{dsk} skaters dressed (should be 18)')
-        if dg != 2: issues.append(f'{dg} goalies dressed (should be 2)')
-        if empty: issues.append(f'{empty} empty roster row(s)')
         nr = [self.summary(i) for i in norow[t]]
-        if nr: issues.append('on the team but without an NHL roster row (not dressable): ' + ', '.join(x['first'] + ' ' + x['last'] for x in nr))
+        if rules is None:
+            rules = NHL_ROSTER_RULES
+        issues = health_issues(rules, dsk, dg, empty, [x['first'] + ' ' + x['last'] for x in nr], len(players))
         return players, dsk, dg, issues, nr
 
     def teams(self, league='nhl', rules=None):
-        """Teams of a league as plain dicts (read-only). 'nhl' (the default) runs the
-        classic path below, exactly as before. Any other registry key returns the
-        info-only listing from leagueteams: one entry per team number, shells
-        included (issue #8). `rules` is the hook reserved for the per-league roster
-        rules that arrive in issue 12; until then it is accepted and ignored, and no
-        roster limits are invented here."""
+        """Teams of a league as plain dicts (read-only), health-checked against
+        the league's roster rules (issue #12). 'nhl' (the default) runs the
+        classic path below; rules=None keeps the pre-issue-12 behaviour (NHL
+        rules, legacy wording byte for byte) and any RosterRules passed in is
+        applied instead. Any other registry key returns the info-only listing
+        from leagueteams (one entry per team number, shells included,
+        issue #8), which applies `rules` or - when rules is None - that
+        league's own rules from the tool/leagues.py registry; leagues without
+        rules keep issues == [] (no false problems, no invented limits)."""
         if league != 'nhl':
             return leagueteams.league_teams(self, league, rules)
         idx = self._roster_index(); out = []
         for t in range(32):
-            players, dsk, dg, issues, nr = self._team_state(t, idx)
+            players, dsk, dg, issues, nr = self._team_state(t, idx, rules)
             out.append({'team': sync.TEAM_NAME[t], 'index': t, 'roster': len(players), 'dressed_skaters': dsk, 'dressed_goalies': dg,
                         'ok': not issues, 'issues': issues})
         return out

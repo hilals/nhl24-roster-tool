@@ -133,19 +133,47 @@ def test_league_teams_ahl_fake():
                     {'dXSB': 36, 'toWX': 1, 'ob66': 0},
                     {'dXSB': 36, 'toWX': 0}],
                    names={37: 'Alpha', 40: 'Beta'})
+    stub_summary(m, {0: 'C', 1: 'G', 2: 'C', 3: 'C', 4: 'C'})
     out = m.teams(league='ahl')
     assert [e['number'] for e in out] == list(range(37, 69))   # ascending, shells included
     assert all(e['info_only'] for e in out)
-    assert all(e['issues'] == [] for e in out)                 # no per-league rules yet (issue 12)
     assert all(set(e) == {'team', 'number', 'name', 'players', 'roster_rows', 'roster', 'dressed',
                           'issues', 'info_only'} for e in out)
     e37, e40, e41 = out[0], out[3], out[4]
     assert (e37['team'], e37['name'], e37['players'], e37['roster_rows'], e37['roster'], e37['dressed']) == \
         ('37', 'Alpha', 3, 2, 2, 1)                            # players > roster: one without a row
+    # issue #12: the measured AHL rules name the league in the messages
+    assert e37['issues'] == ['1 skaters dressed (AHL rule: should be 18)',
+                             '0 goalies dressed (AHL rule: should be 2)',
+                             'on the team but without a roster row (not dressable): F3 L3']
     assert (e40['team'], e40['name'], e40['players'], e40['roster_rows'], e40['roster'], e40['dressed']) == \
         ('40', 'Beta', 1, 0, 0, 0)                             # players but no roster rows
+    assert e40['issues'] == ['0 skaters dressed (AHL rule: should be 18)',
+                             '0 goalies dressed (AHL rule: should be 2)',
+                             'on the team but without a roster row (not dressable): F2 L2']
     assert (e41['team'], e41['players'], e41['roster_rows'], e41['dressed']) == ('41', 0, 0, 0)
     assert e41['name'] == 'Team 41'                            # fake has no kOtt name -> placeholder
+    # shells: the rule check still runs (a 0/0 dressed team is not 18/2)
+    assert all(e['issues'] == ['0 skaters dressed (AHL rule: should be 18)',
+                               '0 goalies dressed (AHL rule: should be 2)'] for e in out[4:])
+
+
+def test_rule_less_league_stays_info_only():
+    # issue #12: classic has no measured rules, so the listing must stay info
+    # only and never report a problem - even for a team that would produce
+    # issues in the AHL fake above (no dressed goalie, an empty row, a player
+    # without a row).
+    m = make_model([(271, [0]), (271, [])],
+                   [{'dXSB': 270, 'toWX': 1, 'ob66': 1},
+                    {'dXSB': 270, 'toWX': 1}],
+                   names={271: 'Legends'})
+    stub_summary(m, {0: 'C', 1: 'C'})
+    out = m.teams(league='classic')
+    assert [e['number'] for e in out] == list(range(271, 305))
+    assert all(e['info_only'] for e in out)
+    assert all(e['issues'] == [] for e in out)
+    e = out[0]
+    assert (e['players'], e['roster_rows'], e['roster'], e['dressed']) == (2, 2, 1, 1)
 
 
 def test_unknown_league_key_rejected():

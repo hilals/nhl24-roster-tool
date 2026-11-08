@@ -40,6 +40,32 @@ _TIER_DOC = """Tier is set only where the doc/ROADMAP gives one (NHL=1, AHL=2, E
 
 
 @dataclass(frozen=True)
+class RosterRules:
+    """Per-league roster health rules (issue #12, plan item 12).
+
+    One instance per league that has measurable rules: what a healthy team of
+    the league has in the game, as far as the tool can verify from a save. A
+    field set to None is "no rule" - the health check is skipped (the listing
+    stays info-only). The dressed counts below are the measured values from
+    the issue #51 lines-readability spike (docs/lines-readability.md, read-only
+    copies of test slots RC5/RC6): every own-held league shows exactly 20
+    dressed rows on every team that has rows, and with the uniform 20-slot
+    line layout (12 forward + 6 defence + 2 goalie slots, tool/slotmap.py)
+    that is 18 skaters + 2 goalies. `max_roster` is None for every league:
+    the game's per-league roster caps are not measurable from a save and the
+    issue forbids guessing them (docs/leagues.md, "Roster rules"). The line
+    structure itself is one layout measured identical across all leagues, so
+    it is deliberately not a per-league field here.
+    """
+
+    league: str
+    name: str
+    dressed_skaters: int | None
+    dressed_goalies: int | None
+    max_roster: int | None = None
+
+
+@dataclass(frozen=True)
 class League:
     """One league band. `team_numbers` is a tuple of inclusive (lo, hi) team-number pairs."""
 
@@ -49,7 +75,7 @@ class League:
     tier: int | None
     playable: bool
     notes: str
-    roster_rules: object | None = None  # per-league rules arrive in issue 12; do not invent limits
+    roster_rules: RosterRules | None = None  # per-league health rules (issue #12); None = no rules, info only
 
     def has(self, number: int) -> bool:
         return any(lo <= number <= hi for lo, hi in self.team_numbers)
@@ -64,63 +90,82 @@ class TeamRef:
     tri: str | None
 
 
+#: The NHL keeps its pre-issue-12 rules and the legacy wording byte for byte
+#: (the tests pin those exact strings); every other league with rules names
+#: its league in the messages instead (issue #12).
+NHL_ROSTER_RULES = RosterRules(league="nhl", name="NHL", dressed_skaters=18, dressed_goalies=2)
+
+
 LEAGUES: dict[str, League] = {
     "nhl": League(
         key="nhl", name="NHL", team_numbers=((1, 32),), tier=1, playable=True,
         notes=("VERIFIED: 32 clubs, all with roster rows (795 rows); all names match NHL clubs. "
                "tri codes come from sync.TRI_TEAM0 (team0 = team number - 1)."),
+        roster_rules=NHL_ROSTER_RULES,  # 18 skaters + 2 goalies dressed, as before issue #12
     ),
     "ahl": League(
         key="ahl", name="AHL", team_numbers=((37, 68),), tier=2, playable=True,
         notes="VERIFIED: 32 teams, all with roster rows (859 rows).",
+        roster_rules=RosterRules(league="ahl", name="AHL", dressed_skaters=18, dressed_goalies=2),
     ),
     "echl": League(
         key="echl", name="ECHL", team_numbers=((69, 96),), tier=3, playable=True,
         notes="VERIFIED: 28 teams, all with roster rows (660 rows).",
+        roster_rules=RosterRules(league="echl", name="ECHL", dressed_skaters=18, dressed_goalies=2),
     ),
     "ohl": League(
         key="ohl", name="OHL", team_numbers=((97, 116),), tier=None, playable=True,
         notes=("Corrected range 97-116 (issue 06): the baseline said 99-116, but 97 (Barrie) and "
                "98 (Erie) are OHL clubs sitting below it - both empty shells (0 players, 0 rows). "
                "18 teams have players (450 rows)."),
+        roster_rules=RosterRules(league="ohl", name="OHL", dressed_skaters=18, dressed_goalies=2),
     ),
     "qmjhl": League(
         key="qmjhl", name="QMJHL", team_numbers=((117, 134),), tier=None, playable=True,
         notes="VERIFIED: 18 teams, all with roster rows (449 rows).",
+        roster_rules=RosterRules(league="qmjhl", name="QMJHL", dressed_skaters=18, dressed_goalies=2),
     ),
     "whl": League(
         key="whl", name="WHL", team_numbers=((135, 156),), tier=None, playable=True,
         notes="VERIFIED: 22 teams, all with roster rows (561 rows).",
+        roster_rules=RosterRules(league="whl", name="WHL", dressed_skaters=18, dressed_goalies=2),
     ),
     "top_prospects": League(
         key="top_prospects", name="Top Prospects", team_numbers=((157, 158),), tier=None, playable=True,
         notes="VERIFIED: 2 teams (Red / White), both with players (25-28) and roster rows (53 rows).",
+        roster_rules=RosterRules(league="top_prospects", name="Top Prospects", dressed_skaters=18, dressed_goalies=2),
     ),
     "swedish_2nd": League(
         key="swedish_2nd", name="Swedish 2nd tier", team_numbers=((159, 172),), tier=None, playable=True,
         notes=("Corrected range 159-172 (issue 06): the baseline said 163-172, but 159 (AIK) and "
                "160 (Almtuna) have 22/21 rows without players, and 161 (Bjorkloven) / 162 (Djurg) "
                "are shells. 10 teams have players (267 rows)."),
+        roster_rules=RosterRules(league="swedish_2nd", name="Swedish 2nd tier", dressed_skaters=18, dressed_goalies=2),
     ),
     "shl": League(
         key="shl", name="SHL", team_numbers=((173, 186),), tier=None, playable=True,
         notes="VERIFIED: 14 teams, all with roster rows (385 rows).",
+        roster_rules=RosterRules(league="shl", name="SHL", dressed_skaters=18, dressed_goalies=2),
     ),
     "liiga": League(
         key="liiga", name="Liiga", team_numbers=((187, 201),), tier=None, playable=True,
         notes="VERIFIED: 15 teams, all with roster rows (447 rows).",
+        roster_rules=RosterRules(league="liiga", name="Liiga", dressed_skaters=18, dressed_goalies=2),
     ),
     "del": League(
         key="del", name="DEL", team_numbers=((202, 215),), tier=None, playable=True,
         notes="VERIFIED: 14 teams, 13 of 14 with players (380 rows); 206 (Ingolstadt) is an empty shell.",
+        roster_rules=RosterRules(league="del", name="DEL", dressed_skaters=18, dressed_goalies=2),
     ),
     "czech": League(
         key="czech", name="Czech", team_numbers=((216, 229),), tier=None, playable=True,
         notes="VERIFIED: 14 teams, all with roster rows (401 rows).",
+        roster_rules=RosterRules(league="czech", name="Czech", dressed_skaters=18, dressed_goalies=2),
     ),
     "swiss_nl": League(
         key="swiss_nl", name="Swiss NL", team_numbers=((230, 243),), tier=None, playable=True,
         notes="VERIFIED: 14 teams, all with roster rows (423 rows).",
+        roster_rules=RosterRules(league="swiss_nl", name="Swiss NL", dressed_skaters=18, dressed_goalies=2),
     ),
     "mixed_europe": League(
         key="mixed_europe", name="Mixed European league", team_numbers=((244, 268),), tier=None, playable=True,
@@ -130,6 +175,7 @@ LEAGUES: dict[str, League] = {
                "Slovak (HC Ko), N. Irish (Belfast), Czech (Pardubice), Swedish, Finnish (Kalpa); "
                "plus odd entries 263 (Canada, shell) and 268 (Anaheim, shell with an NHL name). "
                "23 of 25 teams active (655 rows)."),
+        roster_rules=RosterRules(league="mixed_europe", name="Mixed European league", dressed_skaters=18, dressed_goalies=2),
     ),
     "classic": League(
         key="classic", name="Classic / legends / all-time", team_numbers=((271, 304),), tier=None, playable=True,
@@ -186,6 +232,46 @@ LEAGUES: dict[str, League] = {
 #: With the current table, any int not in a league band (including 0, negatives and >577)
 #: classifies as the explicit "unknown" entry instead of being left unclassified.
 UNKNOWN = LEAGUES["unknown"]
+
+
+def health_issues(rules, dsk, dg, empty_rows=0, norow_names=(), roster_n=None):
+    """Issue strings for one team's state under `rules` (issue #12, plan item 12).
+
+    dsk / dg = dressed skaters / goalies, empty_rows = roster rows without a
+    player on them, norow_names = team players without a roster row (display
+    names), roster_n = roster size (for the max_roster rule). `rules=None`
+    falls back to NHL_ROSTER_RULES, which reproduces the pre-issue-12 NHL
+    wording byte for byte (the tests pin those exact strings). Any other rule
+    set phrases the same checks as "<league name> rule" messages and skips the
+    checks whose value is None, so a league with no rules (classic, national,
+    chel, circuit, circuit_9, unknown) never reports a problem. Returns []
+    when the team is healthy under its rules.
+    """
+    if rules is None or rules is NHL_ROSTER_RULES:
+        issues = []
+        if dsk != NHL_ROSTER_RULES.dressed_skaters:
+            issues.append(f"{dsk} skaters dressed (should be {NHL_ROSTER_RULES.dressed_skaters})")
+        if dg != NHL_ROSTER_RULES.dressed_goalies:
+            issues.append(f"{dg} goalies dressed (should be {NHL_ROSTER_RULES.dressed_goalies})")
+        if NHL_ROSTER_RULES.max_roster is not None and roster_n is not None and roster_n > NHL_ROSTER_RULES.max_roster:
+            issues.append(f"{roster_n} players on the roster (max {NHL_ROSTER_RULES.max_roster})")
+        if empty_rows:
+            issues.append(f"{empty_rows} empty roster row(s)")
+        if norow_names:
+            issues.append("on the team but without an NHL roster row (not dressable): " + ", ".join(norow_names))
+        return issues
+    issues = []
+    if rules.dressed_skaters is not None and dsk != rules.dressed_skaters:
+        issues.append(f"{dsk} skaters dressed ({rules.name} rule: should be {rules.dressed_skaters})")
+    if rules.dressed_goalies is not None and dg != rules.dressed_goalies:
+        issues.append(f"{dg} goalies dressed ({rules.name} rule: should be {rules.dressed_goalies})")
+    if rules.max_roster is not None and roster_n is not None and roster_n > rules.max_roster:
+        issues.append(f"{roster_n} players on the roster (max {rules.max_roster} in {rules.name})")
+    if empty_rows:
+        issues.append(f"{empty_rows} empty roster row(s)")
+    if norow_names:
+        issues.append("on the team but without a roster row (not dressable): " + ", ".join(norow_names))
+    return issues
 
 
 def league_of(team_number: int) -> League | None:
