@@ -73,7 +73,7 @@ def test_league_list_payload_comes_from_registry():
     assert 'unknown' not in [e['key'] for e in payload]  # the classification bucket is not a league
     assert payload == leagueteams.league_list()          # deterministic
     for e in payload:
-        assert set(e) == {'key', 'name', 'tier', 'playable', 'team_count', 'notes'}
+        assert set(e) == {'key', 'name', 'tier', 'playable', 'team_count', 'notes', 'line_editable'}
     by = {e['key']: e for e in payload}
     assert by['nhl']['team_count'] == 32 and by['nhl']['tier'] == 1
     assert by['ahl']['team_count'] == 32 and by['echl']['team_count'] == 28 and by['echl']['tier'] == 3
@@ -87,6 +87,12 @@ def test_league_list_payload_comes_from_registry():
     for key, e in by.items():
         if key not in ('chel', 'circuit', 'circuit_9'):
             assert e['playable'] is True
+    # issue #10: line_editable = the registry leagues that carry roster_rules
+    for key, e in by.items():
+        assert e['line_editable'] == (LEAGUES[key].roster_rules is not None)
+    assert by['nhl']['line_editable'] is True and by['ahl']['line_editable'] is True
+    assert by['echl']['line_editable'] is True and by['ohl']['line_editable'] is True
+    assert by['classic']['line_editable'] is False and by['chel']['line_editable'] is False
 
 
 def test_known_keys_whitelist():
