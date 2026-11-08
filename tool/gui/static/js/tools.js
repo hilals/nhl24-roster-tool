@@ -172,6 +172,32 @@ function dfoDraw(r,extra){
     catch(e){say(e.message,'err');$('#dfoApply').disabled=false}}}
 $('#dfoBtn').onclick=async()=>{$('#dfoOut').innerHTML='<div class="hint">Downloading the lines from Daily Faceoff…</div>';
   try{dfoDraw(await api('/api/dfo'))}catch(e){$('#dfoOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}};
+// AHL roster sync (issue #19, plan item 19): the preview shows the change set
+// from data/ahl_rosters.txt (moves, releases, created players); Apply runs it
+// as one undoable operation. This is new code, so the handlers use
+// addEventListener (not .onclick).
+function ahlDraw(r,extra){
+  if(!r.ok){$('#ahlOut').innerHTML=(extra||'')+'<div class="issues">'+esc(r.error||'No data')+'</div>';return}
+  const K={move:'Move',add:'Create',note:'Note'};
+  const rows=r.changes.map(c=>`<tr><td>${K[c.kind]||esc(c.kind)}</td><td><b>${esc(c.player||'')}</b></td><td>${esc(c.detail||'')}</td></tr>`).join('')
+    ||'<tr><td colspan="3" class="hint">The open roster already matches the file - nothing to do.</td></tr>';
+  const un=r.unmatched.length?`<details open style="margin-top:8px"><summary>${r.unmatched.length} player(s) need your eye</summary>
+    <table class="tbl"><tr><th>Team</th><th>Player</th><th>Why</th></tr>`+
+    r.unmatched.map(u=>`<tr><td>${esc(u.team)}</td><td>${esc(u.name)} ${esc(u.pos||'')}</td><td class="hint">${esc(u.detail||'')}</td></tr>`).join('')+`</table></details>`:'';
+  $('#ahlOut').innerHTML=(extra||'')+`<div class="rcsum">${r.changes.length} change(s) from the file of ${esc(r.as_of||'?')}</div>
+    <table class="tbl"><tr><th>Change</th><th>Player</th><th>Detail</th></tr>${rows}</table>${un}
+    <div class="bar"><button class="primary" id="ahlApply" title="Apply the changes to the open roster (one undoable operation; not saved to the file until you press Save)" ${r.changes.length?'':'disabled'}>Apply to open roster</button></div>`;
+  $('#ahlApply').addEventListener('click',async()=>{
+    if(!confirm('Apply the AHL roster changes to the open roster?\n\nPlayers the file does not list on a club become free agents, and players it lists that are missing are created with policy ratings. Existing players\' ratings are never touched. One Undo takes it all back; nothing is written to disk until you save.'))return;
+    $('#ahlApply').disabled=true;
+    try{const a=await api('/api/ahlsync/apply');setStatus(a);
+      say(a.applied+' change(s) applied (not saved yet).'+(a.failed.length?' '+a.failed.length+' could not be done.':''),a.failed.length?'warn':'ok');refresh();
+      ahlDraw(await api('/api/ahlsync'),(a.failed.length?'<div class="issues">'+a.failed.map(esc).join('<br>')+'</div>':'')+'<div class="rcok">'+a.applied+' change(s) applied to the open roster. Review them, then save.</div>');
+    }catch(e){say(e.message,'err');$('#ahlApply').disabled=false}});
+}
+$('#ahlBtn').addEventListener('click',async()=>{
+  $('#ahlOut').innerHTML='<div class="hint">Reading data/ahl_rosters.txt…</div>';
+  try{ahlDraw(await api('/api/ahlsync'))}catch(e){$('#ahlOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}});
 $('#rcBtn').onclick=async()=>{$('#rcOut').innerHTML='<div class="hint">Downloading the NHL rosters and checking… (about a minute)</div>';
   try{rc.sel.clear();rcDraw(await api('/api/realcheck'))}catch(e){$('#rcOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}};
 

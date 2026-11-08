@@ -125,16 +125,18 @@ def _row_blocks(m, i):
                 out.add(d.get(d.E, d.ef, r, 'dXSB'))
     return out
 
-def _candidates_on(m, target, g, mover):
+def _candidates_on(m, target, g, mover, keep=()):
     """Same-group players with a roster row on team `target` (1-based number),
     in the order a move would displace them: undressed before dressed, then
-    overall closest to the mover (ties by player id)."""
+    overall closest to the mover (ties by player id). `keep` (issue #19): the
+    ids that may never be displaced - the sync source lists them on the
+    target team, so a move into that team cannot take their rows."""
     d = m.d; t0 = target - 1
     tm = lineup.Team(m, t0)
     ovr = m.summary(mover).get('ovr', 60)
     out = []
     for i in range(d.P.n):
-        if i == mover or not m.names[i][1] or d.player_get(i, 'dXSB') != target:
+        if i == mover or i in keep or not m.names[i][1] or d.player_get(i, 'dXSB') != target:
             continue
         if G_(m.summary(i)['pos']) != g:
             continue
@@ -229,16 +231,17 @@ def _check_move(m, touched, target, old_t, before):
     if probs:
         raise AssertionError('the move left the roster inconsistent: ' + '; '.join(probs))
 
-def plan_move(m, pid, target):
+def plan_move(m, pid, target, keep=()):
     """What move_to() would do, without doing it (issue #13 preview): a dict
     with target, target_name, action (none / release / drop / remap / swap /
     claim), victim (the displaced player), fa (the spare free agent who takes
-    a left-behind row), ok and a human message. Never raises (a crash is
-    reported as a failed plan)."""
+    a left-behind row), ok and a human message. `keep` (issue #19) is passed
+    through so the preview and the move agree on who may not be displaced.
+    Never raises (a crash is reported as a failed plan)."""
     plan = {'target': target, 'target_name': '', 'action': None, 'victim': None,
             'fa': None, 'ok': False, 'message': ''}
     try:
-        _plan_move(m, pid, target, plan)
+        _plan_move(m, pid, target, plan, keep)
     except Exception as e:
         plan['message'] = 'could not plan this move: %s' % e
     return plan
@@ -246,7 +249,7 @@ def plan_move(m, pid, target):
 def _ok(plan, action, message, **kw):
     plan.update(action=action, ok=True, message=message, **kw)
 
-def _plan_move(m, pid, target, plan):
+def _plan_move(m, pid, target, plan, keep=()):
     d = m.d
     if not 0 <= pid < d.P.n:
         plan['message'] = 'player %d is not in this roster' % pid
@@ -293,7 +296,7 @@ def _plan_move(m, pid, target, plan):
         _ok(plan, 'none', '%s is already on %s%s.' % (_label(m, i), plan['target_name'],
             '' if has_row else ' but without a roster row, so he cannot be dressed there'))
         return
-    candidates = _candidates_on(m, target, g, i)
+    candidates = _candidates_on(m, target, g, i, keep)
     if not has_row:                                 # free agent / on a team without a row
         if candidates:
             v = candidates[0][0]
@@ -332,14 +335,15 @@ def _plan_move(m, pid, target, plan):
         return
     plan['message'] = 'no room on %s: no %s with a roster row there and no empty roster row' % (plan['target_name'], _GROUP_NOUN[g])
 
-def move_to(m, pid, target):
+def move_to(m, pid, target, keep=()):
     """Move `pid` to team `target` (0 = the free agents; any league) - the
     apply half of plan_move(). The caller (the server's jop) opens the
     journal entry; one Undo takes the whole move back. The end self-check
     re-reads the rows and raises if the move left the roster inconsistent
-    (issue #13 acceptance: no orphaned rows, no player on two teams)."""
+    (issue #13 acceptance: no orphaned rows, no player on two teams).
+    `keep` (issue #19): ids on the target team that may not be displaced."""
     d = m.d
-    plan = plan_move(m, pid, target)
+    plan = plan_move(m, pid, target, keep)
     if not plan['ok']:
         raise ValueError(plan['message'])
     if plan['action'] == 'none':

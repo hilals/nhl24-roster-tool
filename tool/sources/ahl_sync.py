@@ -1,0 +1,136 @@
+"""Pure core of the AHL roster sync (issue #19).
+
+`plan(m, teams)` is a function of (model state, [SrcTeam]) only - no file I/O,
+no network - so the tests run it against the synthetic fixture (tests/synthetic_db.py)
+and the GUI / apply path feed it the real AhlSource.fetch_teams() output.
+
+What the plan produces (and what a change set expresses, kinds add / move / note
+per the issue #17 contract in sources/base.py):
+
+- adds: a source player nobody in the save matches -> create him on his source
+  team with the signed-off #21 policy ratings (ratings_policy.for_new_player);
+  he is also listed in `unmatched` so the user checks the creation is the right
+  person (a sync never silently invents players);
+- moves: a matched player who is on another team / the free agents -> move him
+  to his source team (the issue #13 move engine), and - the inverse case - a
+  save player on an in-file team who appears in no source section becomes a
+  free agent ('move' to 0);
+- notes: a source team that maps to no in-game club (its players go to
+  `unmatched`, never created), and a player listed on two source sections
+  (mid-season trade in the file: the first listing wins, the established
+  ahl_apply.Ahl.plan rule);
+- unmatched: everything above that needs the user's eye.
+
+Team mapping: a source section name is the source-side club name; the in-game
+club is GAME_NAME.get(name, name) (Bridgeport -> Hamilton) and is looked up
+against the kOtt club names of every team in the save (for this source that
+lands in the AHL band, team numbers 37-68, tool/leagues.py - but the core is
+generic, so a player can also be matched from one affiliation to another).
+Matching is ahl_match.AhlMatcher (name splits, first-name aliases, birth-year
+and position-group guards).
+"""
+import os, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))   # tool/
+
+import sync
+import ratings_policy
+from ahl_match import GAME_NAME, AhlMatcher
+from dfo_match import norm
+
+from . import base
+
+# team numbers the game knows (NHL 1-32, AHL 37-68, ECHL 69-96, then the
+# CHL / European / national ranges; anything above the kOtt table simply has
+# no club name and can never match)
+_TEAM_NUMBERS = range(0, 256)
+
+
+def _team0_of(m, src_name):
+    """The team0 index of the in-game club a source section names, or None when
+    no club in the save carries that (GAME_NAME-bridged) name."""
+    want = norm(GAME_NAME.get(src_name, src_name))
+    for t0 in _TEAM_NUMBERS:
+        n = m.club_name(t0 + 1)
+        if n and norm(n) == want:
+            return t0
+    return None
+
+
+def _where(m, number):
+    """Display name of a team number (1-based dXSB), for human details."""
+    if number == 0:
+        return 'the free agents'
+    if 1 <= number <= 32:
+        return sync.TEAM_NAME.get(number - 1, 'team %d' % number)
+    return m.club_name(number) or 'team %d' % number
+
+
+def plan(m, teams):
+    """The full sync plan for (model state, source teams) - pure, see the module
+    docstring. -> {'keep', 'covered', 'moves', 'adds', 'notes', 'unmatched'}
+    where `keep` is {team0: set of player ids the source lists on that team}
+    (the apply path must never displace them when making room)."""
+    d = m.d
+    am = AhlMatcher(m)
+    keep, covered, seen_on = {}, {}, {}
+    notes, moves, adds, unmatched = [], [], [], []
+    for t in teams:
+        t0 = _team0_of(m, t.name)
+        if t0 is None:
+            notes.append({'team': t.name, 'text': "team '%s' is not in the save (no club with that name) - its listed players need manual action" % t.name})
+            for p in t.roster:
+                unmatched.append({'team': t.name, 'name': p.name, 'pos': p.pos, 'detail': 'the team itself is not in the save'})
+            continue
+        covered.setdefault(t0, t.name)
+        for p in t.roster:
+            i = am.find(p.name, p.pos, p.dob)
+            if i is not None and i in seen_on:
+                notes.append({'team': t.name, 'player': p.name, 'id': i,
+                              'text': '%s is listed on both %s and %s; kept on %s (first listing wins - a mid-season trade in the file?)' % (p.name, seen_on[i], t.name, seen_on[i])})
+                continue
+            if i is None:
+                r = ratings_policy.for_new_player(p, 'ahl', m)
+                adds.append({'team': t.name, 't0': t0, 'name': p.name, 'pos': p.pos, 'src': p,
+                             'rating': r,
+                             'detail': 'not in the save - will be created on %s (overall %d, role %d, potential %s, %s)' % (t.name, r['ovr'], r['role'], r['pot'], r['from'])})
+                unmatched.append({'team': t.name, 'name': p.name, 'pos': p.pos,
+                                  'detail': 'not in the save - created with policy ratings; check the result'})
+                continue
+            seen_on[i] = t.name
+            keep.setdefault(t0, set()).add(i)
+            cur = d.player_get(i, 'dXSB')
+            if cur == t0 + 1:
+                continue
+            tgt = m.club_name(t0 + 1) or t.name
+            if cur == 0:
+                moves.append({'id': i, 'name': p.name, 'pos': p.pos, 'team': tgt, 'to': t0 + 1,
+                              'detail': 'free agent -> %s' % tgt})
+            else:
+                moves.append({'id': i, 'name': p.name, 'pos': p.pos, 'team': tgt, 'to': t0 + 1,
+                              'detail': '%s -> %s' % (_where(m, cur), tgt)})
+    # a save player on an in-file team who appears in no source section: the
+    # file says the team does not carry him -> free agent (a 'move' to 0)
+    for t0, tname in covered.items():
+        for i in range(d.P.n):
+            if not m.names[i][1] or i in seen_on or d.player_get(i, 'dXSB') != t0 + 1:
+                continue
+            moves.append({'id': i, 'name': m.names[i][0] + ' ' + m.names[i][1],
+                          'pos': m.summary(i)['pos'], 'team': 'the free agents', 'to': 0,
+                          'detail': '%s -> free agent (not listed in the file)' % (m.club_name(t0 + 1) or tname)})
+    return {'keep': keep, 'covered': covered, 'moves': moves, 'adds': adds, 'notes': notes, 'unmatched': unmatched}
+
+
+def changeset(m, teams, as_of=''):
+    """The plan as an issue #17 ChangeSet (kinds add / move / note; the #17
+    contract expresses everything this sync needs)."""
+    p = plan(m, teams)
+    cs = base.ChangeSet(source='ahl', league='ahl', as_of=as_of)
+    for mv in p['moves']:
+        cs.changes.append(base.Change('move', mv['team'], mv['name'], mv['id'], mv['detail']))
+    for a in p['adds']:
+        cs.changes.append(base.Change('add', a['team'], a['name'], None, a['detail']))
+    for n in p['notes']:
+        cs.changes.append(base.Change('note', n['team'], n.get('player', ''), n.get('id'), n['text']))
+    cs.unmatched = list(p['unmatched'])
+    return cs

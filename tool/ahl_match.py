@@ -33,8 +33,10 @@ class AhlMatcher:
             f, l = m.names[i]
             if l: self.by[norm(l)].append(i)
         self.kind = {}
-    def find(self, full, pos, dob):
-        parts = full.split(); g = grp(pos); y = int(dob[:4]); cands = []
+    def find(self, full, pos, dob=''):
+        parts = full.split(); g = grp(pos)
+        y = int(dob[:4]) if len(dob) >= 4 and dob[:4].isdigit() else None
+        cands = []
         for k in range(1, len(parts)):
             first, last = ' '.join(parts[:k]), ' '.join(parts[k:]); q = norm(first)
             for i in self.by.get(norm(last), []):
@@ -45,9 +47,10 @@ class AhlMatcher:
         if not cands: return None
         def key(i):
             s = self.m.summary(i); by = self.d.player_get(i, 'qFnd') + 1900
-            return (lineup.group(s['pos']) != g, abs(by - y), -s.get('ovr', 0))
+            dy = abs(by - y) if y is not None else 0
+            return (lineup.group(s['pos']) != g, dy, -s.get('ovr', 0))
         cands.sort(key=key); i = cands[0]; s = self.m.summary(i)
-        if abs(self.d.player_get(i, 'qFnd') + 1900 - y) > 1 or lineup.group(s['pos']) != g: return None
+        if (y is not None and abs(self.d.player_get(i, 'qFnd') + 1900 - y) > 1) or lineup.group(s['pos']) != g: return None
         return i
 
 def nhl_players(m, mt):
