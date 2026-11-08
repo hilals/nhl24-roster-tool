@@ -39,3 +39,5 @@ data/dfo_cache.json
 data/teamsel_log.txt
 data/*.new
 data/*.prev
+
+.qwen/
