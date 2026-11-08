@@ -96,6 +96,7 @@
     <button data-sec="dfo" title="Sync lines from Daily Faceoff"><b>Sync with Daily Faceoff</b><span>Lines, power play and penalty kill</span></button>
     <button data-sec="fix" title="Repair rosters and lines"><b>Fix roster problems</b><span>Lines and leftover players</span></button>
     <button data-sec="create" title="Create a new player"><b>Create a player</b><span>New free agent, or take a spot</span></button>
+    <button data-sec="portraits" title="Manage the custom portrait pictures of your players"><b>Portrait library</b><span>Pictures, re-link, bulk import</span></button>
     <button data-sec="csv" title="Export and import a CSV"><b>Export / import</b><span>Edit ratings in a spreadsheet</span></button>
     <button data-sec="patch" title="Share roster card changes as a patch file"><b>Roster patch</b><span>Send or apply your card changes</span></button>
     <button data-sec="share" title="Share the tool with a friend"><b>Share roster</b><span>Zip with an installer</span></button>
@@ -172,6 +173,11 @@
       <div class="bar" style="margin:0"><button class="primary" id="cGo" title="Create the new player with the values above">Create player</button><span class="hint" style="padding:0">Nothing is saved until you press Save.</span></div>
     </div>
   </section>
+<section class="panel card tsec" data-sec="portraits"><h3>Portrait library</h3>
+    <div class="sub">Every custom portrait in <code>user/portrait_override</code>. Portraits are pictures the game reads when it starts, so restart the game to see a change; a picture saved here is written straight away (not part of Save). Use a head-and-shoulders photo with the face in the middle and the shoulders at the bottom edge; a PNG with a transparent background looks best.</div>
+    <div class="sub">On screens that show many players at once (team select, scouting lists) the game always shows the grey silhouette, even for players who have a custom portrait - the picture appears on the single-player screens. Players you create in the editor get a placeholder file so the game keeps tracking them; until one gets a picture he shows as the silhouette.</div>
+    <div class="bar" style="margin-top:0"><input type="file" id="plImport" accept="image/png,image/jpeg,image/webp" multiple style="display:none"><button id="plImportBtn" title="Add portraits from image files named like the players, for example Connor McDavid.png">Import portraits from files</button><button id="plRefresh" title="Re-scan the portrait_override folder">Refresh</button></div>
+    <div id="plOut"></div></section>
   <section class="panel card tsec" data-sec="help"><h3>Help</h3>
     <div class="kv"><div>Tool version</div><div><code id="helpVer">…</code></div></div>
     <h4>What the tool does</h4>
@@ -200,6 +206,7 @@
     </div>
     <div class="bar" style="margin-top:0"><button id="diagBtn" title="Download a zip with the tool version, redacted path settings, the recent request log and self-test results (no save data)">Create diagnostics bundle</button></div>
     <div id="diagOut" class="hint"></div></section>
+
   </div>
 </main>
 <main id="teamsMain">
@@ -216,4 +223,6 @@
 <script src="static/js/lines.js"></script>
 <script src="static/js/tools.js"></script>
 <script src="static/js/compare.js"></script>
+<script src="static/js/portraitlib.js"></script>
+
 </body></html>
