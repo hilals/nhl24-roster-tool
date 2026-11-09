@@ -87,4 +87,4 @@ class ChangeSet:
     league: str
     as_of: str = ''
     changes: list = field(default_factory=list)    # [Change]
-    unmatched: list = field(default_factory=list)  # [names] listed by the source, no game player matched
+    unmatched: list = field(default_factory=list)  # [dicts {'name','team','pos','detail'}] no game player matched; plain name strings are tolerated - the Sync preview normalizes them (issue #20)

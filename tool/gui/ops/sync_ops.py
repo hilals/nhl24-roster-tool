@@ -396,9 +396,12 @@ def sync_preview(m, source_key, refresh=False):
         changes.append({'id': _change_id(i), 'kind': ch.kind, 'team': ch.team,
                         'player': ch.player, 'player_id': ch.player_id, 'detail': ch.detail,
                         'actionable': _actionable(source_key, ch.kind)})
+    # the Sync page renders structured unmatched entries; a source that
+    # reports plain names still previews (issue #20)
+    unmatched = [u if isinstance(u, dict) else {'name': u, 'team': '', 'pos': '', 'detail': ''} for u in cs.unmatched]
     return {'ok': True, 'source': source_key, 'name': src.name or source_key,
             'league': src.league, 'as_of': cs.as_of, 'info': src.preview_info(),
-            'changes': changes, 'unmatched': cs.unmatched,
+            'changes': changes, 'unmatched': unmatched,
             'teams': sorted({c.team for c in cs.changes}), 'counts': counts}
 
 

@@ -316,4 +316,10 @@ def _team_changes(m, tri, p, cs):
     for k, kind in note_kind.items():
         for s in p.get('notes', {}).get(k, []):
             cs.changes.append(base.Change(kind, tri, s, None, s))
-    cs.unmatched.extend(p.get('notes', {}).get('missing', []))
+    # issue #20: the Sync page wants structured unmatched entries (its
+    # search-and-link works off the name). notes['missing'] strings are
+    # 'NAME (reason)' (both known reason suffixes); the legacy DFO view
+    # keeps reading the plain strings from the plan's notes.
+    for s in p.get('notes', {}).get('missing', []):
+        name, sep, reason = s.rpartition(' (')
+        cs.unmatched.append({'team': tri, 'name': name or s, 'pos': '', 'detail': reason.rstrip(')') if sep else ''})
