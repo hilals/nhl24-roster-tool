@@ -6,7 +6,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))   # the tool/ directory: xfdata (issue #15)
 import model, ops, leagueteams, compare, leagues
-import diagnostics, version
+import diagnostics, version, update_check
 import xfdata  # X-Factor descriptions (issue #14) served to the GUI as meta['xf_info'] (issue #15)
 
 PORT = 8765
@@ -180,6 +180,15 @@ class H(BaseHTTPRequestHandler):
                     self.send_response(200); self.send_header('Content-Type', 'application/zip'); self.send_header('Content-Length', str(len(b_)))
                     self.send_header('Content-Disposition', 'attachment; filename="%s"' % fn); self.end_headers(); self.wfile.write(b_); return
                 if u.path == '/api/realcheck': return self.send(200, ops.realcheck(need(), q.get('refresh', '1') != '0'))
+                if u.path == '/api/update-check':
+                    # issue #32: the tool's only network call, made only on this
+                    # request. A failure (offline) is a 200 with ok:False - the
+                    # Help page shows it as a note, not an error.
+                    try:
+                        return self.send(200, {'ok': True, 'current': version.__version__, **update_check.check()})
+                    except Exception as e:
+                        return self.send(200, {'ok': False, 'current': version.__version__,
+                                               'error': 'Could not reach the GitHub releases page (%s). If you are offline that is expected - reconnect and try again, or look it up yourself: %s' % (e, update_check.RELEASES_PAGE)})
                 if u.path == '/api/patch/export':
                     return self.send(200, ops.export_patch(need()))      # the .nhlpatch.json for the open roster (issue #26)
                 if u.path == '/api/dfo': return self.send(200, ops.dfo_preview(need(), q.get('refresh', '1') != '0'))
