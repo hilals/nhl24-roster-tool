@@ -284,6 +284,136 @@ async function osApply(step,el){
     el.innerHTML='';
   }catch(e){say(e.message,'err')}
 }
+// ---- generic sync (issue #20, plan item 20): ONE section for every source
+// registered in tool/sources. The source picker, the grouped preview and the
+// apply are all driven by the server (the registry and the ChangeSet), so a
+// new source needs no UI change here. This is new code, so its handlers are
+// attached from this module (no inline HTML handlers).
+const syncS={list:[],rows:[],sel:new Set(),unmatched:[]};
+const SYNC_KINDS={add:'Create',move:'Move',remove:'Release',line:'Line change',injury:'Scratched (injury)',note:'Note'};
+const syncSelSource=()=>syncS.list.find(x=>x.key===$('#syncSrc').value)||null;
+function syncRfVis(){const s=syncSelSource();$('#syncRfWrap').style.display=(s&&s.needs_network)?'inline':'none';$('#syncRf').checked=false}
+async function syncLoadSources(){
+  try{
+    const r=await api('/api/sync/sources');
+    const sel=$('#syncSrc');const keep=sel.value;
+    sel.innerHTML=r.sources.map(x=>`<option value="${esc(x.key)}">${esc(x.name)} (${esc(x.league)})</option>`).join('');
+    if([...sel.options].some(o=>o.value===keep))sel.value=keep;
+    syncS.list=r.sources;syncRfVis();
+  }catch(e){say(e.message,'err')}
+}
+async function syncPrev(){
+  const src=syncSelSource();if(!src)return say('Pick a source first.','warn');
+  $('#syncOut').innerHTML='<div class="hint">Fetching '+esc(src.name)+'…'+(src.needs_network?' (the download can take a minute)':'')+'</div>';
+  try{
+    const p=await api('/api/sync/preview?source='+encodeURIComponent(src.key)+($('#syncRf').checked?'&refresh=1':''));
+    syncS.rows=p.changes||[];syncS.unmatched=p.unmatched||[];
+    syncS.sel=new Set(syncS.rows.filter(c=>c.actionable).map(c=>c.id));
+    syncDraw(p);return p;
+  }catch(e){$('#syncOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
+}
+function syncDraw(p,extra){
+  const o=$('#syncOut');
+  if(!p.ok){o.innerHTML=(extra||'')+'<div class="issues"><b>'+esc(p.name||'This source')+' has no data:</b><br>'+esc(p.error||'nothing to sync')+'</div>';return}
+  const info=p.info||{};
+  const asof=info.source==='live'?'downloaded just now ('+esc(info.as_of||'?')+')':(info.as_of?'saved copy from '+esc(info.as_of):'');
+  const kinds={};
+  syncS.rows.forEach(c=>{(kinds[c.kind]=kinds[c.kind]||[]).push(c)});
+  const order=['add','move','remove','line','injury','note'];
+  const keys=Object.keys(kinds).sort((a,b)=>(order.includes(a)?order.indexOf(a):90)-(order.includes(b)?order.indexOf(b):90));
+  const groups=keys.map(k=>{
+    const rows=kinds[k];const act=rows.filter(c=>c.actionable);
+    const trs=rows.map(c=>`<tr><td>${c.actionable?`<input type="checkbox" class="syncc" data-id="${c.id}"${syncS.sel.has(c.id)?' checked':''}>`:''}</td><td>${esc(c.player||'')}</td><td>${esc(c.team||'')}</td><td class="hint">${esc(c.detail||'')}</td></tr>`).join('');
+    const label=SYNC_KINDS[k]||k;
+    return `<div style="margin:8px 0"><div class="rcbar" style="margin:0 0 4px"><input type="checkbox" class="syncg" data-kind="${k}"${act.length&&act.every(c=>syncS.sel.has(c.id))?' checked':''} title="Tick or untick every ${label} change"><b>${esc(label)}</b> <span class="hint">(${rows.length})</span></div>
+      <table class="tbl">${trs}</table></div>`;
+  }).join('')||'<div class="hint">Nothing to do - the open roster already matches this source.</div>';
+  const cnt=Object.entries(kinds).map(([k,v])=>(SYNC_KINDS[k]||k)+' '+v.length).join(' · ');
+  const un=(syncS.unmatched||[]).length?`<details open style="margin-top:8px"><summary><b>${syncS.unmatched.length} player(s) the tool could not match</b> - search the open roster and link the right one (remembered locally in data/links.json, for this source only)</summary>
+    ${syncS.unmatched.map((u,i)=>`<div class="syncun" data-idx="${i}" style="margin:6px 0"><b>${esc(u.name)}</b> ${esc(u.pos||'')} <span class="hint">- ${esc(u.team||'')}</span>${u.detail?` <span class="hint">${esc(u.detail)}</span>`:''}
+      <div class="bar" style="margin-top:4px"><input type="text" class="syncq" placeholder="Search the open roster by name…" style="width:240px" title="Normalised search: accents and punctuation are ignored"><button class="syncgo" title="Search the open roster for this player">Search</button></div>
+      <div class="syncres"></div></div>`).join('')}
+  </details>`:'';
+  const backup=(META&&META.paths&&META.paths.ok&&META.paths.backups)?' A backup is made first: '+esc(META.paths.backups)+'.':'';
+  o.innerHTML=(extra||'')+`<div class="rcsum"><b>${esc(p.name)}</b> (${esc(p.league)})${asof?' - '+asof:''}: ${esc(cnt)}.</div>
+    <div class="hint" style="margin:0 0 8px">Nothing changes on the roster until you press <b>Apply ticked</b>, and nothing is written to disk until you save as usual.${backup} Rows that are not tickable are informational (the source reports them, but applying them would change nothing by itself).</div>
+    ${groups}${un}
+    <div class="bar"><span class="rcsum" id="syncCnt" style="margin:0"></span><span style="flex:1"></span><button class="primary" id="syncApply" title="Apply the ticked changes to the open roster (one undoable batch; not saved to the file until you press Save)">Apply ticked (0)</button></div>`;
+  const upd=()=>{
+    document.querySelectorAll('.syncc').forEach(c=>{c.checked=syncS.sel.has(c.dataset.id)});
+    document.querySelectorAll('.syncg').forEach(g=>{const act=syncS.rows.filter(c=>c.kind===g.dataset.kind&&c.actionable);g.checked=act.length&&act.every(c=>syncS.sel.has(c.id))});
+    const n=syncS.sel.size;$('#syncCnt').textContent=n+' change(s) ticked';
+    $('#syncApply').textContent='Apply ticked ('+n+')';$('#syncApply').disabled=!n;
+  };
+  document.querySelectorAll('.syncc').forEach(c=>c.onchange=()=>{c.checked?syncS.sel.add(c.dataset.id):syncS.sel.delete(c.dataset.id);upd()});
+  document.querySelectorAll('.syncg').forEach(g=>g.onchange=()=>{syncS.rows.filter(c=>c.kind===g.dataset.kind&&c.actionable).forEach(c=>g.checked?syncS.sel.add(c.id):syncS.sel.delete(c.id));upd()});
+  // search-and-link (issue #20): each unmatched entry gets a search box over
+  // the open roster; a picked candidate is linked via the local-only
+  // data/links.json, and the next preview matches the linked player first
+  document.querySelectorAll('.syncun').forEach(div=>{
+    const u=syncS.unmatched[+div.dataset.idx];
+    const res=div.querySelector('.syncres');
+    const src=$('#syncSrc').value;
+    const doSearch=async q=>{
+      if(!q)return say('Type a name to search for.','warn');
+      res.innerHTML='<div class="hint">Searching…</div>';
+      try{
+        const r=await api('/api/links/search?source='+encodeURIComponent(src)+'&q='+encodeURIComponent(q));
+        if(!r.players.length){res.innerHTML='<div class="hint">Nobody on the open roster matches "'+esc(q)+'".</div>';return}
+        res.innerHTML='<table class="tbl"><tr><th>Player</th><th>Team</th><th>Pos</th><th>Ovr</th><th></th></tr>'+
+          r.players.map(pl=>`<tr class="synccand"><td>${esc(pl.name)}</td><td>${esc(pl.team)}</td><td>${esc(pl.pos||'')}</td><td>${pl.ovr??''}</td><td></td></tr>`).join('')+'</table>';
+        res.querySelectorAll('.synccand').forEach(tr=>{
+          const cand=tr.children[0].textContent;
+          const btn=document.createElement('button');
+          btn.textContent='Link';
+          btn.title='Remember: "'+u.name+'" from the source is "'+cand+'" in your roster. Stored locally in data/links.json only.';
+          btn.onclick=async()=>{
+            if(!confirm('Remember that "'+u.name+'" (from the source) is "'+cand+'" in your roster?\n\nThe link is stored locally in data/links.json (never shared or committed). The next preview will match them.'))return;
+            try{
+              await api('/api/links/link',{source:src,name:u.name,link:cand});
+              say('Linked. Run the preview again - the player is now matched and no longer "unmatched".','ok');
+              const ub=document.createElement('button');
+              ub.textContent='Unlink';ub.title='Forget this link (data/links.json)';
+              ub.onclick=async()=>{
+                try{await api('/api/links/unlink',{source:src,name:u.name});say('Link removed.','ok');div.classList.remove('synclinked');
+                  div.querySelector('.syncq').disabled=false;div.querySelector('.syncgo').disabled=false;ub.remove()}
+                catch(e){say(e.message,'err')}};
+              div.querySelector('.syncq').disabled=true;div.querySelector('.syncgo').disabled=true;
+              btn.replaceWith(ub);
+            }catch(e){say(e.message,'err')}
+          };
+          tr.children[4].appendChild(btn);
+        });
+      }catch(e){res.innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
+    };
+    div.querySelector('.syncgo').addEventListener('click',()=>doSearch(div.querySelector('.syncq').value.trim()));
+    div.querySelector('.syncq').addEventListener('keydown',e=>{if(e.key==='Enter')doSearch(e.target.value.trim())});
+  });
+  $('#syncApply').addEventListener('click',async()=>{
+    if(!syncS.sel.size)return;
+    if(!confirm('Apply '+syncS.sel.size+' change(s) from this source to the open roster?\n\nOne undoable batch. Nothing is written to disk until you save.'))return;
+    const key=$('#syncSrc').value;
+    $('#syncApply').disabled=true;
+    try{
+      const a=await api('/api/sync/apply',{source:key,selected:[...syncS.sel]});
+      setStatus(a);
+      say(a.applied+' change(s) applied (not saved yet).'+(a.failed.length?' '+a.failed.length+' could not be done.':''),a.failed.length?'warn':'ok');
+      refresh();
+      const extra=(a.failed.length?'<div class="issues"><b>'+a.failed.length+' could not be done</b> (usually a precondition that no longer holds - run the preview again to see the current state):<details><summary>Show the list</summary>'+a.failed.map(f=>'<div>'+esc(f)+'</div>').join('')+'</details></div>':'')
+        +'<div class="rcok">'+a.applied+' change(s) applied to the open roster - review them, then save (a backup is made first when you save). One Undo takes the whole batch back.</div>';
+      try{
+        const p=await api('/api/sync/preview?source='+encodeURIComponent(key));
+        syncS.rows=p.changes||[];syncS.unmatched=p.unmatched||[];
+        syncS.sel=new Set(syncS.rows.filter(c=>c.actionable).map(c=>c.id));
+        syncDraw(p,extra);
+      }catch(e){o.innerHTML=extra}
+    }catch(e){say(e.message,'err');$('#syncApply').disabled=false}
+  });
+  upd();
+}
+$('#syncSrc').addEventListener('change',()=>{syncS.rows=[];syncS.sel.clear();syncS.unmatched=[];$('#syncOut').innerHTML='';syncRfVis()});
+$('#syncPrev').addEventListener('click',()=>syncPrev());
+syncLoadSources();
 $('#rcBtn').onclick=async()=>{$('#rcOut').innerHTML='<div class="hint">Downloading the NHL rosters and checking… (about a minute)</div>';
   try{rc.sel.clear();rcDraw(await api('/api/realcheck'))}catch(e){$('#rcOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}};
 

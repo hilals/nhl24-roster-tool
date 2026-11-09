@@ -50,6 +50,14 @@ def test_shared_matcher_is_reexported_not_copied():
     assert base.norm is dfo_match.norm
 
 
+def test_sources_carry_human_labels_and_preview_info():
+    # issue #20: the Sync page is driven by the registry - every source
+    # announces itself with a label and an (optional) preview info dict
+    assert get_source('dailyfaceoff').name == 'Daily Faceoff'
+    assert get_source('ahl').name == 'AHL rosters (static file)'
+    assert base.Source().preview_info() == {}
+
+
 def test_norm_handles_accents_and_punctuation():
     assert dfo_match.norm('Rémy') == 'remy'
     assert dfo_match.norm("O'Neill") == 'oneill'

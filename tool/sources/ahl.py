@@ -25,6 +25,7 @@ class AhlSource(base.Source):
     """AHL rosters from data/ahl_rosters.txt. Static, offline, rosters only."""
     key = 'ahl'
     league = 'ahl'
+    name = 'AHL rosters (static file)'
     needs_network = False
     capabilities = {'rosters': True, 'lines': False, 'injuries': False, 'stats': False}
 
@@ -60,4 +61,4 @@ class AhlSource(base.Source):
         if not teams:
             return base.ChangeSet(source=self.key, league=self.league)
         from . import ahl_sync
-        return ahl_sync.changeset(m, teams, as_of=self._as_of())
+        return ahl_sync.changeset(m, teams, as_of=self._as_of(), source_key=self.key)
