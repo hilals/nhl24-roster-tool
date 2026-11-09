@@ -3,9 +3,13 @@
 See docs/synthetic-fixture-spike.md: sections (a)/(b) list the tables and
 field tags the code needs and the fixture invariants (role-aware dealing),
 and section (c) lists the header bytes that are not code-determined and are
-therefore zeroed here. The result is a test fixture only - it is NOT a
-loadable game save (no chunk chain, no LZ4 frame, no metadata chunk, no
-INDEX/NAME files). Never pass it to nhlsave.Roster or the game.
+therefore zeroed here. The ubPc record also carries the real-save tags the
+offseason wizard (issue #28) reads and writes - birth year (qFnd), position
+code (gkKW) and the draft record (YKzW/tTfW/ccjU/vgWu) - in the record's
+free bit region, so the byte layout of the original fields is unchanged.
+The result is a test fixture only - it is NOT a loadable game save (no chunk
+chain, no LZ4 frame, no metadata chunk, no INDEX/NAME files). Never pass it
+to nhlsave.Roster or the game.
 """
 import struct
 
@@ -22,6 +26,20 @@ DRESSED_TAG = 'TOnD'               # made-up one-bit "dressed" column, placed at
 FILLER_TAGS = tuple('ft%02d' % i for i in range(49))
 NAME_OFFSETS = (51, 76)            # first / last name byte offsets in a ubPc record (rostermod.py:37-38)
 NAME_LEN = 25
+
+
+def gkKW_of(local):
+    """Position code (1=C 2=LW 3=RW 4=LD 5=RD 6=G) implied by the row's role
+    block (issue #28): the same mapping the test stand-ins in
+    test_lines_any_league.py stub for gkKW, so a stored value and a stubbed
+    one agree. Scratch rows (20-21) count as centres."""
+    if 0 <= local <= 3: return 1
+    if 4 <= local <= 7: return 2
+    if 8 <= local <= 11: return 3
+    if 12 <= local <= 14: return 4
+    if 15 <= local <= 17: return 5
+    if local in (18, 19): return 6
+    return 1
 
 
 def _specs(teams=TEAMS):
@@ -42,7 +60,14 @@ def _specs(teams=TEAMS):
     return [
         ('ubPc', 104, n, [('wBIz', 4, 24), ('dXSB', 28, 8), ('dbBW', 36, 8),
                           ('sVRt', 44, 8), ('TBmW', 52, 2), ('dXei', 54, 1),
-                          ('GRkp', 55, 1)]),   # issue #24: the bulk 'hand' op writes this bit (1 = right-handed)
+                          ('GRkp', 55, 1),   # issue #24: the bulk 'hand' op writes this bit (1 = right-handed)
+                          # issue #28: real-save tags the offseason wizard reads/writes,
+                          # placed in the record's free bit region (bytes 8-17, away from
+                          # the name bytes 51-100); all zero by default, per-player values
+                          # set in make_synthetic_db below
+                          ('qFnd', 64, 16), ('gkKW', 96, 4),
+                          ('YKzW', 112, 8), ('tTfW', 120, 8),
+                          ('ccjU', 128, 8), ('vgWu', 136, 8)]),
         ('ZBac', 8, n, [('ykFq', 0, 24), ('vfEq', 24, 24)]),
         ('eGlu', 18, n, eglu),
     ] + [(tag, 1, 0, ()) for tag in FILLER_TAGS]
@@ -110,6 +135,13 @@ def make_synthetic_db(teams=None):
         d.player_put(i, 'sVRt', local + 1)
         d.player_put(i, 'TBmW', 1)
         d.player_put(i, 'dXei', 0)
+        # issue #28: the offseason tags, with values matching what the test
+        # stand-ins (test_move_to.py, test_lines_any_league.py) stub for the
+        # same tags, so tests that read the stored values see the same world
+        # as tests that read the stubs
+        d.player_put(i, 'qFnd', 96)                # born 1996: age 30 in the 2026 era
+        d.player_put(i, 'gkKW', gkKW_of(local))    # position of the row's role block
+        d.player_put(i, 'YKzW', 255)               # the real-save "undrafted" marker; tTfW/ccjU/vgWu stay 0
         # one eGlu roster row per player; row i is the row of player i
         d.put(d.E, d.ef, i, 'dXSB', t0)
         d.put(d.E, d.ef, i, 'toWX', 1)
