@@ -74,8 +74,8 @@ if (-not (Test-Path $pyZip)) {
 }
 Expand-Archive -Path $pyZip -DestinationPath $pyDir -Force
 # the embedded layout ignores site-packages by default: enable site + add Lib\site-packages
-$minor = ($PyEmbed -split '\.')[1]
-$pth = Join-Path $pyDir ("python$minor._pth")
+$parts = $PyEmbed -split '\.'
+$pth = Join-Path $pyDir ("python$($parts[0])$($parts[1])._pth")   # 3.11.9 -> python311._pth
 $lines = (Get-Content $pth) | ForEach-Object { if ($_ -match '^\s*#\s*import site') { 'import site' } else { $_ } }
 $lines += 'Lib\site-packages'
 Set-Content -Path $pth -Value $lines
@@ -101,8 +101,9 @@ $bat = @(
 )
 Set-Content -Path (Join-Path $stage 'run_gui.bat') -Value $bat -Encoding ascii
 
-# 7. the #05 hygiene gate on the final stage (fails the build on any EA data)
-& $py (Join-Path $PSScriptRoot 'check_stage.py') $stage
+# 7. the #05 hygiene gate on the final stage (fails the build on any EA data;
+#    the 5 MB cap is waived for the bundled interpreter's own files only)
+& $py (Join-Path $PSScriptRoot 'check_stage.py') $stage python/
 if ($LASTEXITCODE -ne 0) { throw 'data hygiene check failed - refusing to ship' }
 
 # 8. zip (single top-level folder inside)

@@ -76,11 +76,26 @@ def test_build_script_pins_the_embedded_python_and_repairs_the_pth():
     assert re.search(r"pip install .*lz4 xxhash", ps1)
 
 
+def test_stage_hygiene_exempts_the_bundled_interpreter_from_the_size_cap(tmp_path):
+    # the build's waiver: the bundled interpreter's >5 MB DLLs are fine...
+    (tmp_path / 'python').mkdir()
+    (tmp_path / 'python' / 'python311.dll').write_bytes(b'0' * (6 * 1024 * 1024))
+    assert check_stage.check_dir(str(tmp_path), size_exempt_prefixes=('python/',)) == []
+    # ...but denylist patterns are never waived, and the cap still bites elsewhere
+    (tmp_path / 'python' / 'config.json').write_text('{}', encoding='utf8')
+    v = check_stage.check_dir(str(tmp_path), size_exempt_prefixes=('python/',))
+    assert any(p.startswith('python/') and p.endswith('config.json') for p, _r in v)
+    (tmp_path / 'big.bin').write_bytes(b'0' * (6 * 1024 * 1024))
+    v = check_stage.check_dir(str(tmp_path), size_exempt_prefixes=('python/',))
+    assert any('big.bin' in p for p, _r in v)
+
+
 def test_build_script_stages_via_git_archive_and_checks_before_zip():
     ps1 = _read(os.path.join('packaging', 'build_windows.ps1'))
     assert 'git -C $root archive --format=zip' in ps1
-    order = ps1.index('check_stage.py')
-    assert order < ps1.index('Compress-Archive'), 'hygiene check must run before the zip'
+    call = "check_stage.py') $stage python/"
+    assert call in ps1, 'the hygiene check must run on the stage, waiving the size cap for python/ only'
+    assert ps1.index(call) < ps1.index('Compress-Archive'), 'hygiene check must run before the zip'
     assert 'nhl24-roster-editor-v' in ps1
     # the version comes from the tool, not a hand-edited constant
     assert "tool\\gui\\version.py" in ps1
