@@ -198,6 +198,92 @@ function ahlDraw(r,extra){
 $('#ahlBtn').addEventListener('click',async()=>{
   $('#ahlOut').innerHTML='<div class="hint">Reading data/ahl_rosters.txt…</div>';
   try{ahlDraw(await api('/api/ahlsync'))}catch(e){$('#ahlOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}});
+// Offseason wizard (issue #28, plan item 28): six optional end-of-season
+// steps, each a pure preview (changes nothing) plus an apply that lands as
+// ONE undoable operation, so one Undo takes exactly one step back. This is
+// new code, so the handlers use addEventListener (not .onclick).
+const OS_STEPS=['age','retire','draft','assign','unsigned','fill'];
+function osParams(step){ // per-step inputs, validated here and again by the server
+  if(step==='age'){const n=parseInt($('#osAgeN').value,10);if(!(n>=1&&n<=50))throw new Error('the years to add must be a whole number 1-50');return{body:{n:n},q:'n='+n}}
+  if(step==='retire'){const a=parseInt($('#osRetAge').value,10);if(!(a>=16&&a<=60))throw new Error('the retirement age must be a whole number 16-60');return{body:{age:a},q:'age='+a}}
+  return{body:{},q:''}
+}
+const OS_PREV={}; // step -> {p, prm}: the last preview, reused by its Apply button
+OS_STEPS.forEach(step=>$('#osPrev_'+step).addEventListener('click',async()=>{
+  const el=$('#osOut_'+step);el.innerHTML='<div class="hint">Working…</div>';
+  try{
+    const prm=osParams(step);
+    const p=await api('/api/offseason/preview?step='+step+(prm.q?'&'+prm.q:''));
+    OS_PREV[step]={p:p,prm:prm};osRender(p,el,step);
+  }catch(e){el.innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
+}));
+function osCell(cls,txt){return '<td'+(cls?' class="'+cls+'"':'')+'>'+txt+'</td>'}
+function osBad(msg){return osCell('','<span style="color:#e66">'+esc(msg)+'</span>')}
+function osRender(p,el,step){
+  let body='',apply=false;
+  if(step==='age'){
+    apply=p.aged>0;
+    if(p.edge.length||p.edge_more){
+      const total=p.edge.length+(p.edge_more||0);
+      body='<div class="sub">'+total+' record(s) need a look (first '+p.edge.length+' shown):</div><table class="tbl"><tr><th>Player</th><th>Age</th><th>Why</th></tr>'+
+        p.edge.map(x=>'<tr>'+osCell('',esc(x.name))+osCell('',String(x.age))+osCell('hint',esc(x.note))+'</tr>').join('')+'</table>';
+    }else body='<div class="hint">Every record aged cleanly - nothing to review.</div>';
+  }else if(step==='retire'){
+    apply=p.retriable>0;
+    body=p.players.length
+      ?'<table class="tbl"><tr><th>Player</th><th>Age</th><th>Team</th><th>What happens</th></tr>'+
+       p.players.map(x=>'<tr>'+osCell('',esc(x.name))+osCell('',String(x.age))+osCell('',esc(x.team_name))+(x.ok===false?osBad(x.message):osCell('hint',esc(x.message)))+'</tr>').join('')+'</table>'
+      :'<div class="hint">Nobody on a roster-rule team is aged '+p.age_min+' or over.</div>';
+  }else if(step==='draft'){
+    if(!p.ok){apply=false;body='<div class="issues">'+esc(p.error)+'</div>'}
+    else{
+      apply=p.create>0;
+      body='<table class="tbl"><tr><th>Player</th><th>Year</th><th>Pick</th><th>Team</th><th>Pos</th><th>Status</th></tr>'+
+        p.players.map(x=>{
+          const st=x.status==='exists'
+            ?'already in the save'+(x.player_team>0?' (on team '+x.player_team+')':' (free agent)')
+            :'created with ovr '+x.ovr+', '+x.pot+' potential ('+x.from+')';
+          return '<tr>'+osCell('',esc(x.name))+osCell('',String(x.year))+osCell('',x.pick?String(x.pick):'—')+osCell('',esc(x.team))+osCell('',esc(x.pos))+osCell('hint',st)+'</tr>'}).join('')+'</table>';
+    }
+  }else if(step==='assign'){
+    apply=p.movable>0;
+    body=p.players.length
+      ?'<table class="tbl"><tr><th>Player</th><th>Year</th><th>Pick</th><th>Team</th><th>What happens</th></tr>'+
+       p.players.map(x=>'<tr>'+osCell('',esc(x.name))+osCell('',String(x.draft_year))+osCell('',x.pick?String(x.pick):'—')+osCell('',esc(x.team_name))+(x.ok===false?osBad(x.message):osCell('hint',esc(x.message)))+'</tr>').join('')+'</table>'
+      :'<div class="hint">No drafted free agent in the recent draft window needs a team.</div>';
+  }else if(step==='unsigned'){
+    apply=p.to_fa.some(x=>x.ok)||p.rows_backfilled>0;
+    let b='';
+    if(p.to_fa.length)b+='<table class="tbl"><tr><th>Player</th><th>Team</th><th>What happens</th></tr>'+
+      p.to_fa.map(x=>'<tr>'+osCell('',esc(x.name))+osCell('',esc(x.team_name))+(x.ok===false?osBad(x.message):osCell('hint',esc(x.message)))+'</tr>').join('')+'</table>';
+    p.backfill.forEach(x=>{
+      b+='<div class="sub" style="margin-top:8px">'+esc(x.name)+' is a free agent but still holds a row on '+esc(x.team_name)+':</div><table class="tbl"><tr><th>Row</th><th>What happens</th></tr>'+
+        x.rows.map(r=>'<tr>'+osCell('','row '+(r.row+1))+(r.ok===false?osBad(r.message):osCell('hint',esc(r.message)))+'</tr>').join('')+'</table>';
+    });
+    if(p.odd.length)b+='<div class="issues">'+p.odd.map(o=>'<div><b>'+esc(o.name)+'</b>: '+esc(o.problem)+'</div>').join('')+'</div>';
+    if(!b)b='<div class="hint">Everyone on a roster-rule team has a row, and no free agent holds one.</div>';
+    body=b;
+  }else{ // fill
+    apply=p.fixable>0;
+    body=p.teams.length
+      ?'<table class="tbl"><tr><th>Team</th><th>League</th><th>Problems</th><th>What the repair would do</th></tr>'+
+       p.teams.map(t=>'<tr>'+osCell('','<b>'+esc(t.name)+'</b> #'+t.number)+osCell('',esc(t.league_name))+osCell('hint',t.issues.map(esc).join('; '))+(t.can_apply?osCell('hint','re-deal to the league rules'):osBad(t.apply_error))+'</tr>').join('')+'</table>'
+      :'<div class="hint">Every checked team already meets its league rules.</div>';
+  }
+  el.innerHTML='<div class="rcsum">'+esc(p.message)+'</div>'+body+
+    (apply?'<div class="bar"><button class="primary" id="osGo_'+step+'" title="Apply this step to the open roster (one undoable operation; not saved to the file until you press Save)">Apply step</button></div>':'');
+  if(apply)$('#osGo_'+step).addEventListener('click',()=>osApply(step,el));
+}
+async function osApply(step,el){
+  const st=OS_PREV[step];if(!st)return;
+  const p=st.p,prm=st.prm;
+  if(!confirm('Apply the offseason step "'+step+'"?\n\n'+p.message+'\n\nOne Undo takes this step back. Nothing is written to disk until you press Save.'))return;
+  try{
+    const a=await api('/api/offseason/apply',Object.assign({step:step},prm.body));
+    setStatus(a);say(a.message+' (not saved yet)','ok');refresh();
+    el.innerHTML='';
+  }catch(e){say(e.message,'err')}
+}
 $('#rcBtn').onclick=async()=>{$('#rcOut').innerHTML='<div class="hint">Downloading the NHL rosters and checking… (about a minute)</div>';
   try{rc.sel.clear();rcDraw(await api('/api/realcheck'))}catch(e){$('#rcOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}};
 
