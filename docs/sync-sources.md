@@ -253,3 +253,42 @@ The stale `data/README.md` "restrictive terms" note was corrected on 2026-11-08.
    helper live in `user/` or a local script outside the repo, and should
    `DATA_POLICY.md` gain an explicit line like "AHL feed data: local only"?~~
    Moot — the live feed was not accepted.
+
+## 6. Per-league source reviews (issue #22)
+
+All checks below were done **live on 2026-11-09** (direct fetches; where a
+domain did not resolve or a page is a JavaScript app shell, that is noted —
+it is a "could not verify" verdict, not a clean bill of health). As in §2,
+robots.txt is treated as no signal on its own: it is not a license for
+anything the site's terms or the platform's terms forbid.
+
+**Outcome:** no league had an acceptable automated feed the maintainer has
+signed off, so every league below ships as **manual CSV import** (issue #22
+code: `tool/sources/manual_csv.py` — one offline source per league, file
+`data/manual_rosters_<league>.txt` in the `data/ahl_rosters.txt` format,
+starting from the committed `data/manual_rosters_template.txt`). A live
+fetcher for any of them can slot in behind the same `Source` interface once
+the maintainer clears the question, exactly as agreed for the AHL in §5.
+
+| League | Official site checked | robots.txt | Terms / platform findings | Verdict |
+|---|---|---|---|---|
+| ECHL | echl.com | 404 (no signal) | WordPress site ("Built by Patchboard"); stats served by the **LeagueStat cluster** (`cluster.leaguestat.com`, `client_code=echl`) — the same HockeyTech platform as theahl.com. Terms (`/terms`) **strictly prohibit reproduction, copying or redistribution** of site materials without express written consent (§§1–2) and actions that load the site's infrastructure (§10). No explicit "scraping/robots" clause, but the redistribution ban covers a shipped fetcher the same way the AHL's did in §2(a). | manual CSV import |
+| OHL | ohl.hockey (DNS failed 2026-11-09); league section at chl.ca/ohl | chl.ca: crawl allowed, `Crawl-delay: 20`, `/wp-json/` disallowed | chl.ca (WordPress) has a **privacy policy but no terms-of-use page**; the `/stats` page shows no identifiable stats platform or JSON endpoint in a static fetch. No machine-readable feed could be verified and no document licenses the data. | UNRESOLVED — manual CSV import |
+| WHL | whl.hockey (parked domain, listed for sale); league section at chl.ca/whl | see OHL (chl.ca) | same site/platform as the OHL section | UNRESOLVED — manual CSV import |
+| QMJHL (LHJMQ) | q.hockey (DNS failed 2026-11-09); league section at chl.ca/lhjmq | see OHL (chl.ca) | same site/platform as the OHL section | UNRESOLVED — manual CSV import |
+| SHL (Sweden) | shl.se (hockeyligan.se 301-redirects there) | 404 error page (no signal) | site "Powered by Sportality" (sportality.se); terms page (`/Villkor-och-integritetspolicy`) covers account terms + GDPR privacy only — no scraping clause and **no data license**. Sportality's data products are not documented as a public API. | UNRESOLVED — manual CSV import |
+| Liiga (Finland) | liiga.fi | blank file (no signal) | JS app shell (no roster content in static HTML; sitemap lists `/en/players`, `/en/teams`); the sitemap contains competition/disciplinary rules but **no website terms page** to check. | UNRESOLVED — manual CSV import |
+| DEL (Germany) | deutsche-eishockey-liga.de (now 301-redirects to fubasport.com, a football portal — the league domain appears abandoned/squatted; del.de fails TLS) | n/a | the league's current official site could not be located or verified at all | UNRESOLVED — manual CSV import |
+| Swiss NL | nationalleague.ch (note: swissleague.ch is a *paragliding* league — a common mix-up) | allows everything except `/api`, `/umbraco`, `/App_Plugins`, `/sb` | JS app (Umbraco): every page, including the legal ones, is a 4.6 KB shell in a static fetch, so **the terms could not be read at all**; the `/api` disallow is no signal in either direction. | UNRESOLVED — manual CSV import |
+| Czech league | extraliga.cz (TLS cert mismatch — a `*.centrum.cz` cert served for the host; the site is not verifiable) and hockeyarena.cz (DNS failed 2026-11-09) | n/a | neither candidate site could be checked at all | UNRESOLVED — manual CSV import |
+
+### How a league moves from "manual CSV" to a live source
+
+For any league above, the path is the same as the AHL's (issue #18 → #19):
+(1) the maintainer settles the legal question (consent, local-only risk
+acceptance, or decline); (2) a fetcher is written behind the
+`Source` interface and replaces the manual source's key in
+`tool/sources/__init__.py` (the manual league source for that key is simply
+removed from `manual_csv.MANUAL_LEAGUES`). Until then the user keeps
+`data/manual_rosters_<league>.txt` current by hand — the Sync page's
+preview/apply/undo/links machinery is identical across all sources.
