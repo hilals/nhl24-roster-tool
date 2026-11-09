@@ -199,6 +199,35 @@ class H(BaseHTTPRequestHandler):
                         return self.send(400, {'error': 'unknown league %r; known keys: %s' % (key, ', '.join(leagues.LEAGUES))})
                     return self.send(200, ops.lines_check(need(), key))
                 if u.path == '/api/ahlsync': return self.send(200, ops.ahl_preview(need()))
+                if u.path == '/api/offseason/preview':
+                    # Offseason wizard preview (issue #28, plan item 28):
+                    # ?step=<wizard step>, plus n= for the age step and
+                    # age= for the retire step (both default to 1 / 35).
+                    # A preview writes nothing, so no journal entry.
+                    step = q.get('step')
+                    if step not in ops.OFFSEASON_STEPS:
+                        return self.send(400, {'error': 'unknown offseason step %r; use one of: %s' % (step, ', '.join(ops.OFFSEASON_STEPS))})
+                    def _num(key, default):
+                        raw = q.get(key)
+                        if raw is None:
+                            return default
+                        try:
+                            return int(raw)
+                        except ValueError:
+                            raise ValueError('%s must be a whole number, got %r' % (key, raw))
+                    if step == 'age':
+                        r = ops.offseason_age_preview(need(), _num('n', 1))
+                    elif step == 'retire':
+                        r = ops.offseason_retire_preview(need(), _num('age', 35))
+                    elif step == 'draft':
+                        r = ops.offseason_draft_preview(need())
+                    elif step == 'assign':
+                        r = ops.offseason_assign_preview(need())
+                    elif step == 'unsigned':
+                        r = ops.offseason_unsigned_preview(need())
+                    else:
+                        r = ops.offseason_fill_preview(need())
+                    return self.send(200, {**r, **status()})
                 if u.path.startswith('/api/lines/'): return self.send(200, ops.lines_state(need(), u.path.rsplit('/', 1)[1]))
                 if u.path == '/api/leagues': return self.send(200, {'leagues': leagueteams.league_list()})
                 if u.path == '/api/teams':
@@ -277,6 +306,37 @@ class H(BaseHTTPRequestHandler):
                     # one journal entry for the whole sync batch (issue #19);
                     # a batch that wrote nothing leaves no entry behind
                     r = jop(need(), 'sync', lambda: ops.ahl_apply(need()), label='AHL roster sync')
+                    return self.send(200, {**r, **status()})
+                if u.path == '/api/offseason/apply':
+                    # Offseason wizard apply (issue #28, plan item 28): the
+                    # whole step is ONE journal entry (jop), so one Undo takes
+                    # exactly one step back. Steps that create players (draft)
+                    # are structural and clear with Discard instead.
+                    step = b.get('step')
+                    if step not in ops.OFFSEASON_STEPS:
+                        return self.send(400, {'error': 'unknown offseason step %r; use one of: %s' % (step, ', '.join(ops.OFFSEASON_STEPS))})
+                    def _num(key, default):
+                        raw = b.get(key)
+                        if raw is None:
+                            return default
+                        if type(raw) is int:
+                            return raw
+                        try:
+                            return int(str(raw))
+                        except ValueError:
+                            raise ValueError('%s must be a whole number, got %r' % (key, raw))
+                    if step == 'age':
+                        r = jop(need(), 'offseason', lambda: ops.offseason_age_apply(need(), _num('n', 1)))
+                    elif step == 'retire':
+                        r = jop(need(), 'offseason', lambda: ops.offseason_retire_apply(need(), _num('age', 35)))
+                    elif step == 'draft':
+                        r = jop(need(), 'offseason', lambda: ops.offseason_draft_apply(need()))
+                    elif step == 'assign':
+                        r = jop(need(), 'offseason', lambda: ops.offseason_assign_apply(need()))
+                    elif step == 'unsigned':
+                        r = jop(need(), 'offseason', lambda: ops.offseason_unsigned_apply(need()))
+                    else:
+                        r = jop(need(), 'offseason', lambda: ops.offseason_fill_apply(need()))
                     return self.send(200, {**r, **status()})
                 if u.path == '/api/realmoves':
                     r = jop(need(), 'move', lambda: ops.apply_moves(need(), b.get('ids', [])), label='move players',

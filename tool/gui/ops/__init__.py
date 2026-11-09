@@ -4,9 +4,9 @@ All of them work on the open Model in memory (like edits); nothing is written un
 The package re-exports every public name of the old single ops.py, so `import ops` and
 `ops.<name>` keep working unchanged (server.py needed no modification). Submodules:
 common (bootstrap + shared helpers), players, portraits, transfers, lines, linescheck,
-sync_ops, bulk, patches, package.
+sync_ops, bulk, patches, package, offseason.
 """
-from . import common, players, portraits, transfers, lines, linescheck, sync_ops, bulk, patches, package
+from . import common, players, portraits, transfers, lines, linescheck, sync_ops, bulk, patches, package, offseason
 from .common import _label
 from .lines import lines_state, set_lines, SLOT_LABELS
 from .linescheck import lines_check, lines_repair_preview, lines_repair
@@ -20,6 +20,13 @@ from .sync_ops import refresh_real_rosters, real_rosters, realcheck, create_miss
 from .bulk import bulk_edit, BULK_OPS, BULK_ATTRS
 from .patches import export_patch, preview_patch, apply_patch, _validate_patch, PATCH_FORMAT
 from .package import export_package
+from .offseason import (STEPS as OFFSEASON_STEPS,
+                        offseason_age_preview, offseason_age_apply,
+                        offseason_retire_preview, offseason_retire_apply,
+                        offseason_draft_preview, offseason_draft_apply,
+                        offseason_assign_preview, offseason_assign_apply,
+                        offseason_unsigned_preview, offseason_unsigned_apply,
+                        offseason_fill_preview, offseason_fill_apply)
 
 __all__ = [
     'create', 'create_free_agent', 'release', 'autofix', 'park', 'export_csv', 'import_csv',
@@ -35,5 +42,12 @@ __all__ = [
     'bulk_edit', 'BULK_OPS', 'BULK_ATTRS',
     'export_patch', 'preview_patch', 'apply_patch', 'PATCH_FORMAT',
     'export_package',
+    'OFFSEASON_STEPS',
+    'offseason_age_preview', 'offseason_age_apply',
+    'offseason_retire_preview', 'offseason_retire_apply',
+    'offseason_draft_preview', 'offseason_draft_apply',
+    'offseason_assign_preview', 'offseason_assign_apply',
+    'offseason_unsigned_preview', 'offseason_unsigned_apply',
+    'offseason_fill_preview', 'offseason_fill_apply',
 ]
 
