@@ -429,9 +429,14 @@ def sync_apply(m, source_key, selected):
         data, _info = dfo.fetch_all(refresh=False)
         plans = dfo.plan_all(m, data)
         return _apply_dfo(m, plans, src.changeset(m, teams), selected)
-    from sources import ahl_sync
-    p = ahl_sync.plan(m, teams, source_key=source_key)
-    return _apply_ahl(m, p, src.changeset(m, teams), selected)
+    if source_key == 'ahl':
+        from sources import ahl_sync
+        p = ahl_sync.plan(m, teams, source_key=source_key)
+        return _apply_ahl(m, p, src.changeset(m, teams), selected)
+    # the registry can hold sources the Sync page previews but that have no
+    # apply path yet (issue #20): refuse loudly rather than guessing a
+    # mechanism and mis-applying the ticked changes
+    return {'applied': 0, 'lines': [], 'failed': ['%s: this source previews from the Sync page but has no apply path yet - the ticked changes were not applied' % src.name]}
 
 
 def _dfo_slot(label):
