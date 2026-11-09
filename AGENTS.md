@@ -53,6 +53,7 @@ Key save concepts: players are `ubPc` rows (`wBIz` game id, `dXSB` team number =
 - UI: no inline event handlers in new code, use `addEventListener`; keep text in one place for later translation; every interactive element reachable by keyboard.
 - Error messages are for humans: say what happened and what to do.
 - Comments explain *why*, especially anything about game quirks. Link the issue number.
+- **Adaptive Thinking / Efficiency:** Scale thinking depth to task complexity. On routine operations (moving/renaming files, reading directories, simple git queries), keep thinking minimal (<100 tokens) and invoke tools immediately. Reserve deep deliberation for architecture, refactoring, and debugging.
 
 ## 4. Pull request template
 
