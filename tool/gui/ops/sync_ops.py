@@ -339,7 +339,29 @@ _SYNC_NO_DATA = {
 
 
 def _actionable(source_key, kind):
-    return kind in ACTIONABLE_KINDS.get(source_key, _DEFAULT_ACTIONABLE)
+    if source_key in ACTIONABLE_KINDS:
+        return kind in ACTIONABLE_KINDS[source_key]
+    from sources import manual_csv
+    if source_key in manual_csv.MANUAL_LEAGUES:
+        # the manual league files are rosters only: moves and creates are the
+        # actionable kinds, notes stay informational (issue #22)
+        return kind in ('move', 'add')
+    return kind in _DEFAULT_ACTIONABLE
+
+
+def _sync_no_data(source_key):
+    """Friendly guidance for a source that has no data to sync from (issue #20,
+    extended for the manual league files in issue #22: name the exact file,
+    the committed template to copy it from, and the per-league reviews)."""
+    if source_key in _SYNC_NO_DATA:
+        return _SYNC_NO_DATA[source_key]
+    from sources import manual_csv
+    if source_key in manual_csv.MANUAL_LEAGUES:
+        return ('%s has no data: create data/%s from data/manual_rosters_template.txt '
+                '(the format is the ahl_rosters.txt one) and try again - '
+                'docs/sync-sources.md explains how each league is sourced'
+                % (manual_csv.MANUAL_LEAGUES[source_key], manual_csv.FILES[source_key]))
+    return 'the source has no data to sync from'
 
 
 def _change_id(i):
@@ -386,7 +408,7 @@ def sync_preview(m, source_key, refresh=False):
                 'league': src.league, 'error': str(e), 'changes': [], 'unmatched': []}
     if not teams:
         return {'ok': False, 'source': source_key, 'name': src.name or source_key,
-                'league': src.league, 'error': _SYNC_NO_DATA.get(source_key, 'the source has no data to sync from'),
+                'league': src.league, 'error': _sync_no_data(source_key),
                 'changes': [], 'unmatched': []}
     cs = src.changeset(m, teams)
     changes = []
@@ -423,15 +445,18 @@ def sync_apply(m, source_key, selected):
     except ValueError as e:
         return {'applied': 0, 'lines': [], 'failed': ['cannot apply: ' + str(e)]}
     if not teams:
-        return {'applied': 0, 'lines': [], 'failed': [_SYNC_NO_DATA.get(source_key, 'the source has no data to sync from')]}
+        return {'applied': 0, 'lines': [], 'failed': [_sync_no_data(source_key)]}
     if source_key == 'dailyfaceoff':
         from sources import dailyfaceoff as dfo
         data, _info = dfo.fetch_all(refresh=False)
         plans = dfo.plan_all(m, data)
         return _apply_dfo(m, plans, src.changeset(m, teams), selected)
-    if source_key == 'ahl':
+    from sources import manual_csv as _manual
+    if source_key == 'ahl' or source_key in _manual.MANUAL_LEAGUES:
+        # the AHL file and the manual league files (issue #22) share one
+        # plan / apply core; `league` picks the #21 policy base table
         from sources import ahl_sync
-        p = ahl_sync.plan(m, teams, source_key=source_key)
+        p = ahl_sync.plan(m, teams, source_key=source_key, league=src.league)
         return _apply_ahl(m, p, src.changeset(m, teams), selected)
     # the registry can hold sources the Sync page previews but that have no
     # apply path yet (issue #20): refuse loudly rather than guessing a

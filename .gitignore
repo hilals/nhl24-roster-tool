@@ -23,6 +23,8 @@ data/ea_attr_extra.txt
 data/nhlratings.txt
 data/ovr_manual.txt
 data/ahl_rosters.txt
+data/manual_rosters_*.txt
+!data/manual_rosters_template.txt
 data/dfo_lines.py
 data/decode_round2.json
 data/links.json

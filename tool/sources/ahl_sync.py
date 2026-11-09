@@ -66,13 +66,16 @@ def _where(m, number):
     return m.club_name(number) or 'team %d' % number
 
 
-def plan(m, teams, source_key='ahl'):
+def plan(m, teams, source_key='ahl', league='ahl'):
     """The full sync plan for (model state, source teams) - pure, see the module
     docstring. -> {'keep', 'covered', 'moves', 'adds', 'notes', 'unmatched'}
     where `keep` is {team0: set of player ids the source lists on that team}
     (the apply path must never displace them when making room).
     `source_key` selects the search-and-link table consulted as a first-pass
-    override before the name matcher (issue #20, sources/links.py)."""
+    override before the name matcher (issue #20, sources/links.py);
+    `league` selects the #21 policy base table for players the plan creates
+    (issue #22: the manual league sources reuse this core with their own
+    league key - unknown keys fall back to the 'other' table)."""
     d = m.d
     am = AhlMatcher(m)
     keep, covered, seen_on = {}, {}, {}
@@ -94,7 +97,7 @@ def plan(m, teams, source_key='ahl'):
                               'text': '%s is listed on both %s and %s; kept on %s (first listing wins - a mid-season trade in the file?)' % (p.name, seen_on[i], t.name, seen_on[i])})
                 continue
             if i is None:
-                r = ratings_policy.for_new_player(p, 'ahl', m)
+                r = ratings_policy.for_new_player(p, league, m)
                 adds.append({'team': t.name, 't0': t0, 'name': p.name, 'pos': p.pos, 'src': p,
                              'rating': r,
                              'detail': 'not in the save - will be created on %s (overall %d, role %d, potential %s, %s)' % (t.name, r['ovr'], r['role'], r['pot'], r['from'])})
@@ -125,11 +128,13 @@ def plan(m, teams, source_key='ahl'):
     return {'keep': keep, 'covered': covered, 'moves': moves, 'adds': adds, 'notes': notes, 'unmatched': unmatched}
 
 
-def changeset(m, teams, as_of='', source_key='ahl'):
+def changeset(m, teams, as_of='', source_key='ahl', league='ahl'):
     """The plan as an issue #17 ChangeSet (kinds add / move / note; the #17
-    contract expresses everything this sync needs)."""
-    p = plan(m, teams, source_key=source_key)
-    cs = base.ChangeSet(source='ahl', league='ahl', as_of=as_of)
+    contract expresses everything this sync needs). `source_key` / `league`
+    are stamped on the change set for the journal and UI (issue #22: the
+    manual league sources reuse this core with their own keys)."""
+    p = plan(m, teams, source_key=source_key, league=league)
+    cs = base.ChangeSet(source=source_key, league=league, as_of=as_of)
     for mv in p['moves']:
         cs.changes.append(base.Change('move', mv['team'], mv['name'], mv['id'], mv['detail']))
     for a in p['adds']:

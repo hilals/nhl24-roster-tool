@@ -15,7 +15,7 @@ import sync
 from sources import ahl as ahl_mod
 from sources import base
 from sources import dailyfaceoff as dfo_mod
-from sources import get_source, sources
+from sources import get_source, manual_csv, sources
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -27,11 +27,14 @@ def _dfo_source_or_skip():
     return dfo_mod.DailyFaceoffSource()
 
 
-def test_registry_has_both_sources():
+def test_registry_has_all_sources():
     reg = sources()
-    assert set(reg) == {'dailyfaceoff', 'ahl'}
+    # the two built-in sources plus the manual league files (issue #22)
+    assert set(reg) == {'dailyfaceoff', 'ahl'} | set(manual_csv.MANUAL_LEAGUES)
     assert get_source('dailyfaceoff') is dfo_mod.DailyFaceoffSource
     assert get_source('ahl') is ahl_mod.AhlSource
+    for key, cls in manual_csv.SOURCES.items():
+        assert get_source(key) is cls
     with pytest.raises(KeyError):
         get_source('nope')
 
@@ -43,6 +46,9 @@ def test_sources_declare_their_capabilities():
     a = get_source('ahl')
     assert (a.league, a.needs_network) == ('ahl', False)
     assert a.capabilities == {'rosters': True, 'lines': False, 'injuries': False, 'stats': False}
+    e = get_source('echl')     # the manual league files: offline, rosters only
+    assert (e.league, e.needs_network) == ('echl', False)
+    assert e.capabilities == {'rosters': True, 'lines': False, 'injuries': False, 'stats': False}
 
 
 def test_shared_matcher_is_reexported_not_copied():
@@ -55,7 +61,9 @@ def test_sources_carry_human_labels_and_preview_info():
     # announces itself with a label and an (optional) preview info dict
     assert get_source('dailyfaceoff').name == 'Daily Faceoff'
     assert get_source('ahl').name == 'AHL rosters (static file)'
+    assert get_source('echl').name == 'ECHL rosters (manual CSV)'
     assert base.Source().preview_info() == {}
+    assert get_source('echl')().preview_info() == {}
 
 
 def test_norm_handles_accents_and_punctuation():

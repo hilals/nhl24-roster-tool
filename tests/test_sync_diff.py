@@ -153,7 +153,8 @@ def test_sync_sources_route_lists_the_registry(srv):
     code, r = req(srv, '/api/sync/sources')
     assert code == 200, r
     by_key = {s['key']: s for s in r['sources']}
-    assert list(by_key) == ['ahl', 'dailyfaceoff']     # sorted order of the registry
+    assert list(by_key) == ['ahl', 'czech', 'dailyfaceoff', 'del', 'echl', 'liiga',
+                           'ohl', 'qmjhl', 'shl', 'swiss_nl', 'whl']     # sorted order of the registry
     for s in r['sources']:
         assert set(s) == {'key', 'name', 'league', 'needs_network', 'capabilities'}, s
     assert by_key['ahl']['needs_network'] is False and by_key['ahl']['capabilities']['rosters'] is True
