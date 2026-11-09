@@ -400,7 +400,7 @@ function syncDraw(p,extra){
       say(a.applied+' change(s) applied (not saved yet).'+(a.failed.length?' '+a.failed.length+' could not be done.':''),a.failed.length?'warn':'ok');
       refresh();
       const extra=(a.failed.length?'<div class="issues"><b>'+a.failed.length+' could not be done</b> (usually a precondition that no longer holds - run the preview again to see the current state):<details><summary>Show the list</summary>'+a.failed.map(f=>'<div>'+esc(f)+'</div>').join('')+'</details></div>':'')
-        +'<div class="rcok">'+a.applied+' change(s) applied to the open roster - review them, then save. A backup was made first'+(META&&META.paths&&META.paths.backups?': '+esc(META.paths.backups):'')+'.</div>';
+        +'<div class="rcok">'+a.applied+' change(s) applied to the open roster - review them, then save (a backup is made first when you save). One Undo takes the whole batch back.</div>';
       try{
         const p=await api('/api/sync/preview?source='+encodeURIComponent(key));
         syncS.rows=p.changes||[];syncS.unmatched=p.unmatched||[];
