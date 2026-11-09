@@ -183,6 +183,21 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/patch/export':
                     return self.send(200, ops.export_patch(need()))      # the .nhlpatch.json for the open roster (issue #26)
                 if u.path == '/api/dfo': return self.send(200, ops.dfo_preview(need(), q.get('refresh', '1') != '0'))
+                if u.path == '/api/sync/sources':
+                    # issue #20: the Sync page's source picker. Registry only -
+                    # no roster needed, so no need() call.
+                    return self.send(200, {'sources': ops.sync_source_info()})
+                if u.path == '/api/sync/preview':
+                    # issue #20: the generic preview (?source= is a registry key,
+                    # ?refresh= only reaches sources whose fetch accepts it).
+                    # A source that is registered but has no data returns
+                    # ok:False with guidance, not an error; an unknown key 400s
+                    # (get_source's KeyError lists the known keys).
+                    return self.send(200, ops.sync_preview(need(), q.get('source', ''), q.get('refresh', '0') != '0'))
+                if u.path == '/api/links/search':
+                    # issue #20: search box of the Sync page's unmatched list
+                    # (normalised substring over the open save)
+                    return self.send(200, {'players': ops.sync_link_search(need(), q.get('source', ''), q.get('q', ''))})
                 if u.path == '/api/lines/check':
                     # Check all lines (issue #11, plan item 11): ?league=<key>
                     # defaults to 'nhl'. Keys are validated against the whole
@@ -338,6 +353,36 @@ class H(BaseHTTPRequestHandler):
                     else:
                         r = jop(need(), 'offseason', lambda: ops.offseason_fill_apply(need()))
                     return self.send(200, {**r, **status()})
+                if u.path == '/api/sync/apply':
+                    # issue #20: apply exactly the selected changes (ids from
+                    # /api/sync/preview) as ONE journal entry (kind 'sync');
+                    # a batch that wrote nothing leaves no entry behind
+                    src_key = b.get('source')
+                    if not isinstance(src_key, str) or not src_key:
+                        return self.send(400, {'error': 'missing source key (which source to sync)'})
+                    sel = b.get('selected', [])
+                    if not isinstance(sel, list) or not all(isinstance(x, str) for x in sel):
+                        return self.send(400, {'error': 'selected must be a list of the change ids from the preview'})
+                    r = jop(need(), 'sync', lambda: ops.sync_apply(need(), src_key, sel),
+                            label='Sync: %s' % src_key)
+                    return self.send(200, {**r, **status()})
+                if u.path == '/api/links/link':
+                    # issue #20: remember that a source-side name is this game
+                    # player (name or player number). Local-only: data/links.json
+                    # is denylisted from git and the data hygiene check.
+                    from sources import links
+                    if not b.get('source') or not b.get('name'):
+                        return self.send(400, {'error': 'need the source key and the source-side name'})
+                    if not b.get('link'):
+                        return self.send(400, {'error': 'need the game player to link (a name or a player number)'})
+                    links.link_player(b['source'], b['name'], b['link'])
+                    return self.send(200, {'linked': True, 'links': links.links_for(b['source'])})
+                if u.path == '/api/links/unlink':
+                    from sources import links
+                    if not b.get('source') or not b.get('name'):
+                        return self.send(400, {'error': 'need the source key and the source-side name'})
+                    ok = links.unlink_player(b['source'], b['name'])
+                    return self.send(200, {'unlinked': ok, 'links': links.links_for(b['source'])})
                 if u.path == '/api/realmoves':
                     r = jop(need(), 'move', lambda: ops.apply_moves(need(), b.get('ids', [])), label='move players',
                             players=[int(i) for i in b.get('ids', [])])
