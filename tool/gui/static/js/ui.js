@@ -24,6 +24,17 @@ function fillMeta(){
   $('#pathsInfo').innerHTML=P.ok?`<div>Roster saves</div><div><code>${esc(P.saves)}</code></div><div>Backups</div><div><code>${esc(P.backups)}</code></div><div>Portrait folder</div><div><code>${esc(P.portraits)}</code></div><div>Rosters found</div><div>${P.slots} (${P.writable.length} can be saved to)</div><div>How it was found</div><div>${P.source=='chosen'||P.source=='remembered'?'You picked this folder':'Found automatically'}</div>`:'<div>Status</div><div>No game folder set</div>';
   const hv=$('#helpVer');if(hv)hv.textContent=META.version||'unknown';
 }
+// Update check (issue #32): manual only - the tool never checks on its own.
+const updBtn=$('#updBtn');
+if(updBtn)updBtn.onclick=async()=>{
+  const o=$('#updOut');o.innerHTML='Checking the GitHub releases page…';
+  try{const r=await api('/api/update-check');
+    if(!r.ok){o.innerHTML='<div class="hint">'+esc(r.error||'check failed')+'</div>';return}
+    o.innerHTML=r.update
+      ?`<b>A newer version is available: ${esc(r.latest)}</b> — <a href="${esc(r.url)}" target="_blank" rel="noopener">download it from the releases page</a> (nothing is downloaded or installed by this button).`
+      :`You are up to date (this copy: ${esc(r.current)}; the latest release: ${esc(r.latest)}).`
+  }catch(e){o.innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
+};
 function showSetup(first,err){
   const P=META.paths||{};
   $('#setupTitle').textContent=first?'Where is your NHL 24 game?':'Change game folder';

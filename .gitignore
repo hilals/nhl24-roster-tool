@@ -41,4 +41,7 @@ data/teamsel_log.txt
 data/*.new
 data/*.prev
 
+# Packaging build artifacts (issue #32: downloaded interpreter, staged tree, zips)
+packaging/dist/
+
 .qwen/
