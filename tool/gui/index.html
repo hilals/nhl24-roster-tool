@@ -96,6 +96,7 @@
     <button data-sec="dfo" title="Sync lines from Daily Faceoff"><b>Sync with Daily Faceoff</b><span>Lines, power play and penalty kill</span></button>
     <button data-sec="ahlsync" title="Sync the AHL club rosters from the static file"><b>Sync AHL rosters</b><span>Club moves, releases and new players</span></button>
     <button data-sec="fix" title="Repair rosters and lines"><b>Fix roster problems</b><span>Lines and leftover players</span></button>
+    <button data-sec="offseason" title="Guide the open roster through the end of the season"><b>Offseason wizard</b><span>Age, retire, draft, assign, fix the lines</span></button>
     <button data-sec="create" title="Create a new player"><b>Create a player</b><span>New free agent, or take a spot</span></button>
     <button data-sec="portraits" title="Manage the custom portrait pictures of your players"><b>Portrait library</b><span>Pictures, re-link, bulk import</span></button>
     <button data-sec="csv" title="Export and import a CSV"><b>Export / import</b><span>Edit ratings in a spreadsheet</span></button>
@@ -151,6 +152,37 @@
         <div class="sub" style="margin:0 0 12px">Finds real NHL players who are in the game but are neither on their NHL team nor on its farm team (AHL), for example free agents, and puts them on the farm team, because the game's NHL roster has no free spot for them. It also fixes the "owner" NHL club shown for players already on a farm team. You see a preview first.</div>
         <button id="parkPrev" title="Preview moving NHL-owned players who are not on an NHL roster down to their farm team">Send leftover NHL players to their farm team (preview)</button></div>
       <div id="fixOut"></div>
+    </div>
+  </section>
+  <section class="panel card tsec" data-sec="offseason"><h3>Offseason wizard</h3>
+    <div class="sub">Six optional end-of-season steps, in order: <b>age</b> everyone by N years, <b>retire</b> the veterans over an age (this game has no retirement flag, so they go to the free agents - the game never culls by age on its own), <b>draft</b> the class from the local file <b>data/draft_picks.txt</b> (a missing file just skips the step), <b>assign</b> the drafted free agents to their drafting team, fix players left <b>unsigned</b> from a team, and <b>fill</b> the lines of every roster-rule team to its league rules (18 skaters + 2 goalies). Preview any step first: a preview changes nothing. Each applied step is one undoable operation, so one Undo takes exactly one step back. Created draftees are structural and clear with Discard. Nothing is written to disk until you press Save.</div>
+    <div class="cform">
+      <div class="cg"><h4>1 · Age everyone</h4>
+        <div class="sub" style="margin:0 0 12px">Every player with a stored birth year gets N older years. Records with no usable birth year stay put and are listed for review, as are results that look implausible. Ratings, lines and teams are not touched.</div>
+        <label class="f">Years to add<input id="osAgeN" type="number" min="1" max="50" value="1"></label>
+        <div class="bar" style="margin:0"><button id="osPrev_age" title="Show who would age and what looks odd; changes nothing">Preview</button></div>
+        <div id="osOut_age"></div></div>
+      <div class="cg"><h4>2 · Retire the veterans</h4>
+        <div class="sub" style="margin:0 0 12px">Players aged at least the value below, on a team of a league with roster rules, are released to the free agents (the save has no retirement field). Each one needs a spare free agent of the same position group to take his roster row; without one he is reported, not moved.</div>
+        <label class="f">Retire players at this age and over<input id="osRetAge" type="number" min="16" max="60" value="35"></label>
+        <div class="bar" style="margin:0"><button id="osPrev_retire" title="Show who would be released and whether each has a spare free agent; changes nothing">Preview</button></div>
+        <div id="osOut_retire"></div></div>
+      <div class="cg"><h4>3 · Add the draft class</h4>
+        <div class="sub" style="margin:0 0 12px">Creates a free agent for every pick in <b>data/draft_picks.txt</b> that is not in the save yet (one line per pick: <i>year|overall|round|team|first|last|pos|club|league</i>). New draftees get the tool's policy ratings and no X-Factors. The file is local-only (gitignored); a missing file skips the step gracefully.</div>
+        <div class="bar" style="margin:0"><button id="osPrev_draft" title="Show who would be created and who is already in the save; changes nothing">Preview</button></div>
+        <div id="osOut_draft"></div></div>
+      <div class="cg"><h4>4 · Assign the draftees</h4>
+        <div class="sub" style="margin:0 0 12px">Puts drafted free agents from the recent draft window (the 2024 draft and later, aged 23 or under) on the team that drafted them, when that team is in a league with roster rules. Undrafted players and players holding an old draft tag stay off-team.</div>
+        <div class="bar" style="margin:0"><button id="osPrev_assign" title="Show which drafted free agents would join their drafting team; changes nothing">Preview</button></div>
+        <div id="osOut_assign"></div></div>
+      <div class="cg"><h4>5 · Fix the unsigned</h4>
+        <div class="sub" style="margin:0 0 12px">Players on a roster-rule team without a roster row go to the free agents; free agents who still hold roster rows have those rows backfilled by a spare free agent of the same position. Anything the wizard cannot decide (a player whose rows sit on other teams) is listed for manual fixing - it never guesses.</div>
+        <div class="bar" style="margin:0"><button id="osPrev_unsigned" title="Show the unsigned players and the rows they would hold, and how each would be fixed; changes nothing">Preview</button></div>
+        <div id="osOut_unsigned"></div></div>
+      <div class="cg"><h4>6 · Fill the lines</h4>
+        <div class="sub" style="margin:0 0 12px">Re-deals the default lines of every team in a league with roster rules that does not meet them (e.g. 18 skaters + 2 goalies in the NHL), using the players already on that team. Teams the repair cannot fill are reported, not forced.</div>
+        <div class="bar" style="margin:0"><button id="osPrev_fill" title="Show which teams would be re-dealt and why; changes nothing">Preview</button></div>
+        <div id="osOut_fill"></div></div>
     </div>
   </section>
   <section class="panel card tsec" data-sec="create"><h3>Create a player</h3>
