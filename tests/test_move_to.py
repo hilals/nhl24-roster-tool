@@ -40,18 +40,15 @@ POS = {1: 'C', 2: 'LW', 3: 'RW', 4: 'LD', 5: 'RD', 6: 'G'}
 
 
 class FixtureDB(DB):
-    """The synthetic fixture lacks a few tags the move code reads (gkKW
-    position, qFnd birth year): hand back the values the fixture layout
-    implies - position from the row's role block (0-11/20-21 forward,
-    12-17 defence, 18-19 goalie) and everyone born in 1996, which passes
-    the spare-free-agent age filter in ops.common._spare_fas."""
+    """The synthetic fixture stores the real-save tags the move and offseason
+    code reads - gkKW position, qFnd birth year, the draft record (issue #28,
+    plan item 28: fa08c4f) - with the same values the old stand-ins stubbed
+    (position from the row's role block; everyone born 1996, which passes the
+    spare-free-agent age filter in ops.common._spare_fas), so player_get works
+    unmodified and per-player overrides land. The only fallback is the
+    legacy KeyError -> 0 for a table the blob lacks."""
 
     def player_get(self, i, tag):
-        if tag == 'gkKW':
-            loc = i % 22
-            return 6 if loc in (18, 19) else (4 if 12 <= loc <= 17 else 1)
-        if tag == 'qFnd':
-            return 96                          # born 1996
         try:
             return super().player_get(i, tag)
         except KeyError:
