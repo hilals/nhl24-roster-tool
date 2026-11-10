@@ -101,8 +101,10 @@ def test_a_link_beats_the_name_matcher(linkfile):
     """The link is a first-pass override: the name matcher would resolve the
     source entry to the stronger of two same-surnamed players (already on the
     source team - so no change); a user link to a different player wins, and
-    the player the matcher would have used is no longer covered by the file,
-    so the plan releases him."""
+    the player the matcher would have used is no longer covered by the file.
+    He is owned by an NHL club (dbBW 1), so the plan leaves him in place with
+    a note instead of dumping him to the free agents
+    (fix-transfers-multi-team-rows)."""
     m = fresh()
     m.names[8] = ('Al', 'Twins')                        # overall 78, on Club001
     m.names[29] = ('Bo', 'Twins')                       # overall 70, on Club002
@@ -117,8 +119,12 @@ def test_a_link_beats_the_name_matcher(linkfile):
     assert links_mod.linked_player_id(m, 'ahl', 'Al Twins') == 44
     cs = ahl_sync.changeset(m, teams)
     moves = [c for c in cs.changes if c.kind == 'move']
-    assert moves[0].player_id == 44 and moves[0].detail == 'Club037 -> Club001'
-    assert any(c.player_id == 8 and c.team == 'the free agents' for c in moves)   # 8 is no longer covered
+    notes = [c for c in cs.changes if c.kind == 'note']
+    assert moves and moves[0].player_id == 44 and moves[0].detail == 'Club037 -> Club001'
+    # 8 is no longer covered, but an NHL-owned player is never dumped to the
+    # free agents: the plan notes him and leaves him on the club
+    assert not any(c.player_id == 8 for c in moves)
+    assert any(c.player_id == 8 for c in notes)
 
 
 # ---------------------------------------------------------------- the generic ops and routes

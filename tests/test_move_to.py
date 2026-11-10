@@ -11,6 +11,15 @@ release to the free agents, the one-Undo byte round trip, and the
 /api/move + /api/move/preview routes on a throwaway 127.0.0.1 server.
 Nothing touches a save file; in-game verification on a test slot (RC5/RC6)
 is the remaining step, per docs/verification.md.
+
+fix-transfers-multi-team-rows adds an international team block to the
+fixture: an All-Star division team (team 33, team0 32). The fixture's 8-bit
+team fields cannot hold a national team number (305-378), so the All-Star
+band (t0 32-35) stands in for it - the move guard classifies both bands the
+same. Players who hold a club row and an international row at once - the
+game's 1,905 international players - can be moved, released and signed on
+again, their international rows left intact, while two pro-league rows still
+read as a roster problem and block the move.
 """
 import json
 import os
@@ -128,6 +137,64 @@ def binding_of(d):
         w = d.get(L, d.lf, z[k], 'ykFq') if k and k in z else 0
         out[r] = w2p.get(w) if w else None
     return out
+
+
+# ---- fix-transfers-multi-team-rows: an international team block in the fixture
+
+INTL0 = 32    # team 33: an All-Star division team. It stands in for a national team row (the national band, t0 >= 304, cannot fit the fixture's 8-bit team fields); the move guard ignores both bands.
+
+def fresh_multi():
+    """Like fresh(), plus an international team block: players 66-87 are on
+    All-Star team 33, so a club player can be given one of their rows and
+    hold a club row and an international row at once (the game's
+    international players)."""
+    d = FixtureDB(make_synthetic_db((0, 1, 36, INTL0)))
+    for i in range(d.P.n):
+        if d.player_get(i, 'dXSB') == 37:
+            d.player_put(i, 'dbBW', 1)
+    m = MoveModel(d)
+    m.journal = journal.Journal(d, m)
+    return m
+
+def give_intl_row(m, pid, row):
+    """Bind `row` (a row of the international block) to `pid`, so the player
+    holds his club row and the international row at once. The team player the
+    row came from keeps his record on that team without a row."""
+    d = m.d
+    d.put(d.L, d.lf, row, 'ykFq', d.player_get(pid, 'wBIz'))
+    d._maps = None
+
+def is_intl(t0):
+    """The move guard's rule (ops.transfers._intl_block): national / All-Star
+    / tournament team blocks a player may hold alongside his club row."""
+    return 32 <= t0 <= 35 or t0 >= 304
+
+def assert_move_consistent_intl(d, before):
+    """Issue #13 acceptance, relaxed for international rows: a row that was
+    occupied before the move is still occupied; a player holds at most one
+    row on pro-league teams (national / All-Star / tournament rows may ride
+    along); a player who holds a row is recorded on a team that holds one of
+    his rows."""
+    rows = binding_of(d)
+    for r, p in before.items():
+        if p is not None:
+            assert rows.get(r) is not None, 'row %d was left empty by the move' % r
+    blocks = {}
+    for r, p in rows.items():
+        if p is None:
+            continue
+        blocks.setdefault(p, set()).add(d.get(d.E, d.ef, r, 'dXSB'))
+    for p, bs in blocks.items():
+        pro = {b for b in bs if not is_intl(b)}
+        assert len(pro) <= 1, \
+            'player %d holds roster rows on %d pro teams: %s' % (p, len(pro), sorted(b + 1 for b in pro))
+        t = d.player_get(p, 'dXSB')
+        if t == 0:
+            assert not pro, \
+                'free agent %d still holds a pro row on %s' % (p, sorted(b + 1 for b in pro))
+        else:
+            assert t - 1 in bs, \
+                'player %d is recorded on team %d but his rows are on %s' % (p, t, sorted(b + 1 for b in bs) or 'nowhere')
 
 
 def assert_move_consistent(d, before):
@@ -276,6 +343,73 @@ def test_record_and_rows_disagreement_blocks_the_move():
     p = ops.plan_move(m, 7, 37)
     assert not p['ok'] and 'fix the roster problems' in p['message'], p
 
+
+# ---- fix-transfers-multi-team-rows: club moves with international rows
+
+def test_club_player_with_an_international_row_moves_to_another_club():
+    # 5 (team 1) also holds row 66 on All-Star team 33 (the fixture's stand-in
+    # for a national row): the international row must not make the move read as
+    # a two-team roster problem, and it must survive the move untouched.
+    m = fresh_multi()
+    d = m.d
+    give_intl_row(m, 5, 66)
+    before = binding_of(d)
+    plan = ops.plan_move(m, 5, 37)
+    assert plan['ok'] and plan['action'] == 'swap' and plan['victim'] == 64, plan
+    msg = ops.move_to(m, 5, 37)
+    assert d.player_get(5, 'dXSB') == 37 and d.player_get(5, 'dbBW') == 1
+    assert d.player_get(64, 'dXSB') == 1
+    rows = binding_of(d)
+    assert rows[5] == 64 and rows[64] == 5 and rows[66] == 5   # the national row stayed with 5
+    assert 'moves to Club037' in msg
+    assert_move_consistent_intl(d, before)
+
+def test_club_player_with_an_international_row_is_released_to_the_free_agents():
+    # releasing 5 hands his club row to a spare free agent; his international
+    # row is left alone, so he can still be signed on by a club afterwards.
+    m = fresh_multi()
+    d = m.d
+    lineup.remap_in(lineup.Team(m, 0), 4, 3)             # 3 (team 1, a centre) becomes a spare free agent
+    give_intl_row(m, 5, 66)
+    before = binding_of(d)
+    plan = ops.plan_move(m, 5, 0)
+    assert plan['ok'] and plan['action'] == 'release' and plan['fa'] == 3, plan
+    msg = ops.move_to(m, 5, 0)
+    assert d.player_get(5, 'dXSB') == 0 and d.player_get(5, 'dbBW') == 0
+    rows = binding_of(d)
+    assert rows[5] == 3 and rows[66] == 5                # the spare took the club row, not the international one
+    assert 'free agent' in msg
+    assert_move_consistent_intl(d, before)
+
+def test_a_free_agent_with_an_international_row_joins_a_club():
+    # a released player keeps his international row: moving him on again must
+    # not be blocked by it. He holds no pro row, so he takes a row on the club
+    # he joins (remap) and no spare free agent backfills anything.
+    m = fresh_multi()
+    d = m.d
+    lineup.remap_in(lineup.Team(m, 0), 4, 3)             # 3 becomes a free agent
+    give_intl_row(m, 3, 66)
+    before = binding_of(d)
+    plan = ops.plan_move(m, 3, 37)
+    assert plan['ok'] and plan['action'] == 'remap' and plan['victim'] == 64, plan
+    ops.move_to(m, 3, 37)
+    assert d.player_get(3, 'dXSB') == 37
+    rows = binding_of(d)
+    assert rows[66] == 3                                 # the international row stayed with him
+    assert_move_consistent_intl(d, before)
+
+def test_two_pro_rows_still_block_even_with_an_international_row():
+    # the guard was relaxed for international rows, not for real roster
+    # problems: a second pro-league row still blocks the move.
+    m = fresh_multi()
+    d = m.d
+    give_intl_row(m, 5, 66)
+    d.put(d.L, d.lf, 22, 'ykFq', d.player_get(5, 'wBIz'))  # a second PRO row (on team 2) is a real problem
+    d._maps = None
+    p = ops.plan_move(m, 5, 37)
+    assert not p['ok'] and 'fix the roster problems' in p['message'] and 'also holds a roster row on 2' in p['message'], p
+    p = ops.plan_move(m, 5, 0)
+    assert not p['ok'] and 'fix the roster problems' in p['message'], p
 
 # ---- moving to the free agents: release with a spare free agent backfill
 
