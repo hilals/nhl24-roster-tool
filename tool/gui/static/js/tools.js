@@ -189,11 +189,31 @@ function ahlDraw(r,extra){
     <div class="bar"><button class="primary" id="ahlApply" title="Apply the changes to the open roster (one undoable operation; not saved to the file until you press Save)" ${r.changes.length?'':'disabled'}>Apply to open roster</button></div>`;
   $('#ahlApply').addEventListener('click',async()=>{
     if(!confirm('Apply the AHL roster changes to the open roster?\n\nPlayers the file does not list on a club become free agents, and players it lists that are missing are created with policy ratings. Existing players\' ratings are never touched. One Undo takes it all back; nothing is written to disk until you save.'))return;
-    $('#ahlApply').disabled=true;
-    try{const a=await api('/api/ahlsync/apply',{});setStatus(a);
-      say(a.applied+' change(s) applied (not saved yet).'+(a.failed.length?' '+a.failed.length+' could not be done.':''),a.failed.length?'warn':'ok');refresh();
+    const btn=$('#ahlApply');
+    btn.disabled=true;
+    btn.textContent='Applying changes…';
+    const bar=btn.parentElement;
+    let prog=document.createElement('div');
+    prog.id='ahlApplyProg';
+    prog.className='issues';
+    prog.style.margin='10px 0 0 0';
+    prog.style.width='100%';
+    prog.innerHTML='<b>Applying changes to the open roster…</b> creating missing players and updating lines. This takes a few seconds.';
+    bar.appendChild(prog);
+    say('Applying AHL roster changes…','warn');
+    try{
+      const a=await api('/api/ahlsync/apply',{});
+      setStatus(a);
+      say(a.applied+' change(s) applied (not saved yet).'+(a.failed.length?' '+a.failed.length+' could not be done.':''),a.failed.length?'warn':'ok');
+      refresh();
       ahlDraw(await api('/api/ahlsync'),(a.failed.length?'<div class="issues">'+a.failed.map(esc).join('<br>')+'</div>':'')+'<div class="rcok">'+a.applied+' change(s) applied to the open roster. Review them, then save.</div>');
-    }catch(e){say(e.message,'err');$('#ahlApply').disabled=false}});
+    }catch(e){
+      if(prog)prog.remove();
+      btn.textContent='Apply to open roster';
+      btn.disabled=false;
+      say(e.message,'err');
+    }
+  });
 }
 async function ahlLoadInfo(){
   const el=$('#ahlFileInfo');if(!el)return;
