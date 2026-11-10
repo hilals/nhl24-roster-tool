@@ -33,6 +33,7 @@ import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))   # tool/
 
+import leagues
 import sync
 import ratings_policy
 from ahl_match import GAME_NAME, AhlMatcher
@@ -46,18 +47,31 @@ from . import base, links
 _TEAM_NUMBERS = range(0, 256)
 
 
-def _team0_of(m, src_name):
+def _team0_of(m, src_name, league='ahl'):
     """The team0 index of the in-game club a source section names, or None when
-    no club in the save carries that (GAME_NAME-bridged) name."""
+    no club in the save carries that (GAME_NAME-bridged) name.
+
+    When `league` is given and has defined team number bands (tool/leagues.py),
+    search that league's teams first to prevent city-name collisions (e.g. NHL
+    Colorado Avalanche vs AHL Colorado Eagles, both named 'Colorado'). If not
+    found within the target league, search the remaining team bands."""
+    lg = leagues.LEAGUES.get(league)
+    if lg and lg.team_numbers:
+        league_t0s = [t0 for lo, hi in lg.team_numbers for t0 in range(lo - 1, hi)]
+        other_t0s = [t0 for t0 in _TEAM_NUMBERS if t0 not in league_t0s]
+        search_order = league_t0s + other_t0s
+    else:
+        search_order = list(_TEAM_NUMBERS)
+
     want = norm(src_name)
-    for t0 in _TEAM_NUMBERS:
+    for t0 in search_order:
         n = m.club_name(t0 + 1)
         if n and norm(n) == want:
             return t0
     alt = GAME_NAME.get(src_name)
     if alt:
         want_alt = norm(alt)
-        for t0 in _TEAM_NUMBERS:
+        for t0 in search_order:
             n = m.club_name(t0 + 1)
             if n and norm(n) == want_alt:
                 return t0
@@ -88,7 +102,7 @@ def plan(m, teams, source_key='ahl', league='ahl'):
     keep, covered, seen_on = {}, {}, {}
     notes, moves, adds, unmatched = [], [], [], []
     for t in teams:
-        t0 = _team0_of(m, t.name)
+        t0 = _team0_of(m, t.name, league=league)
         if t0 is None:
             notes.append({'team': t.name, 'text': "team '%s' is not in the save (no club with that name) - its listed players need manual action" % t.name})
             for p in t.roster:
