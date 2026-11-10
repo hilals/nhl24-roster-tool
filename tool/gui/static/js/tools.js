@@ -190,7 +190,7 @@ function ahlDraw(r,extra){
   $('#ahlApply').addEventListener('click',async()=>{
     if(!confirm('Apply the AHL roster changes to the open roster?\n\nPlayers the file does not list on a club become free agents, and players it lists that are missing are created with policy ratings. Existing players\' ratings are never touched. One Undo takes it all back; nothing is written to disk until you save.'))return;
     $('#ahlApply').disabled=true;
-    try{const a=await api('/api/ahlsync/apply');setStatus(a);
+    try{const a=await api('/api/ahlsync/apply',{});setStatus(a);
       say(a.applied+' change(s) applied (not saved yet).'+(a.failed.length?' '+a.failed.length+' could not be done.':''),a.failed.length?'warn':'ok');refresh();
       ahlDraw(await api('/api/ahlsync'),(a.failed.length?'<div class="issues">'+a.failed.map(esc).join('<br>')+'</div>':'')+'<div class="rcok">'+a.applied+' change(s) applied to the open roster. Review them, then save.</div>');
     }catch(e){say(e.message,'err');$('#ahlApply').disabled=false}});
