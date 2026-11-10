@@ -8,10 +8,10 @@ Local Python web GUI (run_gui.bat) that edits the NHL 24 save through tool/nhlsa
 Repo: C:\Dev\nhl24-roster-tool  (GitHub: hilals/nhl24-roster-tool, private)
 Game folder: D:\Games\NHL 24  (saves in user\home\1000\savedata\CUSA37933\RosterCustomN)
 Emulator source (do not touch): C:\nhl24build\src
-Slots: RC4 = Main (never use for tests), RC5 = Test A, RC6 = Test B.
+Slots: RC5 = Main (never use for tests, since 2026-11-09), RC6 = Test. RC4 held the old main roster — leave it alone too.
 
 ## Rules that matter most
-- Never write to the Main slot (RC4) in tests or experiments.
+- Never write to the Main slot (RC5) in tests or experiments.
 - Never commit EA data: saves, .dds portraits, rating tables, scraped datasets.
   Run `python scripts/check_data_hygiene.py` before every commit.
 - Back up before any save write; use the existing backup helper in tool/gui/model.py.
@@ -32,7 +32,7 @@ Slots: RC4 = Main (never use for tests), RC5 = Test A, RC6 = Test B.
 
 ## Testing habits
 - After any change that touches the GUI or the save, run the GUI and click the feature on a
-  test slot (RC5 or RC6). A missing import once only showed up when a button was clicked.
+  test slot (RC6). A missing import once only showed up when a button was clicked.
 - Backups of the old repo and the data files: C:\Dev\nhl24-roster-tool-FULLBACKUP and
   C:\Dev\nhl24-data-backup. Do not delete them.
 

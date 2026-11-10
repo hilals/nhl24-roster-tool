@@ -115,10 +115,10 @@ def test_backups_without_a_known_slot_are_never_auto_old(model_state, bk_tree):
 
 # ---- main_slot / backup_keep -----------------------------------------------
 
-def test_main_slot_points_at_rc4_when_it_exists(model_state, bk_tree):
+def test_main_slot_points_at_rc5_when_it_exists(model_state, bk_tree):
     model.SAVES = str(bk_tree["saves"])
-    assert model.main_slot() == "RosterCustom4"
-    os.remove(str(bk_tree["saves"] / "RosterCustom4" / "DATA"))
+    assert model.main_slot() == "RosterCustom5"
+    os.remove(str(bk_tree["saves"] / "RosterCustom5" / "DATA"))
     assert model.main_slot() is None
     model.SAVES = ""
     assert model.main_slot() is None
@@ -221,9 +221,9 @@ def test_meta_reports_main_slot_and_backup_keep(api):
     call, server_mod, tree = api
     st, body = call("GET", "/api/meta")
     assert st == 200
-    assert body["main_slot"] == "RosterCustom4"
+    assert body["main_slot"] == "RosterCustom5"
     assert body["backup_keep"] == model.DEFAULT_BACKUP_KEEP
-    os.remove(str(tree["saves"] / "RosterCustom4" / "DATA"))
+    os.remove(str(tree["saves"] / "RosterCustom5" / "DATA"))
     st, body = call("GET", "/api/meta")
     assert st == 200 and body["main_slot"] is None
 
@@ -267,15 +267,15 @@ def test_copy_into_the_main_slot_needs_explicit_confirm(api, monkeypatch):
                         lambda source, target: calls.append((source, target)) or
                         {"target": target, "saved_label": "X", "backup": None, "crc_bad": [], "placeholders": 0})
     # without confirm_main the request is refused before any copy happens
-    st, body = call("POST", "/api/copy", {"source": "RosterCustom5", "target": "RosterCustom4"})
+    st, body = call("POST", "/api/copy", {"source": "RosterCustom4", "target": "RosterCustom5"})
     assert st == 409 and "main roster" in body["error"]
     assert calls == []
     # with it, the copy goes ahead
-    st, body = call("POST", "/api/copy", {"source": "RosterCustom5", "target": "RosterCustom4", "confirm_main": True})
-    assert st == 200 and calls == [("RosterCustom5", "RosterCustom4")]
+    st, body = call("POST", "/api/copy", {"source": "RosterCustom4", "target": "RosterCustom5", "confirm_main": True})
+    assert st == 200 and calls == [("RosterCustom4", "RosterCustom5")]
     # any other writable slot never needs the extra confirmation
-    st, body = call("POST", "/api/copy", {"source": "RosterCustom4", "target": "RosterCustom5"})
-    assert st == 200 and calls[-1] == ("RosterCustom4", "RosterCustom5")
+    st, body = call("POST", "/api/copy", {"source": "RosterCustom5", "target": "RosterCustom4"})
+    assert st == 200 and calls[-1] == ("RosterCustom5", "RosterCustom4")
 
 def test_save_into_the_main_slot_needs_explicit_confirm(api, monkeypatch):
     call, server_mod, tree = api
@@ -288,9 +288,9 @@ def test_save_into_the_main_slot_needs_explicit_confirm(api, monkeypatch):
                     "players_edited": 0, "placeholders": 0}
 
     monkeypatch.setattr(server_mod, "need", lambda: Stub())
-    st, body = call("POST", "/api/save", {"target": "RosterCustom4"})
-    assert st == 409 and "main roster" in body["error"] and saved == []
-    st, body = call("POST", "/api/save", {"target": "RosterCustom4", "confirm_main": True})
-    assert st == 200 and saved == ["RosterCustom4"]
     st, body = call("POST", "/api/save", {"target": "RosterCustom5"})
-    assert st == 200 and saved[-1] == "RosterCustom5"
+    assert st == 409 and "main roster" in body["error"] and saved == []
+    st, body = call("POST", "/api/save", {"target": "RosterCustom5", "confirm_main": True})
+    assert st == 200 and saved == ["RosterCustom5"]
+    st, body = call("POST", "/api/save", {"target": "RosterCustom4"})
+    assert st == 200 and saved[-1] == "RosterCustom4"

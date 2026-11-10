@@ -6,7 +6,7 @@ The first argument may be a single slot folder (one that contains DATA), the fol
 holds the RosterCustomN slots, or the NHL 24 game folder; [slot ...] restricts which
 slots are scanned (by default all of them are).
 
-Safety: refuses the Main slot (RosterCustom4); copies each slot to a temp folder and
+Safety: refuses the Main slot (RosterCustom5); copies each slot to a temp folder and
 only reads the copy; never calls save(). Output is code counts only (no player names,
 no ratings), so it is safe to paste into docs.
 
@@ -172,8 +172,8 @@ def main():
                 sys.exit(f'no such slot(s) under {saves}: {", ".join(bad)}')
             slots = want + [s for s in slots if s not in want]  # requested first, then the rest
     for slot in slots:
-        if 'rostercustom4' in slot.lower():
-            sys.exit('Refusing to open the Main slot (RosterCustom4).')
+        if 'rostercustom5' in slot.lower():
+            sys.exit('Refusing to open the Main slot (RosterCustom5).')
         d, tmp = load_db(os.path.join(saves, slot))
         try:
             found, rated = scan_slot(d)

@@ -19,9 +19,10 @@ sys.path.insert(0, os.path.join(_REPO, "tool", "gui"))
 sys.path.insert(0, _HERE)
 
 import lineup
+import ops
 from sources import ahl_sync
 from sources import base
-from test_move_to import fresh, req, srv
+from test_move_to import binding_of, fresh, fresh_multi, give_intl_row, req, srv
 
 
 def _sp(name, pos, dob='1996-01-01'):
@@ -81,13 +82,48 @@ def test_cross_club_swap_plans_a_move_each_way():
 
 
 def test_unlisted_players_on_a_listed_team_become_free_agents():
-    m = fresh()
-    # Club037's file section lists only its two forwards 44 / 45
+    m = fresh(owner37=0)
+    # Club037's file section lists only its two forwards 44 / 45. The farm players
+    # here have no NHL owner (owner37=0), so the unlisted-cleanup still dumps
+    # them to the free agents.
     cs = ahl_sync.changeset(m, _teams(m, _players(m, 0, 22), _players(m, 22, 44), [_sp('Test45 Skater45', 'RW'), _sp('Test46 Skater46', 'RW')]))
     moves = _by_kind(cs, 'move')
     assert {c.player_id for c in moves} == set(range(44, 66)) - {44, 45}
     assert all(c.team == 'the free agents' and 'free agent' in c.detail for c in moves)
     assert not _by_kind(cs, 'add') and cs.unmatched == []
+
+
+def test_unlisted_players_owned_by_an_nhl_club_are_noted_not_released():
+    # fresh()'s farm block is owned by NHL club 1: a file that omits its players
+    # must not dump them to the free agents - they are left on the farm team
+    # with a note naming their owner (fix-transfers-multi-team-rows).
+    m = fresh()
+    cs = ahl_sync.changeset(m, _teams(m, _players(m, 0, 22), _players(m, 22, 44), [_sp('Test45 Skater45', 'RW'), _sp('Test46 Skater46', 'RW')]))
+    moves = _by_kind(cs, 'move')
+    notes = _by_kind(cs, 'note')
+    assert moves == []
+    assert {c.player_id for c in notes} == set(range(44, 66)) - {44, 45}
+    assert all(c.detail.startswith('Test') and 'owned by' in c.detail for c in notes)
+    assert not _by_kind(cs, 'add') and cs.unmatched == []
+
+
+def test_an_nhl_owned_player_with_an_international_row_is_moved_not_blocked():
+    # an NHL player who also holds a national team row (the game's 1,905
+    # international players) can be synced to his farm team - the plan does not
+    # block him and the move engine leaves his national row intact.
+    m = fresh_multi()
+    d = m.d
+    give_intl_row(m, 1, 66)   # 1 (Club001) also holds row 66 on All-Star team 33, the fixture's stand-in for a national row
+    t1 = _players(m, 0, 22); t1.remove(t1[1]); t1.append(_sp('Test45 Skater45', 'RW'))
+    t37 = _players(m, 44, 66); t37.remove(t37[0]); t37.append(_sp('Test02 Skater02', 'RW'))
+    p = ahl_sync.plan(m, _teams(m, t1, _players(m, 22, 44), t37))
+    moves = {mv['id']: mv for mv in p['moves']}
+    assert set(moves) == {1, 44}
+    assert all(mv['to'] != 0 for mv in moves.values()), moves
+    assert p['notes'] == []
+    ops.move_to(m, 1, 37, keep=p['keep'].get(36, ()))
+    assert d.player_get(1, 'dXSB') == 37
+    assert binding_of(d)[66] == 1   # the national row survived
 
 
 def test_a_free_agent_is_brought_in_when_the_file_lists_him_on_a_club():

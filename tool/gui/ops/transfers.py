@@ -125,6 +125,15 @@ def _row_blocks(m, i):
                 out.add(d.get(d.E, d.ef, r, 'dXSB'))
     return out
 
+def _intl_block(t0):
+    """True when team0 is a national / All-Star / tournament team rather than a
+    pro-league club: the game's international players (1,905 of them) hold a
+    roster row on their national team (teams 305-378), All-Star division team
+    (teams 33-36) or tournament / alumni team (team 600+) at the same time as
+    the row on their club team. Those rows are normal, not a roster problem,
+    so the move guard ignores them (fix-transfers-multi-team-rows)."""
+    return 32 <= t0 <= 35 or t0 >= 304
+
 def _candidates_on(m, target, g, mover, keep=()):
     """Same-group players with a roster row on team `target` (1-based number),
     in the order a move would displace them: undressed before dressed, then
@@ -267,18 +276,30 @@ def _plan_move(m, pid, target, plan, keep=()):
     g = G_(m.summary(i)['pos'])
     ovr = m.summary(i).get('ovr', 60)
     blocks = _row_blocks(m, i)
-    # the record and the rows must agree before a move is defined
+    # the record and the rows must agree before a move is defined. A player
+    # may hold extra rows on national / All-Star / tournament teams at the
+    # same time as his club row (the game's 1,905 international players), so
+    # only rows on pro-league teams are checked: exactly one, on the recorded
+    # team (fix-transfers-multi-team-rows). A free agent holds no pro row at
+    # all; his international rows, if any, stay put.
+    pro = [b for b in sorted(blocks) if not _intl_block(b)]
     if t == 0:
-        if blocks:
-            plan['message'] = '%s is a free agent but still holds a roster row on team %s: fix the roster problems first' % (
-                _label(m, i), ', '.join(str(b + 1) for b in sorted(blocks)))
+        if pro:
+            plan['message'] = '%s is a free agent but still holds a roster row on %s: fix the roster problems first' % (
+                _label(m, i), ', '.join(str(b + 1) for b in pro))
             return
-    elif t - 1 not in blocks or len(blocks) > 1:
+    elif t - 1 not in blocks:
         plan['message'] = '%s is recorded on %s but holds roster rows on %s: fix the roster problems first' % (
             _label(m, i), _target_name(m, t),
             ', '.join(str(b + 1) for b in sorted(blocks)) if blocks else 'nowhere')
         return
-    has_row = bool(blocks)
+    else:
+        extra = [b for b in pro if b != t - 1]
+        if extra:
+            plan['message'] = '%s is recorded on %s but also holds a roster row on %s: fix the roster problems first' % (
+                _label(m, i), _target_name(m, t), ', '.join(str(b + 1) for b in extra))
+            return
+    has_row = t > 0
     if target == 0:                                 # to the free agents
         if t == 0:
             _ok(plan, 'none', '%s is already a free agent.' % _label(m, i)); return

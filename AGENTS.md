@@ -4,7 +4,7 @@ You are helping build a **local NHL 24 roster editor**. Read this file, then `RO
 
 ## 0. Hard rules (never break these)
 
-1. **Never touch the user's Main roster slot (RC4)** in tests or experiments. Use test slots RC5 / RC6 only, or temp copies.
+1. **Never touch the user's Main roster slot (RC5)** in tests or experiments. Use test slot RC6 only, or temp copies. (RC5 became the Main slot on 2026-11-09; RC4 held the old main roster — leave it alone too.)
 2. **Never commit EA data**: no save files, no `.dds` portraits, no player ratings/names dumped from the game, no scraped datasets without an explicit OK in the issue. Check `DATA_POLICY.md` (05).
 3. **Never write to the save without a backup first.** All write paths must go through the existing backup helper in `tool/gui/model.py`.
 4. **Do not change the path/writable logic** (`model.configure`, `LEGACY_WRITABLE/PROTECTED`) unless the issue says so.
@@ -68,7 +68,7 @@ Closes #<number>  (plan item <id>)
 - [ ] pytest passes
 - [ ] ran the GUI, steps: ...
 - [ ] verified in game (if save writes changed): ran the checklist in
-      `docs/verification.md` on a test slot (RC5/RC6, never RC4); slot used,
+      `docs/verification.md` on a test slot (RC6, never RC5); slot used,
       result per item, and open failures filed as bugs
 
 ## Risk
