@@ -9,7 +9,7 @@ except ImportError:
 from dfo_match import Matcher, norm
 
 # game AHL team (dXSB-1 index, tname) <-> roster file section
-GAME_NAME = {'Bridgeport': 'Hamilton'}
+GAME_NAME = {'Bridgeport': 'Hamilton', 'Hamilton': 'Bridgeport'}
 FIRST_ALIASES = {'jj': 'johnjason', 'tj': 'thomas', 'aj': 'andrew', 'dj': 'donald', 'jr': 'john', 'pl': 'pierreluc', 'po': 'pierreolivier', 'zach': 'zachary', 'mitch': 'mitchell', 'matt': 'matthew', 'sam': 'samuel', 'alex': 'alexander', 'nick': 'nicholas', 'josh': 'joshua', 'joe': 'joseph', 'ben': 'benjamin', 'cam': 'cameron', 'jake': 'jacob', 'jack': 'john', 'tommy': 'thomas', 'mike': 'michael', 'chris': 'christopher', 'dan': 'daniel', 'danny': 'daniel', 'tim': 'timothy', 'tom': 'thomas', 'will': 'william', 'billy': 'william', 'bobby': 'robert', 'rob': 'robert', 'ozzy': 'oskar', 'ty': 'tyler', 'mark': 'marc'}
 
 def load_ahl(path=None):
