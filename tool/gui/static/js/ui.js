@@ -1,5 +1,15 @@
+function syncSaveTo(slot){
+  if(!slot)return;
+  const tgt=$('#target');if(!tgt)return;
+  if([...tgt.options].some(o=>o.value===slot)){
+    tgt.value=slot;
+    confirmSave=false;
+    $('#saveBtn').textContent='Save';
+  }
+}
 function setStatus(s){
   if(META)META.loaded=s.loaded;
+  if(s&&s.loaded)syncSaveTo(s.loaded);
   if(typeof TAB!=='undefined'&&TAB==='T')setTimeout(loadTeams,0);
   $('#loaded').textContent=s.loaded?('Loaded: '+s.label):'nothing loaded';
   $('#editedCount').textContent=s.edited+' player'+(s.edited==1?'':'s')+' edited';
@@ -15,8 +25,11 @@ function setStatus(s){
 function fillMeta(){
   const sl=META.slots;
   $('#src').innerHTML=sl.map(s=>`<option value="${s.slot}">${esc(s.label)}${s.note?' — '+esc(s.note)+' (read-only)':''}</option>`).join('');
-  $('#src').value=sl.some(s=>s.slot=='RosterCustom4')?'RosterCustom4':(sl[0]?sl[0].slot:'');
+  const defSlot=sl.some(s=>s.slot=='RosterCustom4')?'RosterCustom4':(sl[0]?sl[0].slot:'');
+  $('#src').value=defSlot;
+  $('#src').onchange=()=>{syncSaveTo($('#src').value)};
   $('#target').innerHTML=sl.filter(s=>s.writable).map(s=>`<option value="${s.slot}">${esc(s.label)}</option>`).join('');
+  syncSaveTo(defSlot);
   $('#team').innerHTML='<option value="">All teams</option>'+META.teams.map(t=>`<option>${t}</option>`).join('');
   $('#pleague').innerHTML='<option value="">All leagues</option>'+(META.leagues||[]).map(l=>`<option value="${esc(l.key)}">${esc(l.name)}${l.playable?'':' (not playable)'}</option>`).join('');
   const xfopt=c=>Object.entries(META.xf[c]||{}).map(([k,n])=>[+k,n]).sort((a,b)=>a[1].localeCompare(b[1])).map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('');
@@ -95,7 +108,15 @@ $('#copyBtn').onclick=async()=>{
 $('#loadBtn').onclick=async()=>{
   const s=$('#src').value;
   if(!s)return say('Choose a roster from the dropdown first.','warn');
-  try{setStatus(await api('/api/load',{slot:s}));SEL=null;$('#detail').innerHTML='<div class="hint">Select a player.</div>';refresh();say('Loaded '+$('#src').selectedOptions[0].textContent.split(' — ')[0])}catch(e){say(e.message,'err')}
+  try{
+    const st=await api('/api/load',{slot:s});
+    setStatus(st);
+    syncSaveTo(st.loaded||s);
+    SEL=null;
+    $('#detail').innerHTML='<div class="hint">Select a player.</div>';
+    refresh();
+    say('Loaded '+$('#src').selectedOptions[0].textContent.split(' — ')[0]);
+  }catch(e){say(e.message,'err')}
 };
 // Review-changes drawer (issue #23): lists the in-memory journal of everything not
 // saved yet, newest first, grouped by player; per-entry Revert, plus Undo/Redo/Revert all.
