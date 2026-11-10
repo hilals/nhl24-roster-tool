@@ -73,7 +73,7 @@ async function openLines(teamId,name=''){   // issue #10: teamId = an NHL tri co
 let LC=null;   // the last /api/lines/check report
 async function lcInitLeagues(){
   const sel=$('#lcLeague');if(!sel||sel.children.length)return;
-  let lgs=window.LEAGUES||[];
+  let lgs=(META&&META.leagues)||window.LEAGUES||[];
   if(!lgs.length){try{lgs=(await api('/api/leagues')).leagues||[]}catch(e){lgs=[]}}
   for(const l of lgs){
     const o=document.createElement('option');
@@ -138,7 +138,29 @@ function lcRender(){
   out.querySelectorAll('.lcFix').forEach(b=>b.addEventListener('click',()=>lcRepair(+b.dataset.n)));
 }
 async function lcCheck(){
-  if(!META||!META.loaded)return say('Load a roster first, then check its lines.','warn');
+  await lcInitLeagues();
+  if(!META||!META.loaded){
+    try{
+      const st=await api('/api/status');
+      if(st&&st.loaded){if(META)META.loaded=st.loaded;setStatus(st)}
+    }catch(e){}
+  }
+  if(!META||!META.loaded){
+    const slot=$('#src')&&$('#src').value;
+    if(slot){
+      try{
+        say('Loading '+($('#src').selectedOptions[0]?$('#src').selectedOptions[0].textContent.split(' — ')[0]:slot)+'…');
+        const st=await api('/api/load',{slot});
+        if(META)META.loaded=st.loaded;
+        setStatus(st);
+        refresh();
+      }catch(e){
+        return say('Load a roster first, then check its lines: '+e.message,'warn');
+      }
+    } else {
+      return say('Load a roster first, then check its lines.','warn');
+    }
+  }
   const sel=$('#lcLeague')||$('#league');
   const key=(sel&&sel.value)||'nhl';
   const out=$('#lcOut');out.style.display='';out.innerHTML='<div class="hint">Checking the '+esc(key)+' lines…</div>';
