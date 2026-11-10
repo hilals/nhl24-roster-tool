@@ -1,4 +1,5 @@
 function setStatus(s){
+  if(META)META.loaded=s.loaded;
   if(typeof TAB!=='undefined'&&TAB==='T')setTimeout(loadTeams,0);
   $('#loaded').textContent=s.loaded?('Loaded: '+s.label):'nothing loaded';
   $('#editedCount').textContent=s.edited+' player'+(s.edited==1?'':'s')+' edited';
@@ -23,6 +24,7 @@ function fillMeta(){
   const P=META.paths||{};
   $('#pathsInfo').innerHTML=P.ok?`<div>Roster saves</div><div><code>${esc(P.saves)}</code></div><div>Backups</div><div><code>${esc(P.backups)}</code></div><div>Portrait folder</div><div><code>${esc(P.portraits)}</code></div><div>Rosters found</div><div>${P.slots} (${P.writable.length} can be saved to)</div><div>How it was found</div><div>${P.source=='chosen'||P.source=='remembered'?'You picked this folder':'Found automatically'}</div>`:'<div>Status</div><div>No game folder set</div>';
   const hv=$('#helpVer');if(hv)hv.textContent=META.version||'unknown';
+  if(typeof lcInitLeagues==='function')lcInitLeagues();
 }
 // Update check (issue #32): manual only - the tool never checks on its own.
 const updBtn=$('#updBtn');
