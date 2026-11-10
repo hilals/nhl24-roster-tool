@@ -290,3 +290,21 @@ def lines_repair(m, team_id):
     return {'message': msg, 'backup': backup,
             'lines': {'F': [int(x) for x in auto['F']], 'D': [int(x) for x in auto['D']],
                       'G': [int(x) for x in auto['G']]}}
+
+
+def lines_repair_all(m, league_key='nhl'):
+    """Repair all teams in the given league that have repairable line issues."""
+    chk = lines_check(m, league_key)
+    fixed = []
+    failed = []
+    for t in chk['teams']:
+        if t['issues'] and t['repair_offered']:
+            try:
+                lines_repair(m, t['number'])
+                fixed.append(t['name'] or f"Team #{t['number']}")
+            except Exception as e:
+                failed.append(f"{t['name'] or t['number']}: {e}")
+    msg = (f'Lines repaired on {len(fixed)} team(s): {", ".join(fixed)}.' if fixed else 'Nothing to repair.')
+    if failed:
+        msg += f' Failed on: {", ".join(failed)}'
+    return {'fixed': fixed, 'failed': failed, 'message': msg}

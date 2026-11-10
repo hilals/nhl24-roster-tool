@@ -68,28 +68,56 @@ async function openLines(teamId,name=''){   // issue #10: teamId = an NHL tri co
       const special={};document.querySelectorAll('select.sp').forEach(s=>{(special[s.dataset.m]=special[s.dataset.m]||[])[+s.dataset.j]=s.value===''?null:+s.value});
       try{closeModal();opDone(await api('/api/lines/'+teamId,{F:g('F'),D:g('D'),G:g('G'),special:r.modes?special:undefined}))}catch(e){say(e.message,'err')}}
   }catch(e){say(e.message,'err')}}
-// ---- Check all lines (issue #11, plan item 11): the league-wide check, the per-team
-// repair preview and the plain-text report (copy / download). The report panel is #lcOut
-// in the Teams tab; the button in the league bar is #lcBtn.
+// ---- Check and repair lines (issue #11, plan item 11): league-wide check,
+// per-team and batch repair preview/apply, and plain-text export.
 let LC=null;   // the last /api/lines/check report
-function lcReset(){LC=null;const o=$('#lcOut');if(o){o.style.display='none';o.innerHTML=''}}
+async function lcInitLeagues(){
+  const sel=$('#lcLeague');if(!sel||sel.children.length)return;
+  let lgs=window.LEAGUES||[];
+  if(!lgs.length){try{lgs=(await api('/api/leagues')).leagues||[]}catch(e){lgs=[]}}
+  for(const l of lgs){
+    const o=document.createElement('option');
+    o.value=l.key;
+    o.textContent=l.name+(l.line_editable?'':' (read-only)');
+    sel.appendChild(o);
+  }
+  sel.value='nhl';
+}
+function lcReset(){LC=null;const o=$('#lcOut');if(o){o.style.display='none';o.innerHTML=''};const b=$('#lcRepairAllBtn');if(b)b.style.display='none'}
 function lcText(){   // the plain-text report, built once and reused by Copy and Download
   if(!LC)return '';
-  let s=LC.league_name+' lines check ('+new Date().toISOString().slice(0,10)+')\n'
+  let s=LC.league_name+' lines check ('+new Date().toISOString().slice(0,10)+')
+'
     +'teams checked: '+LC.teams_checked+', with issues: '+LC.with_issues
-    +(LC.line_editable?'':' - info only (this league has no roster rules, so no auto-repair)')+'\n';
-  if(LC.with_issues===0)return s+'All teams are clean.\n';
+    +(LC.line_editable?'':' - info only (this league has no roster rules, so no auto-repair)')+'
+';
+  if(LC.with_issues===0)return s+'All teams are clean.
+';
   for(const t of LC.teams)if(t.issues.length){
-    s+='\n#'+t.number+(t.name?' '+t.name:'')+(LC.line_editable?(t.repair_offered?' (repair offered)':' (no auto-repair offered)'):'')+'\n';
-    for(const i of t.issues)s+='  - '+i.message+'\n';
+    s+='
+#'+t.number+(t.name?' '+t.name:'')+(LC.line_editable?(t.repair_offered?' (repair offered)':' (no auto-repair offered)'):'')+'
+';
+    for(const i of t.issues)s+='  - '+i.message+'
+';
   }
   return s;
 }
 function lcRender(){
   const out=$('#lcOut'),L=LC;if(!out||!L)return;
   out.style.display='';
+  const repBtn=$('#lcRepairAllBtn');
+  const repairableCount=L.teams.filter(t=>t.issues.length&&t.repair_offered).length;
+  if(repBtn){
+    if(L.line_editable&&repairableCount>0){
+      repBtn.style.display='';
+      repBtn.textContent='Repair all flagged teams ('+repairableCount+')';
+      repBtn.onclick=()=>lcRepairAll();
+    } else {
+      repBtn.style.display='none';
+    }
+  }
   let h='<div class="lcTop"><b>'+esc(L.league_name)+': </b>'+L.teams_checked+' teams checked, '+L.with_issues+' with issue'+(L.with_issues===1?'':'s')+(L.line_editable?'':' — info only (no roster rules, so no auto-repair)')+'<span style="flex:1"></span><button id="lcCopy" title="Copy the report as plain text">Copy report</button><button id="lcSave" title="Download the report as a .txt file">Download report</button></div>';
-  if(L.with_issues===0)h+='<div class="hint" style="padding:6px 10px">All teams are clean: no missing goalie on the lines, the dressed counts match the league rules, and every line slot is held by a dressed player of the team.</div>';
+  if(L.with_issues===0)h+='<div class="hint" style="padding:10px 0">All teams are clean: no missing goalie on the lines, the dressed counts match the league rules, and every line slot is held by a dressed player of the team.</div>';
   for(const t of L.teams)if(t.issues.length){
     h+='<div class="lcTeam"><div><b>#'+t.number+(t.name?' '+esc(t.name):'')+'</b> <span class="sub">'+t.issues.length+' issue'+(t.issues.length===1?'':'s')+(L.line_editable?(t.repair_offered?' · repair offered':' · no auto-repair offered'):'')+'</span></div>'
       +t.issues.map(i=>'<div class="lcIss">- '+esc(i.message)+'</div>').join('');
@@ -117,7 +145,8 @@ function lcRender(){
 }
 async function lcCheck(){
   if(!META||!META.loaded)return say('Load a roster first, then check its lines.','warn');
-  const key=$('#league').value||'nhl';
+  const sel=$('#lcLeague')||$('#league');
+  const key=(sel&&sel.value)||'nhl';
   const out=$('#lcOut');out.style.display='';out.innerHTML='<div class="hint">Checking the '+esc(key)+' lines…</div>';
   try{
     LC=await api('/api/lines/check?league='+encodeURIComponent(key));lcRender();
@@ -126,7 +155,7 @@ async function lcCheck(){
 }
 async function lcRepair(n){
   let pv;
-  try{pv=await api('/api/lines/repair',{team:n})}   // no apply: the preview, no journal entry
+  try{pv=await api('/api/lines/repair',{team:n})}
   catch(e){return say(e.message,'err')}
   if(!pv.can_apply){
     if(pv.apply_error)return say('Cannot repair '+pv.name+': '+pv.apply_error,'warn');
@@ -150,4 +179,24 @@ async function lcRepair(n){
     catch(e){say(e.message,'err')}
   };
 }
-(function(){const b=$('#lcBtn');if(b)b.addEventListener('click',lcCheck)})();
+async function lcRepairAll(){
+  if(!LC)return;
+  const repairable=LC.teams.filter(t=>t.issues.length&&t.repair_offered);
+  if(!repairable.length)return say('No teams with auto-repair offered.','warn');
+  modal(`<h3 style="margin-top:0">Repair all ${repairable.length} flagged teams in ${esc(LC.league_name)}?</h3>
+    <div class="sub">This will re-deal default lines on all ${repairable.length} flagged teams with their best available players (12 forwards, 6 defencemen, 2 goalies). Nothing is written to disk until you press Save, and this batch is undoable via the Review changes drawer.</div>
+    <div class="bar"><button class="primary" id="lcAllGo">Repair all ${repairable.length} teams</button><button id="mc">Cancel</button></div>`);
+  $('#mc').onclick=closeModal;
+  $('#lcAllGo').onclick=async()=>{
+    closeModal();
+    try{
+      const r=await api('/api/lines/repair-all',{league:LC.league});
+      opDone(r);
+      lcCheck();
+    }catch(e){say(e.message,'err')}
+  };
+}
+(function(){
+  const b=$('#lcBtn');if(b)b.addEventListener('click',lcCheck);
+  lcInitLeagues();
+})();

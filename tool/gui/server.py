@@ -463,6 +463,11 @@ class H(BaseHTTPRequestHandler):
                             label='repair lines %s' % pv['team'],
                             players=[int(x) for x in after['F'] + after['D'] + after['G']])
                     return self.send(200, {**r, **status()})
+                if u.path == '/api/lines/repair-all':
+                    league = b.get('league') or 'nhl'
+                    r = jop(need(), 'lines', lambda: ops.lines_repair_all(need(), league),
+                            label='repair all lines (%s)' % league)
+                    return self.send(200, {**r, **status()})
                 if u.path.startswith('/api/lines/'):
                     tri = u.path.rsplit('/', 1)[1]
                     msg = jop(need(), 'lines', lambda: ops.set_lines(need(), tri, b['F'], b['D'], b['G'], b.get('special')),
