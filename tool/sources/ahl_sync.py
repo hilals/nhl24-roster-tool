@@ -14,7 +14,9 @@ per the issue #17 contract in sources/base.py):
 - moves: a matched player who is on another team / the free agents -> move him
   to his source team (the issue #13 move engine), and - the inverse case - a
   save player on an in-file team who appears in no source section becomes a
-  free agent ('move' to 0);
+  free agent ('move' to 0), unless he is owned by an NHL club (dbBW 1-32):
+  a veteran or prospect parked on a farm team is left in place with a note,
+  so the sync never dumps an NHL player to the free agents;
 - notes: a source team that maps to no in-game club (its players go to
   `unmatched`, never created), and a player listed on two source sections
   (mid-season trade in the file: the first listing wins, the established
@@ -138,10 +140,22 @@ def plan(m, teams, source_key='ahl', league='ahl'):
                 moves.append({'id': i, 'name': p.name, 'pos': p.pos, 'team': tgt, 'to': t0 + 1,
                               'detail': '%s -> %s' % (_where(m, cur), tgt)})
     # a save player on an in-file team who appears in no source section: the
-    # file says the team does not carry him -> free agent (a 'move' to 0)
+    # file says the team does not carry him -> free agent (a 'move' to 0),
+    # EXCEPT a player owned by an NHL club (dbBW 1-32): a veteran or prospect
+    # parked on a farm team is not a roster gap, so dumping him to the free
+    # agents just because the minor-league file does not list him would
+    # orphan him - he is left where he is, with a note (fix-transfers-
+    # multi-team-rows).
     for t0, tname in covered.items():
         for i in range(d.P.n):
             if not m.names[i][1] or i in seen_on or d.player_get(i, 'dXSB') != t0 + 1:
+                continue
+            owner = d.player_get(i, 'dbBW')
+            if 1 <= owner <= 32:
+                name = m.names[i][0] + ' ' + m.names[i][1]
+                notes.append({'team': tname, 'player': name, 'id': i,
+                              'text': '%s is owned by %s but is not listed in the file, so he is left on %s; move him to %s if he belongs with the NHL club' % (
+                                  name, _where(m, owner), m.club_name(t0 + 1) or tname, _where(m, owner))})
                 continue
             moves.append({'id': i, 'name': m.names[i][0] + ' ' + m.names[i][1],
                           'pos': m.summary(i)['pos'], 'team': 'the free agents', 'to': 0,
