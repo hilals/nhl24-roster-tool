@@ -90,7 +90,11 @@ $('#copyBtn').onclick=async()=>{
   try{const r=await api('/api/copy',body);setStatus(r);refresh();if(SEL!==null)select(SEL).catch(()=>{});
     say(`Copied into ${r.saved_label}. Backup of what was there: ${r.backup||'none'}. Check: ${r.crc_bad.length?'FAILED '+r.crc_bad.join(','):'ok'}.`,r.crc_bad.length?'err':'ok')}catch(e){say(e.message,'err')}
 };
-$('#loadBtn').onclick=async()=>{try{setStatus(await api('/api/load',{slot:$('#src').value}));SEL=null;$('#detail').innerHTML='<div class="hint">Select a player.</div>';refresh();say('Loaded '+$('#src').selectedOptions[0].textContent.split(' — ')[0])}catch(e){say(e.message,'err')}};
+$('#loadBtn').onclick=async()=>{
+  const s=$('#src').value;
+  if(!s)return say('Choose a roster from the dropdown first.','warn');
+  try{setStatus(await api('/api/load',{slot:s}));SEL=null;$('#detail').innerHTML='<div class="hint">Select a player.</div>';refresh();say('Loaded '+$('#src').selectedOptions[0].textContent.split(' — ')[0])}catch(e){say(e.message,'err')}
+};
 // Review-changes drawer (issue #23): lists the in-memory journal of everything not
 // saved yet, newest first, grouped by player; per-entry Revert, plus Undo/Redo/Revert all.
 let JOPEN=false;

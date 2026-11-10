@@ -6,6 +6,8 @@ they pass even before the static files exist; the asset-consistency tests
 """
 import os
 import re
+import shutil
+import subprocess
 
 import pytest
 
@@ -124,3 +126,32 @@ def test_no_orphan_js_files():
     for dirpath, _dirs, files in os.walk(STATIC):
         on_disk |= {f for f in files if f.endswith(".js")}
     assert on_disk == referenced, "js on disk %r vs referenced %r" % (sorted(on_disk), sorted(referenced))
+
+
+def test_all_js_syntax_valid():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not found in PATH")
+    js_dir = os.path.join(STATIC, "js")
+    for f in sorted(os.listdir(js_dir)):
+        if f.endswith(".js"):
+            fp = os.path.join(js_dir, f)
+            res = subprocess.run([node, "-c", fp], capture_output=True, text=True)
+            assert res.returncode == 0, f"Syntax error in {f}: {res.stderr}"
+
+
+def test_top_level_dom_listeners_exist_in_html():
+    with open(INDEX, "r", encoding="utf-8") as f:
+        html = f.read()
+    html_ids = set(re.findall(r'id=["\']([a-zA-Z0-9_\-]+)["\']', html))
+    js_dir = os.path.join(STATIC, "js")
+    for f in sorted(os.listdir(js_dir)):
+        if not f.endswith(".js"):
+            continue
+        fp = os.path.join(js_dir, f)
+        with open(fp, "r", encoding="utf-8") as jf:
+            for line_no, line in enumerate(jf, 1):
+                m = re.match(r'^\$\(["\']#([a-zA-Z0-9_\-]+)["\']\)\.(onclick|onchange|addEventListener)', line)
+                if m:
+                    el_id = m.group(1)
+                    assert el_id in html_ids, f"Top-level listener on #{el_id} in {f}:{line_no} does not exist in index.html"

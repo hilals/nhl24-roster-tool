@@ -86,19 +86,13 @@ async function lcInitLeagues(){
 function lcReset(){LC=null;const o=$('#lcOut');if(o){o.style.display='none';o.innerHTML=''};const b=$('#lcRepairAllBtn');if(b)b.style.display='none'}
 function lcText(){   // the plain-text report, built once and reused by Copy and Download
   if(!LC)return '';
-  let s=LC.league_name+' lines check ('+new Date().toISOString().slice(0,10)+')
-'
+  let s=LC.league_name+' lines check ('+new Date().toISOString().slice(0,10)+')\n'
     +'teams checked: '+LC.teams_checked+', with issues: '+LC.with_issues
-    +(LC.line_editable?'':' - info only (this league has no roster rules, so no auto-repair)')+'
-';
-  if(LC.with_issues===0)return s+'All teams are clean.
-';
+    +(LC.line_editable?'':' - info only (this league has no roster rules, so no auto-repair)')+'\n';
+  if(LC.with_issues===0)return s+'All teams are clean.\n';
   for(const t of LC.teams)if(t.issues.length){
-    s+='
-#'+t.number+(t.name?' '+t.name:'')+(LC.line_editable?(t.repair_offered?' (repair offered)':' (no auto-repair offered)'):'')+'
-';
-    for(const i of t.issues)s+='  - '+i.message+'
-';
+    s+='\n#'+t.number+(t.name?' '+t.name:'')+(LC.line_editable?(t.repair_offered?' (repair offered)':' (no auto-repair offered)'):'')+'\n';
+    for(const i of t.issues)s+='  - '+i.message+'\n';
   }
   return s;
 }
