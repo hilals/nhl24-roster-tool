@@ -1,7 +1,8 @@
 // ---- teams tab (issue #8: league selector above the list; the NHL view is unchanged)
 let TEAM=null,TAB='P',LEAGUE='nhl',LEAGUES=[],TEAMDATA=[],TEAM_SEQ=0,INFO_SEQ=0,leagueWired=false,teamNote=null,SHOWEMPTY=false,emptyBar=null;
 try{const _savedLeague=sessionStorage.getItem('nhl24.league');if(_savedLeague)LEAGUE=_savedLeague}catch(e){}
-function showTab(t){TAB=t;$('#tabP').classList.toggle('on',t==='P');$('#tabT').classList.toggle('on',t==='T');$('#tabX').classList.toggle('on',t==='X');
+function showTab(t){if(t!==TAB)xfTipHide();   // a pinned X-Factor tooltip must not survive a tab switch
+TAB=t;$('#tabP').classList.toggle('on',t==='P');$('#tabT').classList.toggle('on',t==='T');$('#tabX').classList.toggle('on',t==='X');
   document.querySelector('main:not(#teamsMain):not(#toolsMain)').style.display=t==='P'?'':'none';$('#teamsMain').style.display=t==='T'?'grid':'none';$('#toolsMain').style.display=t==='X'?'grid':'none';
   if(t==='T')loadTeams()}
 $('#tabP').onclick=()=>showTab('P');$('#tabT').onclick=()=>showTab('T');$('#tabX').onclick=()=>showTab('X');

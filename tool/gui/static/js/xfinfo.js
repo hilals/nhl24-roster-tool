@@ -97,3 +97,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')xfTipHide()});
 // a pinned tooltip would drift away from its chip; a live one is stale too
 window.addEventListener('scroll',()=>{if(!xfTipPinned)xfTipHide()},{capture:true});
 window.addEventListener('resize',()=>{if(!xfTipPinned)xfTipHide()});
+// a tab switch (showTab) hides it explicitly; this catches the in-place
+// re-renders: when the chip or picker the tooltip points at is removed
+// (another player/team page, closing a compare, a roster load), close it.
+new MutationObserver(()=>{if(xfTipSrc&&!xfTipSrc.isConnected)xfTipHide()})
+  .observe(document.body,{subtree:true,childList:true});
