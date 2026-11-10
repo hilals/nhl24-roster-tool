@@ -10,7 +10,7 @@ document.querySelectorAll('input[name=cPlace]').forEach(r=>r.onchange=()=>{$('#c
 $('#cGo').onclick=async()=>{if(placeTeam()&&CREPL===null)return say('Choose the player to replace first, or pick Free agent.','warn');
   try{const r=await api('/api/create',{first:$('#cFirst').value,last:$('#cLast').value,pos:$('#cPos').value,dob:$('#cDob').value,number:$('#cNum').value,ovr:$('#cOvr').value,role:$('#cRole').value,pot:$('#cPot').value,
       draft_year:$('#cDY').value,draft_pick:$('#cDP').value,draft_round:$('#cDR').value,draft_team:$('#cDT').value,replace_id:placeTeam()?CREPL:null});CREPL=null;$('#cWho').textContent='nobody chosen';setStatus(r);say(r.message+' (not saved yet)','ok');refresh()}catch(e){say(e.message,'err')}};
-document.querySelectorAll('#toolsNav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#toolsNav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tsec').forEach(s=>s.classList.toggle('on',s.dataset.sec===b.dataset.sec));if(b.dataset.sec==='backups')bkLoad()});
+document.querySelectorAll('#toolsNav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#toolsNav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tsec').forEach(s=>s.classList.toggle('on',s.dataset.sec===b.dataset.sec));if(b.dataset.sec==='backups')bkLoad();if(b.dataset.sec==='ahlsync')ahlLoadInfo()});
 let CSVTEXT='';
 $('#shareBtn').onclick=async()=>{const o=$('#shareOut');o.textContent='Building the zip...';
   try{const r=await fetch('/api/exportpkg?title='+encodeURIComponent($('#shareTitle').value));
@@ -195,17 +195,32 @@ function ahlDraw(r,extra){
       ahlDraw(await api('/api/ahlsync'),(a.failed.length?'<div class="issues">'+a.failed.map(esc).join('<br>')+'</div>':'')+'<div class="rcok">'+a.applied+' change(s) applied to the open roster. Review them, then save.</div>');
     }catch(e){say(e.message,'err');$('#ahlApply').disabled=false}});
 }
+async function ahlLoadInfo(){
+  const el=$('#ahlFileInfo');if(!el)return;
+  try{
+    const info=await api('/api/ahlsync/info');
+    if(!info.present){
+      el.innerHTML='<span style="color:#f90">⚠️ No roster file fetched yet. Press "Fetch latest from web" to download current AHL rosters.</span>';
+    }else{
+      el.innerHTML=`<b>Latest file fetched:</b> ${esc(info.mtime||info.date)} <span class="hint">(${info.players} players across ${info.teams} teams)</span>`;
+    }
+  }catch(e){
+    el.innerHTML='<span class="hint">Could not read file status</span>';
+  }
+}
 $('#ahlBtn').addEventListener('click',async()=>{
   $('#ahlOut').innerHTML='<div class="hint">Reading data/ahl_rosters.txt…</div>';
-  try{ahlDraw(await api('/api/ahlsync'))}catch(e){$('#ahlOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}});
+  try{ahlLoadInfo();ahlDraw(await api('/api/ahlsync'))}catch(e){$('#ahlOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}});
 $('#ahlFetchBtn').addEventListener('click',async()=>{
   $('#ahlOut').innerHTML='<div class="hint">Downloading current AHL rosters from the official web feed… (about 30 seconds)</div>';
   try{
     const r=await api('/api/ahlsync/fetch',{});
     say(r.message,'ok');
+    await ahlLoadInfo();
     ahlDraw(await api('/api/ahlsync'));
   }catch(e){$('#ahlOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>';say(e.message,'err')}
 });
+ahlLoadInfo();
 // Offseason wizard (issue #28, plan item 28): six optional end-of-season
 // steps, each a pure preview (changes nothing) plus an apply that lands as
 // ONE undoable operation, so one Undo takes exactly one step back. This is
