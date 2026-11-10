@@ -225,6 +225,9 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/ahlsync/info':
                     import fetch_ahl
                     return self.send(200, fetch_ahl.get_ahl_file_info())
+                if u.path == '/api/ahlsync/apply':
+                    r = jop(need(), 'sync', lambda: ops.ahl_apply(need()), label='AHL roster sync')
+                    return self.send(200, {**r, **status()})
                 if u.path == '/api/ahlsync': return self.send(200, ops.ahl_preview(need()))
                 if u.path == '/api/offseason/preview':
                     # Offseason wizard preview (issue #28, plan item 28):
