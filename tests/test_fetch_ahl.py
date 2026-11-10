@@ -142,3 +142,37 @@ def test_ahlsync_fetch_route(srv, monkeypatch):
         assert body['teams'] == 32
         assert body['players'] == 818
     assert len(called) == 1
+
+
+def test_get_ahl_file_info_present(tmp_path):
+    target = tmp_path / 'ahl_rosters.txt'
+    target.write_text('# AHL rosters (2026-11-09)\n== TeamA\nPlayer 1|C|2000-01-01\n== TeamB\nPlayer 2|D|2001-02-02\n', encoding='utf-8')
+    info = fetch_ahl.get_ahl_file_info(output_path=str(target))
+    assert info['present'] is True
+    assert info['date'] == '2026-11-09'
+    assert info['teams'] == 2
+    assert info['players'] == 2
+
+
+def test_get_ahl_file_info_missing(tmp_path):
+    target = tmp_path / 'nonexistent.txt'
+    info = fetch_ahl.get_ahl_file_info(output_path=str(target))
+    assert info['present'] is False
+    assert info['date'] == ''
+    assert info['teams'] == 0
+    assert info['players'] == 0
+
+
+def test_ahlsync_info_route(srv, tmp_path, monkeypatch):
+    target = tmp_path / 'ahl_rosters.txt'
+    target.write_text('# AHL rosters (2026-11-09)\n== TeamA\nPlayer 1|C|2000-01-01\n', encoding='utf-8')
+    monkeypatch.setattr('fetch_ahl.DEFAULT_OUTPUT', str(target))
+
+    req = urllib.request.Request(srv + '/api/ahlsync/info')
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        assert resp.status == 200
+        body = json.loads(resp.read().decode())
+        assert body['present'] is True
+        assert body['date'] == '2026-11-09'
+        assert body['teams'] == 1
+        assert body['players'] == 1

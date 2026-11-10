@@ -5,6 +5,7 @@ and formats them as `data/ahl_rosters.txt` for use by `AhlSource` and `AhlMatche
 """
 import collections
 import json
+import re
 import os
 import sys
 import time
@@ -150,6 +151,51 @@ def fetch_ahl_rosters(output_path=None, opener=None):
         'teams': len(club_rosters),
         'players': total_players,
         'season_id': season_id,
+        'path': out_file,
+    }
+
+
+def get_ahl_file_info(output_path=None):
+    """Return status and modification date of the AHL rosters file."""
+    out_file = output_path or DEFAULT_OUTPUT
+    if not os.path.isfile(out_file):
+        return {
+            'present': False,
+            'date': '',
+            'mtime': '',
+            'teams': 0,
+            'players': 0,
+            'path': out_file,
+        }
+    mtime = time.strftime('%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(out_file)))
+    mdate = time.strftime('%Y-%m-%d', time.localtime(os.path.getmtime(out_file)))
+    teams = 0
+    players = 0
+    header_date = ''
+    try:
+        with open(out_file, 'r', encoding='utf-8', errors='ignore') as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                if line.startswith('#'):
+                    if not header_date:
+                        m = re.search(r'\((\d{4}-\d{2}-\d{2})\)', line)
+                        if m:
+                            header_date = m.group(1)
+                    continue
+                if line.startswith('=='):
+                    teams += 1
+                elif '|' in line:
+                    players += 1
+    except Exception:
+        pass
+    return {
+        'present': True,
+        'date': header_date or mdate,
+        'mtime': mtime,
+        'teams': teams,
+        'players': players,
         'path': out_file,
     }
 
