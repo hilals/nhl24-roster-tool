@@ -334,6 +334,15 @@ class H(BaseHTTPRequestHandler):
                     # a batch that wrote nothing leaves no entry behind
                     r = jop(need(), 'sync', lambda: ops.ahl_apply(need()), label='AHL roster sync')
                     return self.send(200, {**r, **status()})
+                if u.path == '/api/ahlsync/fetch':
+                    import fetch_ahl
+                    res = fetch_ahl.fetch_ahl_rosters()
+                    return self.send(200, {
+                        'ok': True,
+                        'teams': res['teams'],
+                        'players': res['players'],
+                        'message': f"Downloaded {res['players']} players across {res['teams']} AHL teams into data/ahl_rosters.txt.",
+                    })
                 if u.path == '/api/offseason/apply':
                     # Offseason wizard apply (issue #28, plan item 28): the
                     # whole step is ONE journal entry (jop), so one Undo takes
