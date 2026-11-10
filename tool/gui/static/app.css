@@ -36,7 +36,7 @@ h3{margin:18px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04e
 .pill{display:inline-block;padding:1px 8px;border-radius:99px;border:1px solid var(--line);font-size:12px;color:var(--mute)}
 .tabs{display:flex;gap:4px}.tabs button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 #teamsMain{display:none;grid-template-columns:minmax(260px,340px) 1fr}
-#leagueBar{display:flex;align-items:center;gap:8px;padding:10px 10px 0;font-size:13px;color:var(--mute);white-space:nowrap}
+#leagueBar{display:flex;align-items:center;gap:8px;padding:10px 10px 0;font-size:13px;color:var(--mute);white-space:nowrap;flex-wrap:wrap}   /* wrap: the select is as wide as its longest option, so the "Check all lines" button must drop to its own row instead of overflowing the column behind the detail panel */
 #leagueBar select{max-width:220px;font-size:13px}
 .trow{display:grid;grid-template-columns:44px 1fr 62px 62px;gap:6px;padding:7px 10px;border-bottom:1px solid var(--line);cursor:pointer;align-items:center}
 .trow.info{grid-template-columns:36px 1fr 62px 62px 52px}   /* non-NHL listing: #, name, players, rows, dressed (issue #8) */
