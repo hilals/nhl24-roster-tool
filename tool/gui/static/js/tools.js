@@ -198,6 +198,14 @@ function ahlDraw(r,extra){
 $('#ahlBtn').addEventListener('click',async()=>{
   $('#ahlOut').innerHTML='<div class="hint">Reading data/ahl_rosters.txt…</div>';
   try{ahlDraw(await api('/api/ahlsync'))}catch(e){$('#ahlOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>'}});
+$('#ahlFetchBtn').addEventListener('click',async()=>{
+  $('#ahlOut').innerHTML='<div class="hint">Downloading current AHL rosters from the official web feed… (about 30 seconds)</div>';
+  try{
+    const r=await api('/api/ahlsync/fetch',{});
+    say(r.message,'ok');
+    ahlDraw(await api('/api/ahlsync'));
+  }catch(e){$('#ahlOut').innerHTML='<div class="hint">'+esc(e.message)+'</div>';say(e.message,'err')}
+});
 // Offseason wizard (issue #28, plan item 28): six optional end-of-season
 // steps, each a pure preview (changes nothing) plus an apply that lands as
 // ONE undoable operation, so one Undo takes exactly one step back. This is
