@@ -264,3 +264,19 @@ def test_full_league_check_runs_under_ten_seconds():
         t0 = time.monotonic()
         ops.lines_check(m, key)
         assert time.monotonic() - t0 < 10, key
+
+
+def test_lines_repair_all_route(srv):
+    servermod.STATE['m'] = None
+    m = fresh(journal_=True)
+    servermod.STATE['m'] = m
+    d = m.d
+    # break team 1 (scratch both goalies)
+    for r in (18, 19):
+        d.put(d.E, d.ef, r, 'TOnD', 0)
+    code, r = req(srv, '/api/lines/check?league=nhl')
+    assert code == 200 and r['with_issues'] == 1
+    code, res = req(srv, '/api/lines/repair-all', {'league': 'nhl'})
+    assert code == 200 and len(res['fixed']) == 1
+    code, r = req(srv, '/api/lines/check?league=nhl')
+    assert code == 200 and r['with_issues'] == 0

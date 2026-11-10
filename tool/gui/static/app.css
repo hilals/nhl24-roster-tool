@@ -220,9 +220,10 @@ button.cmpx:hover:not(:disabled){border-color:var(--bad);color:var(--bad);backgr
 .plmiss small{color:var(--mute)}
 
 
-/* Check all lines report (issue #11) */
-#lcOut .lcTop{display:flex;align-items:center;gap:8px;padding:10px;font-size:13px}
-#lcOut .lcTeam{border:1px solid var(--line);border-radius:8px;margin:6px 10px;padding:6px 10px}
+/* Check and repair lines report */
+#lcOut{margin-top:10px}
+#lcOut .lcTop{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:13px;border-bottom:1px solid var(--line);margin-bottom:10px;flex-wrap:wrap}
+#lcOut .lcTeam{border:1px solid var(--line);border-radius:8px;margin:8px 0;padding:8px 12px;background:var(--bg)}
 #lcOut .lcTeam .bar{margin:6px 0 0}
-#lcOut .lcIss{font-size:12px;color:var(--bad)}
+#lcOut .lcIss{font-size:12px;color:var(--bad);margin-top:2px}
 

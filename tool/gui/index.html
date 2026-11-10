@@ -152,9 +152,14 @@
   <section class="panel card tsec" data-sec="fix"><h3>Fix roster problems</h3>
     <div class="sub">Two clean-up tools. Both only change the roster that is open; nothing is saved until you press Save.</div>
     <div class="cform">
-      <div class="cg"><h4>Fix lines</h4>
-        <div class="sub" style="margin:0 0 12px">Re-deals the default lines on every team the Teams tab flags (wrong number of dressed players, empty line spots).</div>
-        <button id="afBtn" title="Automatically rebuild the lines of every team that the check flagged">Fix lines on flagged teams</button></div>
+      <div class="cg"><h4>Check & repair lines</h4>
+        <div class="sub" style="margin:0 0 12px">Scans all teams in a league for illegal line assignments (players duplicated in multiple slots, missing goalies, or players who left the team). View the flagged teams and repair them individually or all at once.</div>
+        <div class="bar" style="margin:0 0 12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap">
+          <label class="f" style="margin:0">League <select id="lcLeague"></select></label>
+          <button id="lcBtn" class="primary" title="Scan every team in the selected league for line issues">Scan lines</button>
+          <button id="lcRepairAllBtn" class="primary" style="display:none" title="Repair lines on all flagged teams in this league">Repair all flagged teams</button>
+        </div>
+        <div id="lcOut" style="display:none"></div></div>
       <div class="cg"><h4>Leftover NHL players</h4>
         <div class="sub" style="margin:0 0 12px">Finds real NHL players who are in the game but are neither on their NHL team nor on its farm team (AHL), for example free agents, and puts them on the farm team, because the game's NHL roster has no free spot for them. It also fixes the "owner" NHL club shown for players already on a farm team. You see a preview first.</div>
         <button id="parkPrev" title="Preview moving NHL-owned players who are not on an NHL roster down to their farm team">Send leftover NHL players to their farm team (preview)</button></div>
@@ -255,7 +260,7 @@
   </div>
 </main>
 <main id="teamsMain">
-  <section class="panel"><div id="leagueBar"><label class="hl" title="Which league to list. The NHL keeps the full editor; the other leagues are list-only, except the ones whose lines can be edited (AHL, ECHL, CHL and the European leagues).">League <select id="league"></select></label><button id="lcBtn" class="primary" style="margin-left:auto" title="Check the lines of every team of the selected league: a missing goalie on the lines, too few or too many dressed players, players on lines who left the team, the same player in two or more line slots, empty roster rows. Leagues without roster rules get an info-only report (no auto-repair).">Check all lines</button></div><div id="lcOut" style="display:none"></div><div id="tcmpTray" class="filters" style="display:none" title="Side-by-side comparison of 2 to 4 teams of the selected league: add teams with the Compare button on their page, then press Compare."><span class="flabel" title="Side-by-side comparison of 2 to 4 teams (stays inside the selected league)">Compare</span><span id="tcmpChips" style="display:flex;gap:6px;flex-wrap:wrap"></span><button id="tcmpGo" disabled>Compare (0)</button><button id="tcmpClear" title="Remove all teams from the compare tray">Clear</button></div><div id="teamList"><div class="hint">Load a roster to begin.</div></div><div class="hint">Dressed = skaters / goalies in the game lineup (should be 18 / 2).</div></section>
+  <section class="panel"><div id="leagueBar"><label class="hl" title="Which league to list. The NHL keeps the full editor; the other leagues are list-only, except the ones whose lines can be edited (AHL, ECHL, CHL and the European leagues).">League <select id="league"></select></label></div><div id="tcmpTray" class="filters" style="display:none" title="Side-by-side comparison of 2 to 4 teams of the selected league: add teams with the Compare button on their page, then press Compare."><span class="flabel" title="Side-by-side comparison of 2 to 4 teams (stays inside the selected league)">Compare</span><span id="tcmpChips" style="display:flex;gap:6px;flex-wrap:wrap"></span><button id="tcmpGo" disabled>Compare (0)</button><button id="tcmpClear" title="Remove all teams from the compare tray">Clear</button></div><div id="teamList"><div class="hint">Load a roster to begin.</div></div><div class="hint">Dressed = skaters / goalies in the game lineup (should be 18 / 2).</div></section>
   <section class="panel" id="teamDetail"><div class="hint">Select a team.</div></section>
 </main>
 <div class="log" id="log"></div>

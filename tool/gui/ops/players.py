@@ -148,15 +148,33 @@ def release(m, i):
     return f'{_label(m, i)} is now a free agent. {_label(m, x)} (a spare free agent, {m.summary(x).get("pos")} {m.summary(x).get("ovr")}) took the roster row.'
 
 def autofix(m, tri=None):
-    """Re-deal the default lines (dressed 18 skaters + 2 goalies) on one team, or on every team the Teams view flags."""
-    if tri: tris = [tri]
-    else: tris = [t['team'] for t in m.teams() if not t['ok']]
-    done, failed = [], []
-    for t in tris:
+    """Re-deal the default lines on one team or on every team with line/roster issues."""
+    if tri:
+        done, failed = [], []
         try:
-            ls = lines_state(m, t)['default']; set_lines(m, t, ls['F'], ls['D'], ls['G']); done.append(t)
-        except Exception as e: failed.append(f'{t}: {e}')
-    return {'fixed': done, 'failed': failed, 'message': (f'Lines re-dealt on {", ".join(done)}.' if done else 'Nothing to fix.') + (' Could not fix: ' + '; '.join(failed) if failed else '')}
+            ls = lines_state(m, tri)['default']
+            set_lines(m, tri, ls['F'], ls['D'], ls['G'])
+            done.append(tri)
+        except Exception as e:
+            failed.append(f'{tri}: {e}')
+        return {'fixed': done, 'failed': failed,
+                'message': (f'Lines re-dealt on {", ".join(done)}.' if done else 'Nothing to fix.') +
+                           (' Could not fix: ' + '; '.join(failed) if failed else '')}
+    from .linescheck import lines_repair_all
+    r = lines_repair_all(m, 'nhl')
+    done = list(r.get('fixed', []))
+    failed = list(r.get('failed', []))
+    for t in m.teams():
+        if not t['ok'] and t['team'] not in done:
+            try:
+                ls = lines_state(m, t['team'])['default']
+                set_lines(m, t['team'], ls['F'], ls['D'], ls['G'])
+                done.append(t['team'])
+            except Exception as e:
+                failed.append(f"{t['team']}: {e}")
+    return {'fixed': done, 'failed': failed,
+            'message': (f'Lines re-dealt on {", ".join(done)}.' if done else 'Nothing to fix.') +
+                       (' Could not fix: ' + '; '.join(failed) if failed else '')}
 
 def _park_text(l):
     """plain-English version of one line printed by roster_review.run"""
