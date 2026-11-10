@@ -135,6 +135,14 @@ def test_the_game_name_bridge_maps_the_source_club_to_the_in_game_club():
     assert cs.changes == [] and cs.unmatched == []
 
 
+def test_the_game_name_bridge_maps_hamilton_file_to_bridgeport_game():
+    m = fresh()
+    m.club_name = lambda t: 'Bridgeport' if t == 37 else 'Club%03d' % t
+    teams = [base.SrcTeam(name='Hamilton', slug='Hamilton', roster=_players(m, 44, 66))]
+    cs = ahl_sync.changeset(m, teams)                     # file says Hamilton, the game says Bridgeport
+    assert cs.changes == [] and cs.unmatched == []
+
+
 def test_a_player_listed_on_two_teams_keeps_the_first_listing():
     m = fresh()
     # 44 (Club037) appears in Club037's section and again in Club001's (mid-season trade in the file)

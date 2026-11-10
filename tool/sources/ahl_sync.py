@@ -49,11 +49,18 @@ _TEAM_NUMBERS = range(0, 256)
 def _team0_of(m, src_name):
     """The team0 index of the in-game club a source section names, or None when
     no club in the save carries that (GAME_NAME-bridged) name."""
-    want = norm(GAME_NAME.get(src_name, src_name))
+    want = norm(src_name)
     for t0 in _TEAM_NUMBERS:
         n = m.club_name(t0 + 1)
         if n and norm(n) == want:
             return t0
+    alt = GAME_NAME.get(src_name)
+    if alt:
+        want_alt = norm(alt)
+        for t0 in _TEAM_NUMBERS:
+            n = m.club_name(t0 + 1)
+            if n and norm(n) == want_alt:
+                return t0
     return None
 
 
