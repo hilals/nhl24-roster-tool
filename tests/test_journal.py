@@ -217,6 +217,16 @@ def test_pending_api_without_roster(srv):
     assert code == 400 and 'no roster loaded' in e['error']
 
 
+def test_load_api_rejects_empty_slot(srv):
+    code, e = req(srv, '/api/load', {'slot': ''})
+    assert code == 400
+    assert 'No roster slot selected' in e['error']
+
+    code, e2 = req(srv, '/api/load', {})
+    assert code == 400
+    assert 'No roster slot selected' in e2['error']
+
+
 def test_journal_routes_plumbing(srv):
     servermod.STATE['m'] = None
     code, j = req(srv, '/api/pending')

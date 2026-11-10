@@ -303,7 +303,10 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/load':
                     if STATE['m'] and STATE['m'].edited and not b.get('force'):
                         return self.send(409, {'error': 'There are unsaved edits. Save or discard them first.'})
-                    STATE['m'] = model.Model(b['slot']); return self.send(200, status())
+                    slot = b.get('slot')
+                    if not slot:
+                        return self.send(400, {'error': 'No roster slot selected. Please choose a roster from the dropdown.'})
+                    STATE['m'] = model.Model(slot); return self.send(200, status())
                 if u.path == '/api/copy':
                     m = STATE['m']
                     if m and b['target'] == m.slot and m.edited: return self.send(409, {'error': 'The target is the roster you have open with unsaved edits. Save or discard them first.'})
