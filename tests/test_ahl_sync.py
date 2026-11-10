@@ -310,3 +310,61 @@ def test_ahl_apply_creates_a_missing_player_with_policy_ratings(real_save, monke
         assert (s['ovr'], s['role'], s['pot']) == (62, 5, 'MED')   # LW age 26: 62 + 0; bottom role; MED
     finally:
         model.SAVES = orig
+
+
+def test_team0_of_prioritizes_target_league_for_shared_city_names():
+    """Five pairs of NHL and AHL clubs share identical city/club names:
+    Colorado (8/44), Calgary (5/61), Chicago (7/42), San Jose (26/59), Toronto (28/64).
+    _team0_of must prioritize the active league so AHL sync never targets NHL clubs."""
+    class DummyModel:
+        def club_name(self, t):
+            names = {
+                8: 'Colorado', 44: 'Colorado',
+                5: 'Calgary', 61: 'Calgary',
+                7: 'Chicago', 42: 'Chicago',
+                26: 'San Jose', 59: 'San Jose',
+                28: 'Toronto', 64: 'Toronto',
+            }
+            return names.get(t, '')
+
+    m = DummyModel()
+    # For AHL, should resolve to AHL teams (37..68 -> team0 36..67)
+    assert ahl_sync._team0_of(m, 'Colorado', league='ahl') == 43
+    assert ahl_sync._team0_of(m, 'Calgary', league='ahl') == 60
+    assert ahl_sync._team0_of(m, 'Chicago', league='ahl') == 41
+    assert ahl_sync._team0_of(m, 'San Jose', league='ahl') == 58
+    assert ahl_sync._team0_of(m, 'Toronto', league='ahl') == 63
+
+    # For NHL, should resolve to NHL teams (1..32 -> team0 0..31)
+    assert ahl_sync._team0_of(m, 'Colorado', league='nhl') == 7
+    assert ahl_sync._team0_of(m, 'Calgary', league='nhl') == 4
+    assert ahl_sync._team0_of(m, 'Chicago', league='nhl') == 6
+    assert ahl_sync._team0_of(m, 'San Jose', league='nhl') == 25
+    assert ahl_sync._team0_of(m, 'Toronto', league='nhl') == 27
+
+
+def test_plan_does_not_release_nhl_players_when_city_name_collides():
+    """When syncing AHL rosters, an AHL club named 'Colorado' must only cover team 44
+    (Colorado Eagles) and must never touch team 8 (Colorado Avalanche) or release
+    Avalanche players (like Cale Makar) to the free agents."""
+    m = fresh()
+    # Team 1 (Club001) in fresh() is team0 0. Let's rename team 1 to Colorado (representing Avalanche)
+    # and team 37 (Club037, team0 36) to Colorado (representing Eagles).
+    m.club_name = lambda t: 'Colorado' if t in (1, 37) else 'Club%03d' % t
+
+    # In fresh(), players 0..21 are on team 1, players 44..65 are on team 37.
+    # Name player 0 "Cale Makar" on team 1, and player 44 "Taylor Makar" on team 37.
+    m.names[0] = ('Cale', 'Makar')
+    m.names[44] = ('Taylor', 'Makar')
+
+    # AHL source lists 'Colorado' with 'Taylor Makar' only
+    src_teams = [base.SrcTeam(name='Colorado', slug='Colorado', roster=[_sp('Taylor Makar', 'RW')])]
+
+    p = ahl_sync.plan(m, src_teams, league='ahl')
+    # Covered team should be team0 36 (team 37 = AHL), NOT team0 0 (team 1 = NHL)
+    assert 36 in p['covered']
+    assert 0 not in p['covered']
+
+    # Cale Makar (id 0 on team 1) must NOT be moved to free agents
+    cale_moves = [mv for mv in p['moves'] if mv['id'] == 0]
+    assert cale_moves == [], "Cale Makar on NHL team was wrongly marked for move/release!"
