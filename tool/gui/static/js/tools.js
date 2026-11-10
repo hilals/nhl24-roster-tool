@@ -180,13 +180,15 @@ function ahlDraw(r,extra){
   if(!r.ok){$('#ahlOut').innerHTML=(extra||'')+'<div class="issues">'+esc(r.error||'No data')+'</div>';return}
   const K={move:'Move',add:'Create',note:'Note'};
   const rows=r.changes.map(c=>`<tr><td>${K[c.kind]||esc(c.kind)}</td><td><b>${esc(c.player||'')}</b></td><td>${esc(c.detail||'')}</td></tr>`).join('')
-    ||'<tr><td colspan="3" class="hint">The open roster already matches the file - nothing to do.</td></tr>';
-  const un=r.unmatched.length?`<details open style="margin-top:8px"><summary>${r.unmatched.length} player(s) need your eye</summary>
-    <table class="tbl"><tr><th>Team</th><th>Player</th><th>Why</th></tr>`+
-    r.unmatched.map(u=>`<tr><td>${esc(u.team)}</td><td>${esc(u.name)} ${esc(u.pos||'')}</td><td class="hint">${esc(u.detail||'')}</td></tr>`).join('')+`</table></details>`:'';
-  $('#ahlOut').innerHTML=(extra||'')+`<div class="rcsum">${r.changes.length} change(s) from the file of ${esc(r.as_of||'?')}</div>
-    <table class="tbl"><tr><th>Change</th><th>Player</th><th>Detail</th></tr>${rows}</table>${un}
-    <div class="bar"><button class="primary" id="ahlApply" title="Apply the changes to the open roster (one undoable operation; not saved to the file until you press Save)" ${r.changes.length?'':'disabled'}>Apply to open roster</button></div>`;
+    ||'<tr><td colspan="3" class="hint">The open roster already matches the file — nothing to do.</td></tr>';
+  const un=r.unmatched.length?`<details style="margin-top:12px"><summary style="cursor:pointer"><b>${r.unmatched.length} player(s) need your eye (click to expand)</b></summary>
+    <div class="rcwrap" style="max-height:220px;margin-top:6px">
+      <table class="tbl"><thead><tr><th>Team</th><th>Player</th><th>Why</th></tr></thead>
+      <tbody>`+r.unmatched.map(u=>`<tr><td>${esc(u.team)}</td><td>${esc(u.name)} ${esc(u.pos||'')}</td><td class="hint">${esc(u.detail||'')}</td></tr>`).join('')+`</tbody></table></div></details>`:'';
+  const changeTable=`<div class="rcsum" style="margin-top:10px"><b>${r.changes.length} change(s)</b> from the file of ${esc(r.as_of||'?')}</div>
+    <div class="rcwrap" style="max-height:320px"><table class="tbl"><thead><tr><th>Change</th><th>Player</th><th>Detail</th></tr></thead><tbody>${rows}</tbody></table></div>${un}
+    <div class="bar" style="margin-top:12px"><button class="primary" id="ahlApply" title="Apply the changes to the open roster (one undoable operation; not saved to the file until you press Save)" ${r.changes.length?'':'disabled'}>Apply to open roster</button></div>`;
+  $('#ahlOut').innerHTML=(extra||'')+changeTable;
   $('#ahlApply').addEventListener('click',async()=>{
     if(!confirm('Apply the AHL roster changes to the open roster?\n\nPlayers the file does not list on a club become free agents, and players it lists that are missing are created with policy ratings. Existing players\' ratings are never touched. One Undo takes it all back; nothing is written to disk until you save.'))return;
     const btn=$('#ahlApply');
@@ -206,7 +208,13 @@ function ahlDraw(r,extra){
       setStatus(a);
       say(a.applied+' change(s) applied (not saved yet).'+(a.failed.length?' '+a.failed.length+' could not be done.':''),a.failed.length?'warn':'ok');
       refresh();
-      ahlDraw(await api('/api/ahlsync'),(a.failed.length?'<div class="issues">'+a.failed.map(esc).join('<br>')+'</div>':'')+'<div class="rcok">'+a.applied+' change(s) applied to the open roster. Review them, then save.</div>');
+      const okHtml=`<div class="rcok"><b>${a.applied} change(s) applied</b> to the open roster. Review them in the Teams / Players tabs, then press Save.</div>`;
+      const failedHtml=a.failed.length?`<details style="margin:10px 0"><summary style="cursor:pointer;color:var(--warn)"><b>⚠️ ${a.failed.length} move(s) were skipped (click to view details)</b></summary>
+        <div class="issues" style="max-height:200px;overflow-y:auto;margin:6px 0;line-height:1.6">
+          <div style="margin-bottom:6px;font-size:12px"><b>Why:</b> These players hold roster rows on multiple teams in the game (such as national, classic, or tournament teams). The tool safely leaves them alone to avoid breaking multi-team lineups.</div>
+          ${a.failed.map(esc).join('<br>')}
+        </div></details>`:'';
+      ahlDraw(await api('/api/ahlsync'),okHtml+failedHtml);
     }catch(e){
       if(prog)prog.remove();
       btn.textContent='Apply to open roster';
