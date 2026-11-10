@@ -6,7 +6,7 @@ pending / undo / redo / revert routes against a real Journal on the synthetic
 DB, over a throwaway HTTP server on 127.0.0.1:0. Part 3 is the issue's
 acceptance test (N random edits, a lines op and a trade, undo all, database
 bytes equal the original) and only runs when NHL24_TEST_SAVE points at a test
-slot - the conftest fixture refuses the Main slot RosterCustom4 and hands out
+slot - the conftest fixture refuses the Main slot RosterCustom5 and hands out
 an in-memory copy.
 """
 import json

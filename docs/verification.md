@@ -2,7 +2,7 @@
 
 Every release that can change a saved roster (a save write) must be checked in
 the real NHL 24 emulator before it is trusted. Run this checklist on a
-**test slot — RC5 or RC6, never the Main slot (RC4)** — and record the result
+**test slot — RC6, never the Main slot (RC5)** — and record the result
 in the [results log](#results-log) below. If an item fails, file a bug with the
 slot, the tool commit and the game build and what you saw, and keep the item
 open in the log until a later run proves it fixed.
@@ -13,7 +13,7 @@ come from the GUI_PLAN status log (2026-10-20 AHL / roster-review work).
 
 ## How to run
 
-1. Pick a test slot (RC5 or RC6) and make sure it is disposable: **back it up
+1. Pick a test slot (RC6) and make sure it is disposable: **back it up
    first** (the tool backs up automatically before every save; the emulator
    also writes to the save when you play).
 2. Apply the release's changes to that slot with the tool (`run_gui.bat`) and
@@ -94,7 +94,7 @@ applicable this run, blank = not yet checked.
 
 | Date | Tool commit | Game build | Slot | Roster loads | New player + portrait | Lines (NHL/AHL/other) | Moves persist | X-Factor | Notes |
 |------|-------------|------------|------|:------------:|:---------------------:|:---------------------:|:-------------:|:--------:|-------|
-| _run 1_ | _`<short>`_ | _`<ver>`_ | RC5/6 | | | | | | |
+| _run 1_ | _`<short>`_ | _`<ver>`_ | RC6 | | | | | | |
 
 <!-- Add a row per run. Keep the known open items above open until a run clears
-     them. Never run this checklist against RC4 (Main). -->
+     them. Never run this checklist against RC5 (Main) or RC4 (old main). -->

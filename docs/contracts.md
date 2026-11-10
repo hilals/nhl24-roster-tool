@@ -30,7 +30,7 @@ and use the game's own "no contract" population as the baseline.
   map). The slots all carry the *same* in-game contract state (the user has played
   all of them), so the diff method could not produce a natural before/after change.
   Finishing the decode **requires the in-game verification protocol** below (Open
-  questions), which is designed to be done in one sitting on RC5 or RC6.
+  questions), which is designed to be done in one sitting on RC6.
 
 ## Method
 
@@ -158,10 +158,10 @@ status enum, but the categories are unconfirmed.
   so season-dependent fields (e.g. "expires this season") cannot be interpreted from
   the save alone.
 
-## Open questions → in-game verification protocol (for the maintainer, on RC5 or RC6)
+## Open questions → in-game verification protocol (for the maintainer, on RC6)
 
 One sitting is enough. Use `python scripts/dump_contract_fields.py <slot folder>
-"<player name>"` (read-only, refuses RC4) to capture the "before" values, make the
+"<player name>"` (read-only, refuses RC5) to capture the "before" values, make the
 in-game change, let the game write the save, then re-dump and diff.
 
 - **Q1 — salary field + unit (unblocks the #28 read display).** Pick one player the

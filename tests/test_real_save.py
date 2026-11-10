@@ -1,7 +1,7 @@
 """Save-dependent tests (plan item 01).
 
-These only run when NHL24_TEST_SAVE points at a TEST slot (RosterCustom5 /
-RosterCustom6 - the real_save fixture refuses the Main slot RosterCustom4).
+These only run when NHL24_TEST_SAVE points at a TEST slot (RosterCustom6 -
+the real_save fixture refuses the Main slot RosterCustom5).
 The fixture copies the slot into tmp_path, and everything here works on that
 copy IN MEMORY ONLY: Roster.__init__ reads the files and rostermod.DB edits
 the in-memory bytearray, but no Roster.save() is ever called, so nothing is

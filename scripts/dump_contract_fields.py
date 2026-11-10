@@ -9,7 +9,7 @@ Usage:
   python scripts/dump_contract_fields.py <TEST slot folder> --created
       every created/generated player (wBIz >= 56000)
 
-Safety: refuses the Main slot (RosterCustom4); copies the slot to a temp folder
+Safety: refuses the Main slot (RosterCustom5); copies the slot to a temp folder
 and only reads the copy; never calls save(). Output is field tags + numeric
 values only (plus the names given on the command line), so it is safe to paste
 into docs. No ratings, no EA data.
@@ -112,8 +112,8 @@ def main():
     if not args:
         sys.exit(__doc__)
     slot = os.path.realpath(args[0])
-    if 'rostercustom4' in slot.lower():
-        sys.exit('Refusing to open the Main slot (RosterCustom4).')
+    if 'rostercustom5' in slot.lower():
+        sys.exit('Refusing to open the Main slot (RosterCustom5).')
     missing = [f for f in ('DATA', 'INDEX', 'NAME') if not os.path.isfile(os.path.join(slot, f))]
     if missing:
         sys.exit(f'not a save slot folder (missing {", ".join(missing)}): {slot}')

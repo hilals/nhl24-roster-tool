@@ -165,7 +165,7 @@ NHL roster in disguise.
 
 **In-game verification.** The existing checklist (`docs/verification.md`) already covers
 "new player appears with placeholder portrait, name/number/position correct" and roster
-load. The policy adds one spot-check step to the release run (on RC5/RC6, never RC4):
+load. The policy adds one spot-check step to the release run (on RC6, never RC5):
 
 1. Open the in-game player cards of 2–3 **created** players (one NHL, one AHL): the
    displayed overall should be the policy target (the game shows the stored overall;
