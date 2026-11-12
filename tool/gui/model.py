@@ -766,7 +766,13 @@ def trash_backups(names):
     paths = []
     for n in names:
         n = os.path.basename(str(n))
+        # '', '.', '..' (what '../../..' reduces to) would resolve to the backups folder itself or its
+        # parent, so the whole RosterBackups folder could be trashed; only a real child folder is a backup
+        if n in ('', '.', '..'):
+            raise ValueError('not a backup folder name: %r' % n)
         d = os.path.join(BACKUPS, n)
+        if os.path.dirname(os.path.realpath(d)) != os.path.realpath(BACKUPS):
+            raise ValueError('not a backup folder: ' + n)
         if not os.path.isdir(d):
             raise ValueError('no such backup: ' + n)
         paths.append(d)

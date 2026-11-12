@@ -168,6 +168,22 @@ def test_trash_backups_sends_only_real_folders_inside_backups(model_state, bk_tr
         model.trash_backups(["../saves/RosterCustom4"])
     assert seen == [str(d)]      # nothing extra was ever sent to the trash
 
+def test_trash_backups_refuses_names_that_reduce_to_the_backups_folder_itself(model_state, bk_tree, monkeypatch):
+    # '../../..' reduces to '' by basename; before the fix that resolved to RosterBackups itself and the
+    # whole backups folder was sent to the trash
+    (bk_tree["bks"] / "before_gui_RosterCustom5_20260101_100000").mkdir()
+    model.BACKUPS = str(bk_tree["bks"])
+    seen = []
+    monkeypatch.setattr(model, "_os_trash", lambda paths: seen.extend(paths))
+    for evil in ("", ".", "..", "../../..", "..\\..\\..", "x/..", "/", "\\"):
+        with pytest.raises(ValueError):
+            model.trash_backups([evil])
+    with pytest.raises(ValueError):       # one good name must not smuggle a bad one through
+        model.trash_backups(["before_gui_RosterCustom5_20260101_100000", ""])
+    assert seen == []                     # nothing was sent to the trash at all
+    assert bk_tree["bks"].is_dir()
+
+
 def test_trash_backups_never_deletes_when_the_os_trash_refuses(model_state, bk_tree, monkeypatch):
     d = bk_tree["bks"] / "before_gui_RosterCustom5_20260101_100000"
     d.mkdir()
