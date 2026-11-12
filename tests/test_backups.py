@@ -115,10 +115,10 @@ def test_backups_without_a_known_slot_are_never_auto_old(model_state, bk_tree):
 
 # ---- main_slot / backup_keep -----------------------------------------------
 
-def test_main_slot_points_at_rc5_when_it_exists(model_state, bk_tree):
+def test_main_slot_points_at_rc4_when_it_exists(model_state, bk_tree):
     model.SAVES = str(bk_tree["saves"])
-    assert model.main_slot() == "RosterCustom5"
-    os.remove(str(bk_tree["saves"] / "RosterCustom5" / "DATA"))
+    assert model.main_slot() == "RosterCustom4"
+    os.remove(str(bk_tree["saves"] / "RosterCustom4" / "DATA"))
     assert model.main_slot() is None
     model.SAVES = ""
     assert model.main_slot() is None
@@ -167,6 +167,22 @@ def test_trash_backups_sends_only_real_folders_inside_backups(model_state, bk_tr
     with pytest.raises(ValueError):
         model.trash_backups(["../saves/RosterCustom4"])
     assert seen == [str(d)]      # nothing extra was ever sent to the trash
+
+def test_trash_backups_refuses_names_that_reduce_to_the_backups_folder_itself(model_state, bk_tree, monkeypatch):
+    # '../../..' reduces to '' by basename; before the fix that resolved to RosterBackups itself and the
+    # whole backups folder was sent to the trash
+    (bk_tree["bks"] / "before_gui_RosterCustom5_20260101_100000").mkdir()
+    model.BACKUPS = str(bk_tree["bks"])
+    seen = []
+    monkeypatch.setattr(model, "_os_trash", lambda paths: seen.extend(paths))
+    for evil in ("", ".", "..", "../../..", "..\\..\\..", "x/..", "/", "\\"):
+        with pytest.raises(ValueError):
+            model.trash_backups([evil])
+    with pytest.raises(ValueError):       # one good name must not smuggle a bad one through
+        model.trash_backups(["before_gui_RosterCustom5_20260101_100000", ""])
+    assert seen == []                     # nothing was sent to the trash at all
+    assert bk_tree["bks"].is_dir()
+
 
 def test_trash_backups_never_deletes_when_the_os_trash_refuses(model_state, bk_tree, monkeypatch):
     d = bk_tree["bks"] / "before_gui_RosterCustom5_20260101_100000"
@@ -221,9 +237,9 @@ def test_meta_reports_main_slot_and_backup_keep(api):
     call, server_mod, tree = api
     st, body = call("GET", "/api/meta")
     assert st == 200
-    assert body["main_slot"] == "RosterCustom5"
+    assert body["main_slot"] == "RosterCustom4"
     assert body["backup_keep"] == model.DEFAULT_BACKUP_KEEP
-    os.remove(str(tree["saves"] / "RosterCustom5" / "DATA"))
+    os.remove(str(tree["saves"] / "RosterCustom4" / "DATA"))
     st, body = call("GET", "/api/meta")
     assert st == 200 and body["main_slot"] is None
 
@@ -267,15 +283,15 @@ def test_copy_into_the_main_slot_needs_explicit_confirm(api, monkeypatch):
                         lambda source, target: calls.append((source, target)) or
                         {"target": target, "saved_label": "X", "backup": None, "crc_bad": [], "placeholders": 0})
     # without confirm_main the request is refused before any copy happens
-    st, body = call("POST", "/api/copy", {"source": "RosterCustom4", "target": "RosterCustom5"})
+    st, body = call("POST", "/api/copy", {"source": "RosterCustom5", "target": "RosterCustom4"})
     assert st == 409 and "main roster" in body["error"]
     assert calls == []
     # with it, the copy goes ahead
-    st, body = call("POST", "/api/copy", {"source": "RosterCustom4", "target": "RosterCustom5", "confirm_main": True})
-    assert st == 200 and calls == [("RosterCustom4", "RosterCustom5")]
+    st, body = call("POST", "/api/copy", {"source": "RosterCustom5", "target": "RosterCustom4", "confirm_main": True})
+    assert st == 200 and calls == [("RosterCustom5", "RosterCustom4")]
     # any other writable slot never needs the extra confirmation
-    st, body = call("POST", "/api/copy", {"source": "RosterCustom5", "target": "RosterCustom4"})
-    assert st == 200 and calls[-1] == ("RosterCustom5", "RosterCustom4")
+    st, body = call("POST", "/api/copy", {"source": "RosterCustom4", "target": "RosterCustom5"})
+    assert st == 200 and calls[-1] == ("RosterCustom4", "RosterCustom5")
 
 def test_save_into_the_main_slot_needs_explicit_confirm(api, monkeypatch):
     call, server_mod, tree = api
@@ -288,9 +304,9 @@ def test_save_into_the_main_slot_needs_explicit_confirm(api, monkeypatch):
                     "players_edited": 0, "placeholders": 0}
 
     monkeypatch.setattr(server_mod, "need", lambda: Stub())
-    st, body = call("POST", "/api/save", {"target": "RosterCustom5"})
-    assert st == 409 and "main roster" in body["error"] and saved == []
-    st, body = call("POST", "/api/save", {"target": "RosterCustom5", "confirm_main": True})
-    assert st == 200 and saved == ["RosterCustom5"]
     st, body = call("POST", "/api/save", {"target": "RosterCustom4"})
-    assert st == 200 and saved[-1] == "RosterCustom4"
+    assert st == 409 and "main roster" in body["error"] and saved == []
+    st, body = call("POST", "/api/save", {"target": "RosterCustom4", "confirm_main": True})
+    assert st == 200 and saved == ["RosterCustom4"]
+    st, body = call("POST", "/api/save", {"target": "RosterCustom5"})
+    assert st == 200 and saved[-1] == "RosterCustom5"

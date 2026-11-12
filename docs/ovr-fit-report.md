@@ -2,7 +2,7 @@
 
 Question: can the stored overall (`hFLF`) be reproduced from the player's card attributes with a simple formula of our own?
 This report is aggregate numbers only (no names, no per-player ratings). Reproduce it with
-`python scripts/fit_ovr.py <test slot folder>` (read-only: it refuses RosterCustom5 and works on a temp copy).
+`python scripts/fit_ovr.py <test slot folder>` (read-only: it refuses RosterCustom4 and works on a temp copy).
 
 ## Method
 - Data: test slot RosterCustom5 (RosterCustom6 gives identical NHL numbers). Fit set = players on NHL teams (team number 1-32),

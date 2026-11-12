@@ -6,6 +6,7 @@ and formats them as `data/ahl_rosters.txt` for use by `AhlSource` and `AhlMatche
 import collections
 import json
 import re
+import shutil
 import os
 import sys
 import time
@@ -143,8 +144,14 @@ def fetch_ahl_rosters(output_path=None, opener=None):
             total_players += 1
 
     os.makedirs(os.path.dirname(os.path.abspath(out_file)), exist_ok=True)
-    with open(out_file, 'w', encoding='utf-8', newline='\n') as f:
+    # data/ahl_rosters.txt is a git-ignored file that exists only on this PC (CLAUDE.md: never overwrite it):
+    # keep the previous version as <file>.prev, and write the new one atomically so a failure cannot leave a half file
+    if os.path.isfile(out_file):
+        shutil.copyfile(out_file, out_file + '.prev')
+    tmp = out_file + '.tmp'
+    with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
         f.writelines(lines)
+    os.replace(tmp, out_file)
 
     return {
         'ok': True,

@@ -17,7 +17,7 @@ TITLE_ID = 'CUSA37933'
 LEGACY_WRITABLE = ['RosterCustom4', 'RosterCustom5', 'RosterCustom6']      # the original setup: game "Custom Roster 5/6/7"
 LEGACY_PROTECTED = {'RosterCustom3': 'base roster saved by the game', 'RosterCustom7': 'your trades + lines roster',
                     'RosterCustom8': 'original roster', 'RosterCustom9': 'old test'}
-MAIN_SLOT = 'RosterCustom5'        # the user's main roster (RosterCustom5 since 2026-11-09, before that RosterCustom4); overwriting it always asks twice (issue #30)
+MAIN_SLOT = 'RosterCustom4'        # the user's main roster; overwriting it always asks twice (issue #30)
 SAVES = ''; BACKUPS = ''; PORT_DIR = ''; WRITABLE = []; PROTECTED = {}
 BACKUP_KEEP = 10; DEFAULT_BACKUP_KEEP = 10    # backups per source slot kept before they count as "old" (issue #30)
 PATH_INFO = {'ok': False, 'source': 'none'}
@@ -766,7 +766,13 @@ def trash_backups(names):
     paths = []
     for n in names:
         n = os.path.basename(str(n))
+        # '', '.', '..' (what '../../..' reduces to) would resolve to the backups folder itself or its
+        # parent, so the whole RosterBackups folder could be trashed; only a real child folder is a backup
+        if n in ('', '.', '..'):
+            raise ValueError('not a backup folder name: %r' % n)
         d = os.path.join(BACKUPS, n)
+        if os.path.dirname(os.path.realpath(d)) != os.path.realpath(BACKUPS):
+            raise ValueError('not a backup folder: ' + n)
         if not os.path.isdir(d):
             raise ValueError('no such backup: ' + n)
         paths.append(d)

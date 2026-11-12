@@ -110,6 +110,29 @@ def test_fetch_ahl_rosters_mocked(tmp_path):
     assert 'Seth Griffith|RW|1993-01-04' in content
 
 
+def test_fetch_keeps_the_previous_file_as_prev(tmp_path):
+    target = tmp_path / 'ahl_rosters.txt'
+    target.write_text('# my local file\n== Old\nSomebody|C|2001-01-01\n', encoding='utf-8')
+    fetch_ahl.fetch_ahl_rosters(output_path=str(target), opener=mock_opener)
+    prev = tmp_path / 'ahl_rosters.txt.prev'
+    assert prev.read_text(encoding='utf-8') == '# my local file\n== Old\nSomebody|C|2001-01-01\n'
+    assert 'Chase Wouters|C|2000-02-08' in target.read_text(encoding='utf-8')
+    assert not (tmp_path / 'ahl_rosters.txt.tmp').exists()
+
+
+def test_failed_fetch_leaves_the_existing_file_untouched(tmp_path):
+    target = tmp_path / 'ahl_rosters.txt'
+    target.write_text('# my local file\n', encoding='utf-8')
+
+    def broken_opener(req, timeout=15):
+        raise OSError('network down')
+
+    with pytest.raises(OSError):
+        fetch_ahl.fetch_ahl_rosters(output_path=str(target), opener=broken_opener)
+    assert target.read_text(encoding='utf-8') == '# my local file\n'
+    assert not (tmp_path / 'ahl_rosters.txt.prev').exists()
+
+
 import threading
 from http.server import ThreadingHTTPServer
 import server as servermod

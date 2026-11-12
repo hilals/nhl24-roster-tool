@@ -18,7 +18,7 @@ not assumed.
 ## Method
 
 - `python scripts/dump_lines_readability.py <slot folder> [--teams] [--json out.json]`
-  (see script for the JSON schema). It refuses any path containing `RosterCustom5`,
+  (see script for the JSON schema). It refuses any path containing `RosterCustom4`,
   copies the slot to a temp folder, and deletes the copy on exit.
 - A team **reads as lines** when the unmodified `tool/lineup.py` reader (`read_lines`)
   returns an assignment: every EVF/EVD/G slot column (12 EVF + 6 EVD + 2 G = 20 slots)
@@ -381,9 +381,9 @@ or any full-league scan will hang.
    still raise'), so a real write would also change their special-team roles.
 4. Fix `roster_row` `w==0` handling (per #11) before any full-league line check.
 
-### In-game verification checklist (Hilal, on a test slot — never RC5)
+### In-game verification checklist (Hilal, on a test slot — never RC4)
 
-1. On a test slot (RC6, backup first via the normal write path), write new
+1. On a test slot (RC5 or RC6, backup first via the normal write path), write new
    lines for **n=279 Edmonton** (classic) and **n=329 Norway** (national) using the
    readable lines the reader returns (or any valid re-deal of them).
 2. Load the slot in game and check:
@@ -402,8 +402,9 @@ or any full-league scan will hang.
 ## Reproducing
 
 ```
+python scripts/dump_lines_readability.py "<...\savedata\CUSA37933>\RosterCustom5" --teams --json out.json
 python scripts/dump_lines_readability.py "<...\savedata\CUSA37933>\RosterCustom6" --teams --json out.json
 ```
 
-(Any slot folder works; `RosterCustom5` (the Main slot) is refused. This doc contains aggregate
+(Any slot folder works; `RosterCustom4` is refused. This doc contains aggregate
 counts and team names only — no player names or ratings, per DATA_POLICY.md.)
