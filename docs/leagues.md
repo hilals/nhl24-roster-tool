@@ -1,7 +1,7 @@
 # League / team-number map (verified from a save)
 
 Plan item 06, GitHub issue #6. Measured 2026-11-05 from **read-only copies of test slots RC5 and RC6**
-(`scripts/dump_leagues.py`, which refuses RosterCustom5 and never calls `save()`).
+(`scripts/dump_leagues.py`, which refuses RosterCustom4 and never calls `save()`).
 Team names and aggregate counts only — no player names or ratings (DATA_POLICY.md).
 
 **RC5 vs RC6:** the league/team structure is **identical** in both slots — same 577 `kOtt` records,

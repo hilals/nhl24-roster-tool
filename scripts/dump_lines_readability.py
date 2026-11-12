@@ -1,11 +1,11 @@
 """Read-only lines-readability spike: how many teams outside the NHL read as valid lines.
 
 Usage:
-    python scripts/dump_lines_readability.py <path to a TEST slot folder, e.g. ...\\RosterCustom6>
+    python scripts/dump_lines_readability.py <path to a TEST slot folder, e.g. ...\\RosterCustom5>
         [--teams]        per-team detail for every unreadable team
         [--json OUT]     machine-readable per-league aggregates (for the RC5/RC6 cross-check)
 
-Safety: refuses the Main slot (RosterCustom5); copies the slot to a temp folder and
+Safety: refuses the Main slot (RosterCustom4); copies the slot to a temp folder and
 only reads the copy; never calls save(). The round-trip dry run re-deals each
 team's lines in memory on the COPY only - the slot on disk is never written.
 Output is team names, slot tags and aggregate counts only (no player names, no
@@ -646,8 +646,8 @@ def main():
         sys.exit(__doc__)
     t_start = time.perf_counter()
     slot = os.path.realpath(args[0])
-    if 'rostercustom5' in slot.lower():
-        sys.exit('Refusing to open the Main slot (RosterCustom5).')
+    if 'rostercustom4' in slot.lower():
+        sys.exit('Refusing to open the Main slot (RosterCustom4).')
     missing = [f for f in ('DATA', 'INDEX', 'NAME') if not os.path.isfile(os.path.join(slot, f))]
     if missing:
         sys.exit('not a save slot folder (missing %s): %s' % (', '.join(missing), slot))

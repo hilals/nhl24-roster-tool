@@ -1,8 +1,8 @@
 """Read-only fit report: how well does a linear formula on the card attributes reproduce the stored overall?
 
-Usage: python scripts/fit_ovr.py <path to a TEST slot folder, e.g. ...\\RosterCustom6> [--json out.json]
+Usage: python scripts/fit_ovr.py <path to a TEST slot folder, e.g. ...\\RosterCustom5> [--json out.json]
 
-Safety: refuses the Main slot (RosterCustom5); copies the slot to a temp folder and only reads the copy; never calls save.
+Safety: refuses the Main slot (RosterCustom4); copies the slot to a temp folder and only reads the copy; never calls save.
 Output is aggregate numbers only (no names, no per-player ratings), so it is safe to paste into docs.
 """
 import os, sys, shutil, tempfile, json
@@ -108,7 +108,7 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     if not args: sys.exit(__doc__)
     slot = os.path.realpath(args[0])
-    if 'rostercustom5' in slot.lower(): sys.exit('Refusing to open the Main slot (RosterCustom5).')
+    if 'rostercustom4' in slot.lower(): sys.exit('Refusing to open the Main slot (RosterCustom4).')
     rows = load_rows(slot)
     res = report(rows)
     print(json.dumps(res, indent=1))

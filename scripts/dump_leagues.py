@@ -1,8 +1,8 @@
 """Read-only league dump: which dXSB team numbers belong to which league.
 
-Usage: python scripts/dump_leagues.py <path to a TEST slot folder, e.g. ...\\RosterCustom6> [--json out.json]
+Usage: python scripts/dump_leagues.py <path to a TEST slot folder, e.g. ...\\RosterCustom5> [--json out.json]
 
-Safety: refuses the Main slot (RosterCustom5); copies the slot to a temp folder
+Safety: refuses the Main slot (RosterCustom4); copies the slot to a temp folder
 and only reads the copy; never calls save(). Output is team names + aggregate
 counts only (no player names, no ratings), so it is safe to paste into docs.
 
@@ -184,8 +184,8 @@ def main():
     if not args:
         sys.exit(__doc__)
     slot = os.path.realpath(args[0])
-    if 'rostercustom5' in slot.lower():
-        sys.exit('Refusing to open the Main slot (RosterCustom5).')
+    if 'rostercustom4' in slot.lower():
+        sys.exit('Refusing to open the Main slot (RosterCustom4).')
     missing = [f for f in ('DATA', 'INDEX', 'NAME') if not os.path.isfile(os.path.join(slot, f))]
     if missing:
         sys.exit(f'not a save slot folder (missing {", ".join(missing)}): {slot}')

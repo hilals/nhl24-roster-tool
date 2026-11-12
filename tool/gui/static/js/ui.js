@@ -25,7 +25,7 @@ function setStatus(s){
 function fillMeta(){
   const sl=META.slots;
   $('#src').innerHTML=sl.map(s=>`<option value="${s.slot}">${esc(s.label)}${s.note?' — '+esc(s.note)+' (read-only)':''}</option>`).join('');
-  const defSlot=(META.main_slot&&sl.some(s=>s.slot==META.main_slot))?META.main_slot:(sl[0]?sl[0].slot:'');
+  const defSlot=sl.some(s=>s.slot=='RosterCustom4')?'RosterCustom4':(sl[0]?sl[0].slot:'');
   $('#src').value=defSlot;
   $('#src').onchange=()=>{syncSaveTo($('#src').value)};
   $('#target').innerHTML=sl.filter(s=>s.writable).map(s=>`<option value="${s.slot}">${esc(s.label)}</option>`).join('');
