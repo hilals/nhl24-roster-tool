@@ -170,6 +170,18 @@ docs-only and changes no data/app files).
   `XFactorsPlayersInfo` local-storage table inside the `Data/Gen4b` `.cas` bundles? If so, which
   bundle/file, and is the `.cas` container format already understood anywhere in the tooling? This
   would make the decode reproducible without launching the game.
+  **Answer (2026-11-28): not with what the repo or this PC has; stopped at the container.** A
+  read-only scan of every file under `game/Data` (36 `.cas` data files, 9 `.toc` index files,
+  `initfs_Gen4b`, `chunkmanifest`; 33 GB, 138 s) for the four names (ASCII and UTF-16, with and
+  without spaces) and for `XFactorAbilit*` / `XFactorsPlayersInfo` / `XFactorBoosts` /
+  `XFactorTopFifty` found **zero hits** in any file, so the assets are compressed and/or
+  obfuscated, not plain text. The `.toc` files start with `00 D1 CE 01`, the header of the
+  engine's signed/obfuscated index format. Reading the table would mean decoding that index and
+  decompressing the `.cas` payloads, and nothing in this repo, the emulator source or this PC
+  does either (no decompression library or container tooling found). That is a separate
+  reverse-engineering project, and it would need key or library material taken from the game
+  binary, so it was **not attempted** (AGENTS.md section 5: unknown layout, stop and ask). The
+  in-game recipe above remains the way to finish #16; three card reads suffice.
 - **OQ-2:** is the single `NoTimer` string in `eboot.bin` (`%s State: %s Prev: %s %s NoTimer`) a
   reference to the **No-Timer** X-Factor, or an unrelated state-machine state name? If it is the
   X-Factor, that is a (weak) hint that "No-Timer" exists with a timer-state mechanic; it still does
