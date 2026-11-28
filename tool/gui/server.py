@@ -232,7 +232,7 @@ class H(BaseHTTPRequestHandler):
                 if u.path == '/api/offseason/preview':
                     # Offseason wizard preview (issue #28, plan item 28):
                     # ?step=<wizard step>, plus n= for the age step and
-                    # age= for the retire step (both default to 1 / 35).
+                    # age= for the retire step (both default to 1 / 42).
                     # A preview writes nothing, so no journal entry.
                     step = q.get('step')
                     if step not in ops.OFFSEASON_STEPS:
@@ -248,7 +248,7 @@ class H(BaseHTTPRequestHandler):
                     if step == 'age':
                         r = ops.offseason_age_preview(need(), _num('n', 1))
                     elif step == 'retire':
-                        r = ops.offseason_retire_preview(need(), _num('age', 35))
+                        r = ops.offseason_retire_preview(need(), _num('age', 42))
                     elif step == 'draft':
                         r = ops.offseason_draft_preview(need())
                     elif step == 'assign':
@@ -370,7 +370,7 @@ class H(BaseHTTPRequestHandler):
                     if step == 'age':
                         r = jop(need(), 'offseason', lambda: ops.offseason_age_apply(need(), _num('n', 1)))
                     elif step == 'retire':
-                        r = jop(need(), 'offseason', lambda: ops.offseason_retire_apply(need(), _num('age', 35)))
+                        r = jop(need(), 'offseason', lambda: ops.offseason_retire_apply(need(), _num('age', 42)))
                     elif step == 'draft':
                         r = jop(need(), 'offseason', lambda: ops.offseason_draft_apply(need()))
                     elif step == 'assign':

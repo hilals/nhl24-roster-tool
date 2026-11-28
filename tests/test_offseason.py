@@ -522,3 +522,17 @@ def test_offseason_routes_validate_step_and_numbers(srv):
     assert code == 200 and r['pending'] == 0      # a digit string is accepted
     code, r = req(srv, '/api/offseason/apply', {'step': 'nope'})
     assert code == 400 and 'unknown offseason step' in r['error']
+
+
+def test_retire_default_age_is_42(srv):
+    """The retire step used to default to 35, which would release hundreds of real
+    players across all leagues. Without ?age= it must now start at 42."""
+    servermod.STATE['m'] = None
+    m = fresh()
+    servermod.STATE['m'] = m
+    d = m.d
+    d.player_put(22, 'qFnd', 85)    # born 1985, age 41: stays
+    d.player_put(23, 'qFnd', 84)    # born 1984, age 42: the first one the default catches
+    code, r = req(srv, '/api/offseason/preview?step=retire')
+    assert code == 200 and r['age_min'] == 42, r
+    assert [p['age'] for p in r['players']] == [42], r
