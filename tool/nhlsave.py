@@ -163,15 +163,40 @@ def lz4_pack(data, level=9):
     parts.append(struct.pack('<I', len(data)))
     return b''.join(parts)
 
+def _chunk_spans(chs):
+    """(start, end) of each chunk as write_chunks lays them out in DATA."""
+    p = 0; out = []
+    for i, b in chs:
+        sz = len(b) if i == RAW else 16 + len(b)
+        out.append((p, p + sz)); p += sz
+    return out
+
+def rebuild_extent_index(index, new_chunks):
+    """INDEX for the game-saved layout (any INDEX that is not the fixed 320 bytes; see read_chunks).
+    Each entry is a 32-byte name, an extent count, the total size, then that many 32-byte extents
+    (start, end, 0, 0). The game splits the DB chunk into two extents around its metadata chunks, but
+    write_chunks lays every chunk out in one piece, in entry order. So write one extent per chunk at its
+    new position; this is the same shape as the 320-byte INDEX of tool-written slots. Issue: saving a
+    slot the game had saved failed with 'Bad Request' (reindex only knew the 0x50-stride layout)."""
+    spans = _chunk_spans(new_chunks)
+    out = bytearray(); pos = 0; n = 0
+    while pos + 48 <= len(index):
+        n_ext = struct.unpack_from('<Q', index, pos + 32)[0]
+        if n >= len(spans) or n_ext < 1 or pos + 48 + 32 * n_ext > len(index):
+            raise AssertionError('INDEX does not match the chunks in DATA')
+        start, end = spans[n]
+        tail = index[pos + 48 + 16 : pos + 48 + 32]                # the two unused words of the first extent
+        out += index[pos : pos + 32] + struct.pack('<4Q', 1, end - start, start, end) + tail
+        pos += 48 + 32 * n_ext; n += 1
+    if n != len(spans) or pos != len(index):
+        raise AssertionError('INDEX does not match the chunks in DATA')
+    return bytes(out)
+
 def reindex(index, old_chunks, new_chunks):
     """Rewrite INDEX start/end/size for each entry, following the chunk it pointed at."""
-    def starts(chs):
-        p = 0; out = []
-        for i, b in chs:
-            sz = len(b) if i == RAW else 16 + len(b)
-            out.append((p, p + sz)); p += sz
-        return out
-    olds, news = starts(old_chunks), starts(new_chunks)
+    if len(index) != 320:                                          # same test read_chunks uses for the extent layout
+        return rebuild_extent_index(index, new_chunks)
+    olds, news = _chunk_spans(old_chunks), _chunk_spans(new_chunks)
     b = bytearray(index)
     for k in range(0, len(b) - 0x4f, 0x50):
         flag, size, start, end = struct.unpack_from('<4Q', b, k + 32)
