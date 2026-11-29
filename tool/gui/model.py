@@ -152,14 +152,9 @@ ROLE_D = {0: 'Unknown', 1: 'Franchise', 2: 'Elite', 3: 'Top 4 D', 4: 'Top 6 D', 
 ROLE_G = {1: 'Franchise', 2: 'Elite', 3: 'Starter', 4: 'Fringe Starter', 5: 'Backup'}
 def role_labels(kind, pos):
     return ROLE_G if kind == 'G' else (ROLE_D if pos in ('LD', 'RD') else ROLE_F)
-GK_UNNAMED = {207: 'Goalie ability 207 (one of Butterfly Effect / No-Timer / Extra Padding / Adventurer)',
-              208: 'Goalie ability 208 (one of Butterfly Effect / No-Timer / Extra Padding / Adventurer)',
-              212: 'Goalie ability 212 (one of Butterfly Effect / No-Timer / Extra Padding / Adventurer)',
-              213: 'Goalie ability 213 (one of Butterfly Effect / No-Timer / Extra Padding / Adventurer)'}
-
 def xf_catalog():
     sk = {int(k): v for k, v in eaattr.XF_CODES.items()}
-    gk = {int(k): v for k, v in eaattr.GK_CODES.items()}; gk.update(GK_UNNAMED)
+    gk = {int(k): v for k, v in eaattr.GK_CODES.items()}
     return {'skater': sk, 'goalie': gk}
 
 def pot_tag(v): return 'HIGH' if v == 1 else ('MED' if 2 <= v <= 4 else 'LOW')

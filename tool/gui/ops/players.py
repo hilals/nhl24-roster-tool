@@ -81,7 +81,6 @@ def create_free_agent(m, spec):
 # ---------------- CSV
 def _xf_names():
     sk = {_nk(v): int(k) for k, v in eaattr.XF_CODES.items()}; gk = {_nk(v): int(k) for k, v in eaattr.GK_CODES.items()}
-    for k, v in model.GK_UNNAMED.items(): gk[_nk(v)] = int(k)
     return sk, gk
 
 def export_csv(m):
