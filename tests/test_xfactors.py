@@ -45,9 +45,8 @@ def test_tier_and_applies_vocab():
 
 
 def test_parities_with_model_catalog():
-    """Every code of the in-repo tables (eaattr.XF_CODES + GK_CODES + the GK_UNNAMED
-    placeholders) has an entry with the exact table name and the right applies_to,
-    and the table holds no codes outside them."""
+    """Every code of the in-repo tables (eaattr.XF_CODES + GK_CODES) has an entry with
+    the exact table name and the right applies_to, and the table holds no codes outside them."""
     import model
     cat = model.xf_catalog()
     by_code = {e['code']: e for e in _entries()}

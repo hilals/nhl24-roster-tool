@@ -121,6 +121,23 @@ The four names exist in the repo **only as placeholders** (`data/xfactors.json`,
 comment) — they were established as a *set* earlier, not ordered. There is no offline evidence to
 order them.
 
+## RESOLVED (2026-11-29): in-game reads
+
+Read from three cards on a test slot (screenshots kept outside the repo):
+
+| code | name | how it was established |
+|---|---|---|
+| **208** | **No-Timer** | Swayman's four silver abilities are Post To Post, Light Work, Tip Jar, Show Stopper and one other, which the card shows as No-Timer; Shesterkin's silver row also lists No-Timer, and both hold 208. |
+| **213** | **Butterfly Effect** | Shesterkin's gold (zone) ability. |
+| **212** | **Adventurer** | Brodeur's gold (zone) ability. |
+| **207** | **Extra Padding** | **Inferred, not read.** It is the only one of the four names left. Confirm on Ranford, Fuhr, Plante or Roy (all hold 207). |
+
+OQ-4 answered: Butterfly Effect and Adventurer are shown as zone (gold) abilities, No-Timer as a
+superstar (silver) ability. Extra Padding's slot is not yet seen. `tool/eaattr.py` `GK_CODES`
+and `data/xfactors.json` carry the names; the `GK_UNNAMED` placeholders are removed.
+
+The sections below are the original pre-read analysis and are kept for the record.
+
 ## Per-code verdict
 
 | code | verdict |

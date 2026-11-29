@@ -297,8 +297,7 @@ def test_undo_all_random_edits_restores_original_bytes(real_save, monkeypatch):
         ch['pot'] = rng.choice(['HIGH', 'MED', 'LOW'])
         ch['role'] = rng.choice([k for k in model.role_labels(kind, pos) if k > 0])
         if kind == 'S' and rng.random() < 0.5:              # skater codes only: the goalie catalogue is tiny
-            cat = model.xf_catalog()['skater']
-            codes = [c for c in cat if c not in (207, 208, 212, 213)]
+            codes = list(model.xf_catalog()['skater'])
             gold = rng.choice(codes)
             ch['xf'] = {'gold': gold, 'silver': [c for c in rng.sample(codes, 4) if c != gold][:2]}
         m.journal.begin('edit', 'edit')

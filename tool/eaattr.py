@@ -54,7 +54,9 @@ XF_CODES = {1: 'Ankle Breaker', 2: 'Puck On A String', 3: 'Big Rig', 5: 'Elite E
 # Goalie table (mHuy) uses codes 200-224 with the same slot layout.
 GK_CODES = {200: 'Last Stand', 201: 'Dialed In', 206: 'Light Work', 209: 'Tip Jar', 211: 'Whirlwind', 216: 'Handled It',
             217: 'Sponge', 218: 'X-Ray', 220: 'Contortionist', 222: 'Show Stopper', 223: 'Energizer',
-            202: 'Post To Post', 219: 'All Or Nothing', 224: 'Instincts'}   # read from in-game goalie cards; 207/208/212/213 = Butterfly Effect, No-Timer, Extra Padding, Adventurer (order not known)
+            202: 'Post To Post', 219: 'All Or Nothing', 224: 'Instincts',
+            208: 'No-Timer', 212: 'Adventurer', 213: 'Butterfly Effect',    # read from in-game cards 2026-11-29 (issue #16): Swayman + Shesterkin (208), Shesterkin gold (213), Brodeur gold (212)
+            207: 'Extra Padding'}   # 207 NOT read on a card: the one name left once 208/212/213 were read (only legend goalies hold it; confirm on Ranford/Fuhr/Plante/Roy)
 def _nk(s): return ''.join(ch for ch in s.lower() if ch.isalnum())
 XF_BY_NAME = {_nk(v): k for k, v in XF_CODES.items()}
 XF_BY_NAME[_nk('One T')] = 14
