@@ -130,10 +130,10 @@ Read from three cards on a test slot (screenshots kept outside the repo):
 | **208** | **No-Timer** | Swayman's four silver abilities are Post To Post, Light Work, Tip Jar, Show Stopper and one other, which the card shows as No-Timer; Shesterkin's silver row also lists No-Timer, and both hold 208. |
 | **213** | **Butterfly Effect** | Shesterkin's gold (zone) ability. |
 | **212** | **Adventurer** | Brodeur's gold (zone) ability. |
-| **207** | **Extra Padding** | **Inferred, not read.** It is the only one of the four names left. Confirm on Ranford, Fuhr, Plante or Roy (all hold 207). |
+| **207** | **Extra Padding** | Grant Fuhr's card (read 2026-12-01): his silver list shows X-Ray, Light Work, Dialed In and Extra Padding; the save has 218, 206, 201 and 207, so 207 is Extra Padding. Matches the elimination from the first three reads. |
 
-OQ-4 answered: Butterfly Effect and Adventurer are shown as zone (gold) abilities, No-Timer as a
-superstar (silver) ability. Extra Padding's slot is not yet seen. `tool/eaattr.py` `GK_CODES`
+All four are now read from cards. OQ-4 answered: Butterfly Effect and Adventurer are shown as zone
+(gold) abilities, No-Timer and Extra Padding as superstar (silver) abilities. `tool/eaattr.py` `GK_CODES`
 and `data/xfactors.json` carry the names; the `GK_UNNAMED` placeholders are removed.
 
 The sections below are the original pre-read analysis and are kept for the record.
