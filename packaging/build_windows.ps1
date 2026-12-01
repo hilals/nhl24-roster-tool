@@ -54,9 +54,8 @@ foreach ($d in @('.github', '.pytest_cache', '.ruff_cache', 'packaging', 'tests'
     $p = Join-Path $stage $d
     if (Test-Path $p) { Remove-Item $p -Recurse -Force }
 }
-foreach ($f in @('AGENTS.md', 'ANTIGRAVITY_PROMPT.md', 'ANTIGRAVITY_PROMPT_v2.md', 'CLAUDE.md',
-                 'FINDINGS_AND_FIX.md', 'GUI_PLAN.md', 'PR_COORDINATION.md', 'requirements-dev.txt',
-                 'ROADMAP.md', 'DATA_POLICY.md', '.gitignore', 'QWEN.md')) {
+foreach ($f in @('AGENTS.md', 'CLAUDE.md', 'FINDINGS_AND_FIX.md', 'GUI_PLAN.md', 'requirements-dev.txt',
+                 'ROADMAP.md', 'DATA_POLICY.md', '.gitignore')) {
     $p = Join-Path $stage $f
     if (Test-Path $p) { Remove-Item $p -Force }
 }
