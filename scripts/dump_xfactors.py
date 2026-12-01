@@ -82,8 +82,8 @@ def scan_slot(d):
     """Read-only scan of one open DB: the X-Factor codes held by every rated player.
 
     Skaters read the dSvy table, goalies the mHuy table (same mapping as
-    gui/model.Model.rows); gold = JGFa, silver = the 5 skater slots or the first
-    4 goalie slots (tPzs is not shown on goalie cards). ->
+    gui/model.Model.rows); gold = JGFa, silver = the same 5 slots for skaters and
+    goalies (goalie cards show all five, issue #16). ->
     ({'skater': {'gold': {code: count}, 'silver': {...}}, 'goalie': {...}}, n_rated)
     """
     import eaattr
@@ -101,7 +101,7 @@ def scan_slot(d):
         if w in sk.byw:
             kind, T, f, r, sl_cols = 'skater', sk.T, sk.f, sk.byw[w], eaattr.XF_SILVER
         elif w in gby:
-            kind, T, f, r, sl_cols = 'goalie', G, gf, gby[w], eaattr.XF_SILVER[:4]
+            kind, T, f, r, sl_cols = 'goalie', G, gf, gby[w], eaattr.XF_SILVER
         else:
             continue
         rated += 1

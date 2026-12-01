@@ -125,11 +125,11 @@ def apply_gk_xf(d, G, gf, r, e):
     for n in e.get('abilities') or []:
         c = GK_BY_NAME.get(_nk(n))
         if not c: continue
-        cols = ['JGFa'] + XF_SILVER[:4]          # tPzs is not shown on goalie cards (Dobes test)
+        cols = ['JGFa'] + XF_SILVER              # goalie cards show all five silver slots, tPzs included (issue #16)
         have = [d.get(G, gf, r, x) for x in cols]
         if c in have: continue
         free = [x for x, v in zip(cols[1:], have[1:]) if not v]
-        d.put(G, gf, r, (free or [XF_SILVER[3]])[0], c)
+        d.put(G, gf, r, (free or [XF_SILVER[-1]])[0], c)
 
 def apply_ea(sy, targets, log=print):
     """targets: list of (player index in ubPc, ea entry dict with id/ovr/pos)."""
