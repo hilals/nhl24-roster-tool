@@ -243,7 +243,7 @@ def add_goalie(d, m, tmpl, rec, number=None):
     d.set_pstr(p, 51, 25, rec[1]); d.set_pstr(p, 76, 25, rec[2])
     if number and 1 <= number <= 98: d.player_put(p, 'sVRt', number)
     r = _append_copy(d, G, rt); d.put(G, gf, r, 'wBIz', w)
-    for c in ['JGFa'] + list(eaattr.XF_SILVER[:4]):
+    for c in ['JGFa'] + list(eaattr.XF_SILVER):      # all five silver slots: a cloned goalie must not keep the template's tPzs (issue #16)
         if c in gf: d.put(G, gf, r, c, 0)
     m.gby[w] = r
     if rx is not None:

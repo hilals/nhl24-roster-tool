@@ -145,7 +145,7 @@ POS = {1: 'C', 2: 'LW', 3: 'RW', 4: 'LD', 5: 'RD', 6: 'G'}
 SKATER_ATTRS = list(eaattr.SKATER)                 # 25 card attributes (names as in eaattr)
 GOALIE_ATTRS = list(eaattr.GOALIE)                 # 19 goalie attributes
 SKATER_SILVER = list(eaattr.XF_SILVER)             # 5 silver slots
-GOALIE_SILVER = list(eaattr.XF_SILVER[:4])         # 4 silver slots (tPzs is not shown on goalie cards)
+GOALIE_SILVER = list(eaattr.XF_SILVER)             # 5 silver slots; goalie cards show all five, tPzs is the fifth (issue #16)
 # Role words (under POTENTIAL on the card), read from in-game cards. Forwards and defencemen use different words.
 ROLE_F = {0: 'Unknown', 1: 'Franchise', 2: 'Elite', 3: 'Top 6 F', 4: 'Top 9 F', 5: 'Bottom 6 F', 6: 'AHL Top 6 F', 7: 'AHL Bottom 6 F'}
 ROLE_D = {0: 'Unknown', 1: 'Franchise', 2: 'Elite', 3: 'Top 4 D', 4: 'Top 6 D', 5: '7th D', 6: 'AHL Top 2 D'}   # D 2 'Elite' not yet seen in game
@@ -649,7 +649,6 @@ class Model:
             oldg = d.get(T, f, r, 'JGFa'); olds = [d.get(T, f, r, c) for c in silver_cols]
             d.put(T, f, r, 'JGFa', gold)
             for c, v in zip(silver_cols, sil + [0] * len(silver_cols)): d.put(T, f, r, c, v)
-            if kind == 'S' and 'tPzs' in f and 'tPzs' not in silver_cols: d.put(T, f, r, 'tPzs', 0)
             if (oldg, [x for x in olds if x]) != (gold, sil): changes.append('X-Factors changed')
         if changes:
             self.edited.add(i); self.log.append((i, who, '; '.join(changes)))

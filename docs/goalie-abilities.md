@@ -28,8 +28,12 @@ Goalies live in table `mHuy` keyed by `wBIz` (the same DB wrapper the tool uses)
 stored in the same slot layout as skaters:
 
 - **Gold** ability: single column `JGFa` (one code, or 0).
-- **Silver** abilities: five columns `RRDb, ndGk, uSTl, sWCm, tPzs`. The in-game card shows only the
-  **first four** silver slots; `tPzs` (the 5th) is hidden from the card ("Dobes test").
+- **Silver** abilities: five columns `RRDb, ndGk, uSTl, sWCm, tPzs`. The in-game card shows **all
+  five** (corrected 2026-12-01). An earlier note said `tPzs` was hidden ("Dobes test"); that is wrong.
+  The cards checked on 2026-12-01 each list the `tPzs` ability: Fuhr 201 Dialed In, Swayman 202 Post
+  To Post, Shesterkin 200 Last Stand, Brodeur 209 Tip Jar. No record of the original Dobes test
+  survives in the repo (the only trace is a code comment from the first commit), so it could not be
+  re-examined. The tool now reads, shows and writes all five goalie silver slots.
 
 Goalie codes run **200–224** and are distinct from the skater code list (`tool/eaattr.py`
 `GK_CODES` / `XF_CODES`). Team of a goalie = `dXSB` (index+1); the player-class band (current NHL
@@ -164,7 +168,7 @@ codes and the fourth falls out by elimination.
 2. After four reads you have the full code→name table; the fifth (if you only did three) is forced.
 
 Using the **gold** slot (rather than a silver column) keeps the one ability prominent and avoids the
-card's "only four silver slots shown" ambiguity.
+card's silver list (the note about only four silver slots shown was wrong, see above).
 
 **Option B — read existing cards, no edits (quick wins).** Some base-roster goalies already hold a
 single unknown code cleanly:
