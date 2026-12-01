@@ -9,6 +9,7 @@ Edit players, X-Factors and lines, sync real-world rosters, run the offseason, a
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 [![CI](https://github.com/hilals/nhl24-roster-tool/actions/workflows/ci.yml/badge.svg)](https://github.com/hilals/nhl24-roster-tool/actions/workflows/ci.yml)
 ![No cloud](https://img.shields.io/badge/runs-100%25%20on%20your%20PC-2ea44f)
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20the%20project-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/hishak)
 
 <img src="docs/images/players-editor.png" alt="The Players tab: a searchable list on the left, the player editor on the right" width="900">
 
@@ -103,6 +104,10 @@ The editor is under active development, and the test suite covers the save forma
 
 - Everything runs on your own machine. The only network calls are the ones you click: downloading current NHL and AHL rosters, and the optional **Check for updates** button.
 - **No game data lives in this repository**: no saves, ratings tables, portraits or scraped datasets. Local data files you create stay on your PC and are git-ignored. See [DATA_POLICY.md](DATA_POLICY.md).
+
+## Support the project
+
+The editor is free to use. If it saved you time or made your roster better, you can [support its development on Ko-fi](https://ko-fi.com/hishak). Thank you!
 
 ## Disclaimer
 
