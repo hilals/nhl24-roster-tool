@@ -30,7 +30,9 @@ const XF={
   chips(p){
     const cs=this.codes(p);if(!cs.length)return'';
     const k=p.kind==='G'?'G':'S';
-    return'<span class="xflist">'+cs.map((c,i)=>this.chipHtml(c,k,i===0?'gold':'silver')).join('')+'</span>';
+    // codes() drops empty slots, so the first chip is gold only when the player really has a gold ability
+    const hasGold=!!(p.xf?p.xf.gold:p.xf_gold);
+    return'<span class="xflist">'+cs.map((c,i)=>this.chipHtml(c,k,hasGold&&i===0?'gold':'silver')).join('')+'</span>';
   }
 };
 let xfTipEl=null,xfTipSrc=null,xfTipPinned=false;
