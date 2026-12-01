@@ -107,7 +107,9 @@ def test_release_workflow_builds_on_tag_and_attaches_the_zip():
     assert 'windows-latest' in yml
     assert 'build_windows.ps1 -Smoke' in yml
     assert 'softprops/action-gh-release' in yml
-    assert 'packaging/dist/*.zip' in yml
+    # only the editor zip: the build also downloads python-*-embed-amd64.zip into dist/, which must not be attached
+    assert 'packaging/dist/nhl24-roster-editor-v*.zip' in yml
+    assert 'packaging/dist/*.zip' not in yml
 
 
 def test_readme_install_is_under_five_steps():

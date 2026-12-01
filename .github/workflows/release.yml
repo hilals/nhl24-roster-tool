@@ -28,4 +28,4 @@ jobs:
       - name: Attach the zip to the release
         uses: softprops/action-gh-release@v2
         with:
-          files: packaging/dist/*.zip
+          files: packaging/dist/nhl24-roster-editor-v*.zip
