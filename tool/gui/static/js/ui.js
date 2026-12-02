@@ -39,6 +39,7 @@ function fillMeta(){
   const P=META.paths||{};
   $('#pathsInfo').innerHTML=P.ok?`<div>Roster saves</div><div><code>${esc(P.saves)}</code></div><div>Backups</div><div><code>${esc(P.backups)}</code></div><div>Portrait folder</div><div><code>${esc(P.portraits)}</code></div><div>Rosters found</div><div>${P.slots} (${P.writable.length} can be saved to)</div><div>How it was found</div><div>${P.source=='chosen'||P.source=='remembered'?'You picked this folder':'Found automatically'}</div>`:'<div>Status</div><div>No game folder set</div>';
   const hv=$('#helpVer');if(hv)hv.textContent=META.version||'unknown';
+  const ua=$('#updAuto');if(ua)ua.checked=!!META.update_notice;
   if(typeof lcInitLeagues==='function')lcInitLeagues();
 }
 // Update check (issue #32): manual only - the tool never checks on its own.
@@ -51,6 +52,41 @@ if(updBtn)updBtn.onclick=async()=>{
       ?`<b>A newer version is available: ${esc(r.latest)}</b> — <a href="${esc(r.url)}" target="_blank" rel="noopener">download it from the releases page</a> (nothing is downloaded or installed by this button).`
       :`You are up to date (this copy: ${esc(r.current)}; the latest release: ${esc(r.latest)}).`
   }catch(e){o.innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
+};
+// Update notice: once a day the page asks the server (which asks GitHub's releases page) whether a newer version is out.
+// Quiet when offline, when up to date, or when switched off on the Help page. The answer is remembered in this browser only.
+const UPD_DAY=864e5,UPD_RETRY=36e5;
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function hideUpdateBanner(){const b=$('#updBanner');if(b){b.style.display='none';b.innerHTML=''}}
+function showUpdateBanner(r){
+  const b=$('#updBanner');if(!b||!r||!r.update)return;
+  if(lsGet('updDismissed')===r.latest)return;
+  const url=String(r.url||'').startsWith('https://github.com/')?r.url:'https://github.com/hilals/nhl24-roster-tool/releases';
+  b.innerHTML=`<span>A new version is available: <b>${esc(r.latest)}</b> (you have ${esc(r.current)}).</span><a href="${esc(url)}" target="_blank" rel="noopener">See what's new and download</a><button id="updDismiss" title="Hide this notice until the next version comes out">Dismiss</button>`;
+  b.style.display='flex';
+  $('#updDismiss').onclick=()=>{lsSet('updDismissed',r.latest);hideUpdateBanner()};
+}
+async function updateNotice(){
+  if(!META||!META.update_notice)return;
+  let r=null;
+  try{r=JSON.parse(lsGet('updCache')||'null')}catch(e){r=null}
+  if(!r||r.current!==META.version||Date.now()-(r.at||0)>UPD_DAY){
+    try{
+      const x=await api('/api/update-check');
+      if(x.ok)r={at:Date.now(),update:x.update,latest:x.latest,url:x.url,current:x.current};
+      else r={at:Date.now()-UPD_DAY+UPD_RETRY,update:false,current:META.version};      // offline: look again in an hour
+      lsSet('updCache',JSON.stringify(r));
+    }catch(e){return}
+  }
+  showUpdateBanner(r);
+}
+const updAuto=$('#updAuto');
+if(updAuto)updAuto.onchange=async()=>{
+  try{const r=await api('/api/update-notice',{on:updAuto.checked});META.update_notice=r.update_notice;
+    if(r.update_notice)updateNotice();else hideUpdateBanner();
+    say(r.update_notice?'The editor will tell you when a new version is out (it checks once a day).':'Update notices are off. You can still press Check for updates.')}
+  catch(e){updAuto.checked=!updAuto.checked;say(e.message,'err')}
 };
 function showSetup(first,err,problem){
   const P=META.paths||{};
@@ -92,6 +128,7 @@ $('#setupBrowse').onclick=async()=>{
 };
 async function init(){
   META=await api('/api/meta');fillMeta();
+  updateNotice();
   document.body.classList.toggle('noroster',!META.loaded);
   if(!META.paths||!META.paths.ok){showSetup(true,'',META.paths&&META.paths.problem);return}
   if(META.loaded){setStatus(await api('/api/status'));refresh()}

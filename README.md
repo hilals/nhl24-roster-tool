@@ -102,7 +102,7 @@ The editor is under active development, and the test suite covers the save forma
 
 ## Privacy and data
 
-- Everything runs on your own machine. The only network calls are the ones you click: downloading current NHL and AHL rosters, and the optional **Check for updates** button.
+- Everything runs on your own machine. The network calls are the ones you click (downloading current NHL and AHL rosters, **Check for updates**), plus one small daily check of this repository's releases page, so the editor can tell you when a new version is out. It sends nothing about you or your rosters, and you can switch it off under Tools, Help.
 - **No game data lives in this repository**: no saves, ratings tables, portraits or scraped datasets. Local data files you create stay on your PC and are git-ignored. See [DATA_POLICY.md](DATA_POLICY.md).
 
 ## Support the project
