@@ -109,6 +109,8 @@ def test_release_workflow_builds_on_tag_and_attaches_the_zip():
     assert 'softprops/action-gh-release' in yml
     # only the editor zip: the build also downloads python-*-embed-amd64.zip into dist/, which must not be attached
     assert 'packaging/dist/nhl24-roster-editor-v*.zip' in yml
+    # the updater verifies the download against this file, so the release must carry it
+    assert 'Get-FileHash -Algorithm SHA256' in yml and 'packaging/dist/nhl24-roster-editor-v*.zip.sha256' in yml
     assert 'packaging/dist/*.zip' not in yml
 
 

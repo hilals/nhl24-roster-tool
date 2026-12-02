@@ -73,7 +73,7 @@ Age everyone, retire veterans, add the draft class from a file, assign draftees 
 3. Double-click **`run_gui.bat`**. If the editor does not find your game, type or browse to the game folder (the one that contains `user\home`).
 4. Open **http://127.0.0.1:8765** in your browser.
 
-You need at least one Custom Roster saved in NHL 24 first (the game creates it when you save a roster to a Custom Roster slot; the editor says so if it finds none). Use the free test slots (`RosterCustom5` and `RosterCustom6`) until you are comfortable. If the window closes immediately, install the [Visual C++ Redistributable 2015-2022 (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) and try again. The full manual is [GUI_README.md](GUI_README.md).
+You need at least one Custom Roster saved in NHL 24 first (the game creates it when you save a roster to a Custom Roster slot; the editor says so if it finds none). Use the free test slots (`RosterCustom5` and `RosterCustom6`) until you are comfortable. If the window closes immediately, install the [Visual C++ Redistributable 2015-2022 (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) and try again. When a new version is out, the editor shows a notice at the top. In the Windows package it has an **Update now** button that downloads the new version, checks it, restarts the editor and keeps your settings (the old version is kept in the `update` folder). The full manual is [GUI_README.md](GUI_README.md).
 
 <details>
 <summary><b>Run from source (development)</b></summary>
