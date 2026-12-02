@@ -32,6 +32,7 @@ leagues that carry #12 roster rules (the 14 own-held leagues).
 import lineup
 import leagues
 import ratings_policy
+from rostermod import is_roster_row
 from sources.base import SrcPlayer
 from dfo_match import norm
 
@@ -445,7 +446,7 @@ def _row_blocks(d, i):
     out = set()
     for k in w2k.get(d.player_get(i, 'wBIz'), ()):
         for r in k2rows.get(k, ()):
-            if d.get(d.E, d.ef, r, 'toWX') > 0:
+            if is_roster_row(d, r):
                 out.add(d.get(d.E, d.ef, r, 'dXSB'))
     return out
 
@@ -490,7 +491,7 @@ def _unsigned_scan(m):
                                        % ', '.join(_target_name(m, b + 1) for b in sorted(blocks))})
             elif rule_blocks:
                 b = rule_blocks[0]
-                rows = [r for r in d.roster_row(i, b) if d.get(d.E, d.ef, r, 'toWX') > 0]
+                rows = [r for r in d.roster_row(i, b) if is_roster_row(d, r)]
                 cat_b.append({'id': i, 'name': _label(m, i), 'team0': b, 'rows': rows})
     return cat_a, cat_b, odd
 

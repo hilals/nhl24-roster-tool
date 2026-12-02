@@ -12,7 +12,7 @@ differs between the two saves; per-tag content is identical. RC5 is used as the 
 ## How the numbers are produced
 
 - Team numbers: `dXSB` on `ubPc` (players) = team index + 1. `dXSB` on `eGlu` (roster rows) = team index,
-  and `toWX > 0` marks a real row (same rule as `lineup.Team.rows`). `dXSB` is 10 bits (max 1023);
+  and `toWX > 0` marks a real row (same rule as `lineup.Team.rows`), with one exception: slots are numbered `team index * 40 + slot`, so Anaheim's first slot is `toWX` 0 at row 0 (`rostermod.is_roster_row`, issue 97). `dXSB` is 10 bits (max 1023);
   this save has 577 `kOtt` records, so team numbers run 0–577.
 - Owner club: `ubPc.dbBW` is 6 bits (max value 63) and holds the owning NHL club's team number
   (0 = free agent); it can only represent teams 1–63, so the owner column is meaningless above that.

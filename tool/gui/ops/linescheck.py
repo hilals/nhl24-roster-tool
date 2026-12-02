@@ -73,8 +73,8 @@ def _scan(d, band0):
         t = (rec >> dxb) & ((1 << dxw) - 1)
         if t not in band0:
             continue
-        if not ((rec >> towx) & ((1 << towxw) - 1)):
-            continue
+        if not ((rec >> towx) & ((1 << towxw) - 1)) and not (r == 0 and t == 0):
+            continue   # toWX 0 = unused, except Anaheim's slot 0 at row 0 (issue #97, rostermod.is_roster_row)
         k = (rec >> xswt) & ((1 << xswtw) - 1)
         occ = w2p.get(k2w.get(k)) if k else None
         flags = {tg: (rec >> fo) & ((1 << w) - 1) for tg, (fo, w) in spec.items()}

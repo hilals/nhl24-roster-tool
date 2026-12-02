@@ -35,7 +35,7 @@ import journal
 import leagues
 import ops
 import server as servermod
-from rostermod import DB
+from rostermod import DB, is_roster_row
 from synthetic_db import make_synthetic_db
 
 POS = {1: 'C', 2: 'LW', 3: 'RW', 4: 'LD', 5: 'RD', 6: 'G'}
@@ -111,14 +111,14 @@ class LinesModel:
         blocks = {t: [] for t in range(32)}
         for r in range(E.n):
             t = d.get(E, d.ef, r, 'dXSB')
-            if t < 32 and d.get(E, d.ef, r, 'toWX') > 0:
+            if t < 32 and is_roster_row(d, r):
                 blocks[t].append(r)
         occ = {}; norow = {t: [] for t in range(32)}
         for i in range(d.P.n):
             t = d.player_get(i, 'dXSB')
             if not 1 <= t <= 32:
                 continue
-            rs = [r for r in d.roster_row(i) if d.get(E, d.ef, r, 'toWX') > 0]
+            rs = [r for r in d.roster_row(i) if is_roster_row(d, r)]
             if not rs:
                 norow[t - 1].append(i)
             for r in rs:

@@ -3,6 +3,7 @@ Also move_to / plan_move: a generalised move between any two teams of any league
 including free agents (issue #13, plan item 13)."""
 import collections
 import sync, lineup, leagues
+from rostermod import is_roster_row
 from .common import G_, _label, _mark, _team_of, _has_row, _same_kind, _spare_fas
 from .lines import lines_state
 
@@ -121,7 +122,7 @@ def _row_blocks(m, i):
     out = set()
     for k in w2k.get(d.player_get(i, 'wBIz'), ()):
         for r in k2rows.get(k, ()):
-            if d.get(d.E, d.ef, r, 'toWX') > 0:
+            if is_roster_row(d, r):
                 out.add(d.get(d.E, d.ef, r, 'dXSB'))
     return out
 
@@ -165,7 +166,7 @@ def _first_empty_row(m, target, g):
     z = {d.get(L, d.lf, zi, 'vfEq'): zi for zi in range(L.rec_cnt)}
     best = None
     for r in range(d.E.n):
-        if d.get(d.E, d.ef, r, 'dXSB') != t0 or d.get(d.E, d.ef, r, 'toWX') <= 0:
+        if d.get(d.E, d.ef, r, 'dXSB') != t0 or not is_roster_row(d, r):
             continue
         k = d.get(d.E, d.ef, r, 'XSWT')
         if not k or k not in z or d.get(L, d.lf, z[k], 'ykFq') != 0:
@@ -186,7 +187,7 @@ def _occupied_rows(d):
     z = {d.get(L, d.lf, zi, 'vfEq'): zi for zi in range(L.rec_cnt)}
     occ = {}
     for r in range(d.E.n):
-        if d.get(d.E, d.ef, r, 'toWX') <= 0:
+        if not is_roster_row(d, r):
             continue
         k = d.get(d.E, d.ef, r, 'XSWT')
         if not k or k not in z:
