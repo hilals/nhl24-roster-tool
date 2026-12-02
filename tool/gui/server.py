@@ -6,12 +6,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))   # the tool/ directory: xfdata (issue #15)
 import model, ops, leagueteams, compare, leagues
-import diagnostics, version, update_check
+import diagnostics, version, update_check, selfupdate
 import xfdata  # X-Factor descriptions (issue #14) served to the GUI as meta['xf_info'] (issue #15)
 
 PORT = 8765
 LOCK = threading.Lock()
-STATE = {'m': None}
+STATE = {'m': None, 'upd': None}      # 'upd': the unpacked update waiting for Update now to apply it
 LOG = collections.deque(maxlen=200)     # recent request lines, served inside the diagnostics bundle (#31)
 
 STATIC_DIR = os.path.join(HERE, 'static')
@@ -187,7 +187,8 @@ class H(BaseHTTPRequestHandler):
                     # the person can switch off). A failure (offline) is a 200 with ok:False - the
                     # Help page shows it as a note, not an error.
                     try:
-                        return self.send(200, {'ok': True, 'current': version.__version__, **update_check.check()})
+                        info = update_check.check()
+                        return self.send(200, {'ok': True, 'current': version.__version__, **info, 'can_update': selfupdate.can_update(info)})
                     except Exception as e:
                         return self.send(200, {'ok': False, 'current': version.__version__,
                                                'error': 'Could not reach the GitHub releases page (%s). If you are offline that is expected - reconnect and try again, or look it up yourself: %s' % (e, update_check.RELEASES_PAGE)})
@@ -303,6 +304,10 @@ class H(BaseHTTPRequestHandler):
         try:
             b = self.body()
             if u.path == '/api/browse': return self.send(200, {'path': model.browse_folder()})      # waits for the person; do not hold the lock
+            if u.path == '/api/update/prepare':             # one-click update, step 1: download + verify + unpack (slow, so outside the lock)
+                STATE['upd'] = None
+                STATE['upd'] = selfupdate.prepare(update_check.check())      # the release is looked up here, never taken from the request
+                return self.send(200, {'ok': True, 'version': STATE['upd']['version']})
             with LOCK:
                 if u.path == '/api/setpaths':
                     if STATE['m'] and STATE['m'].edited: return self.send(409, {'error': 'There are unsaved edits. Save or discard them first.'})
@@ -554,6 +559,13 @@ class H(BaseHTTPRequestHandler):
                     if b['target'] == ms and not b.get('confirm_main'):
                         return self.send(409, {'error': 'That is your main roster. It will be overwritten - confirm again to continue.'})
                     res = need().save(b['target']); return self.send(200, {**res, **status()})
+                if u.path == '/api/update/apply':               # step 2: hand over to the helper, which swaps the files and restarts the editor
+                    if STATE['m'] and STATE['m'].edited: return self.send(409, {'error': 'There are unsaved edits. Save or discard them first, then update.'})
+                    if not STATE['upd']: return self.send(409, {'error': 'There is no prepared update. Press Update now again.'})
+                    selfupdate.apply(STATE['upd']['new_root'], pid=os.getpid())
+                    self.send(200, {'ok': True, 'version': STATE['upd']['version']})
+                    threading.Timer(1.0, lambda: os._exit(0)).start()       # the helper waits for this process to end
+                    return
                 if u.path == '/api/update-notice':
                     return self.send(200, {'update_notice': model.set_update_notice(b.get('on'))})
                 if u.path == '/api/backup-keep':

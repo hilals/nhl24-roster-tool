@@ -25,7 +25,18 @@ jobs:
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging/build_windows.ps1 -Smoke
 
-      - name: Attach the zip to the release
+      # The editor's "Update now" button checks the download against this file before it installs anything.
+      - name: Write the SHA-256 checksum next to the zip
+        shell: powershell
+        run: |
+          Get-ChildItem packaging/dist/nhl24-roster-editor-v*.zip | ForEach-Object {
+            $h = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower()
+            "$h  $($_.Name)" | Set-Content -Encoding ascii ($_.FullName + '.sha256')
+          }
+
+      - name: Attach the zip and its checksum to the release
         uses: softprops/action-gh-release@v2
         with:
-          files: packaging/dist/nhl24-roster-editor-v*.zip
+          files: |
+            packaging/dist/nhl24-roster-editor-v*.zip
+            packaging/dist/nhl24-roster-editor-v*.zip.sha256

@@ -63,9 +63,10 @@ function showUpdateBanner(r){
   const b=$('#updBanner');if(!b||!r||!r.update)return;
   if(lsGet('updDismissed')===r.latest)return;
   const url=String(r.url||'').startsWith('https://github.com/')?r.url:'https://github.com/hilals/nhl24-roster-tool/releases';
-  b.innerHTML=`<span>A new version is available: <b>${esc(r.latest)}</b> (you have ${esc(r.current)}).</span><a href="${esc(url)}" target="_blank" rel="noopener">See what's new and download</a><button id="updDismiss" title="Hide this notice until the next version comes out">Dismiss</button>`;
+  b.innerHTML=`<span>A new version is available: <b>${esc(r.latest)}</b> (you have ${esc(r.current)}).</span><a href="${esc(url)}" target="_blank" rel="noopener">See what's new${r.can_update?'':' and download'}</a>${r.can_update?'<button class="primary" id="updNow" title="Download the new version, restart the editor and keep your settings">Update now</button>':''}<button id="updDismiss" title="Hide this notice until the next version comes out">Dismiss</button>`;
   b.style.display='flex';
   $('#updDismiss').onclick=()=>{lsSet('updDismissed',r.latest);hideUpdateBanner()};
+  const un=$('#updNow');if(un)un.onclick=()=>updateNow(r);
 }
 async function updateNotice(){
   if(!META||!META.update_notice)return;
@@ -74,12 +75,33 @@ async function updateNotice(){
   if(!r||r.current!==META.version||Date.now()-(r.at||0)>UPD_DAY){
     try{
       const x=await api('/api/update-check');
-      if(x.ok)r={at:Date.now(),update:x.update,latest:x.latest,url:x.url,current:x.current};
+      if(x.ok)r={at:Date.now(),update:x.update,latest:x.latest,url:x.url,current:x.current,can_update:!!x.can_update};
       else r={at:Date.now()-UPD_DAY+UPD_RETRY,update:false,current:META.version};      // offline: look again in an hour
       lsSet('updCache',JSON.stringify(r));
     }catch(e){return}
   }
   showUpdateBanner(r);
+}
+// Update now (packaged build only): the server downloads and checks the new version, then a helper swaps the files and restarts it.
+async function updateNow(r){
+  if(!confirm('Update to '+r.latest+' now?\n\nThe editor downloads the new version, closes, and starts again by itself. Your settings are kept, and the current version is saved in the "update" folder.\n\nSave your edits first: unsaved edits are lost when the editor restarts.'))return;
+  const b=$('#updNow'),reset=()=>{if(b){b.disabled=false;b.textContent='Update now'}};
+  if(b){b.disabled=true;b.textContent='Downloading…'}
+  try{
+    const st=await api('/api/status');
+    if(st.edited){say('You have unsaved edits. Save or discard them first, then update.','warn');reset();return}
+    await api('/api/update/prepare',{});
+    if(b)b.textContent='Restarting…';
+    await api('/api/update/apply',{});
+  }catch(e){reset();say(e.message,'err');return}
+  $('#updBanner').innerHTML='<span>Updating to '+esc(r.latest)+'… the editor is restarting. This page reloads by itself; you can close the old black window.</span>';
+  lsSet('updCache','');
+  const t0=Date.now(),poll=async()=>{
+    try{const m=await fetch('/api/meta').then(x=>x.json());if(m&&m.version&&m.version!==META.version){location.reload();return}}catch(e){}
+    if(Date.now()-t0>120000){$('#updBanner').innerHTML='<span>The update is taking longer than expected. Look for the new editor window, or open the update folder next to run_gui.bat and read update.log.</span>';return}
+    setTimeout(poll,1500);
+  };
+  setTimeout(poll,2500);
 }
 const updAuto=$('#updAuto');
 if(updAuto)updAuto.onchange=async()=>{

@@ -18,8 +18,8 @@
 #      polls /api/meta - the closest automated stand-in for the clean-VM test.
 #
 # The only network access is the two build-time downloads below (python.org,
-# pypa.io) and pip. The shipped app itself never phones home except the
-# manual Help-page update check.
+# pypa.io) and pip. The shipped app itself only contacts GitHub's releases page,
+# for the update notice (switchable in Help) and the Check for updates button.
 
 param(
     [string]$PyEmbed = '3.11.9',
