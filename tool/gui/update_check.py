@@ -1,8 +1,10 @@
 """Check for a newer release on the GitHub releases page (issue #32).
 
-The one and only network call the tool makes, and it happens only when the
-user presses "Check for updates" on the Help page - never at startup, never
-in the background. It reads only this repo's releases API and sends nothing.
+The tool's one network call for updates. It runs when the user presses
+"Check for updates" on the Help page, and - unless they switch it off there -
+once a day when the editor page opens, to show an "update available" notice.
+Nothing is downloaded or installed. It reads only this repo's releases API and
+sends nothing.
 """
 import json, urllib.request
 

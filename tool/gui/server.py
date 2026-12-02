@@ -55,7 +55,8 @@ def meta():
             'leagues': leagueteams.league_list(),
             'loaded': STATE['m'].slot if STATE['m'] else None, 'paths': model.PATH_INFO,
             'version': version.__version__,
-            'main_slot': model.main_slot(), 'backup_keep': model.BACKUP_KEEP}
+            'main_slot': model.main_slot(), 'backup_keep': model.BACKUP_KEEP,
+            'update_notice': model.update_notice()}
 
 def status():
     m = STATE['m']
@@ -181,8 +182,9 @@ class H(BaseHTTPRequestHandler):
                     self.send_header('Content-Disposition', 'attachment; filename="%s"' % fn); self.end_headers(); self.wfile.write(b_); return
                 if u.path == '/api/realcheck': return self.send(200, ops.realcheck(need(), q.get('refresh', '1') != '0'))
                 if u.path == '/api/update-check':
-                    # issue #32: the tool's only network call, made only on this
-                    # request. A failure (offline) is a 200 with ok:False - the
+                    # issue #32: the tool's one network call for updates, made when this
+                    # request arrives (the Check button, or the daily start-up notice that
+                    # the person can switch off). A failure (offline) is a 200 with ok:False - the
                     # Help page shows it as a note, not an error.
                     try:
                         return self.send(200, {'ok': True, 'current': version.__version__, **update_check.check()})
@@ -552,6 +554,8 @@ class H(BaseHTTPRequestHandler):
                     if b['target'] == ms and not b.get('confirm_main'):
                         return self.send(409, {'error': 'That is your main roster. It will be overwritten - confirm again to continue.'})
                     res = need().save(b['target']); return self.send(200, {**res, **status()})
+                if u.path == '/api/update-notice':
+                    return self.send(200, {'update_notice': model.set_update_notice(b.get('on'))})
                 if u.path == '/api/backup-keep':
                     n = model.set_backup_keep(b['n']); return self.send(200, {'backup_keep': n})
                 if u.path == '/api/backups/trash':

@@ -18,6 +18,7 @@
   <button id="discardBtn" disabled title="Throw away all unsaved edits and reload from the save">Discard</button>
   <button id="copyToggle" title="Copy a roster into another slot, or restore a backup">Copy</button>
 </header>
+<div id="updBanner" class="banner" style="display:none"></div>
 <div id="copyPanel" class="panel" style="display:none;margin:10px 16px 0;padding:12px 14px">
   <b>Copy a roster into another slot</b> <span class="sub">(backs up the target first; you can also pick a backup to restore it)</span>
   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px">
@@ -244,7 +245,7 @@
     <div id="plOut"></div></section>
   <section class="panel card tsec" data-sec="help"><h3>Help</h3>
     <div class="kv"><div>Tool version</div><div><code id="helpVer">…</code></div></div>
-    <div class="bar" style="margin-top:0"><button id="updBtn" title="The only network call the tool makes: it reads the GitHub releases page, and only when you press this button. Nothing is downloaded or installed.">Check for updates</button></div>
+    <div class="bar" style="margin-top:0"><button id="updBtn" title="Reads the GitHub releases page and tells you if a newer version is out. Nothing is downloaded or installed.">Check for updates</button><label class="chk" title="When on, the editor asks the GitHub releases page once a day when it starts and shows a notice if a newer version is out. It sends nothing about you or your rosters."><input type="checkbox" id="updAuto">Tell me when a new version is out</label></div>
     <div id="updOut" class="hint"></div>
     <h4>What the tool does</h4>
     <div class="sub"><b>Players tab:</b> search and filter every player in the save, edit overall / role / potential / X-Factors / attributes / portrait, trade or replace players, and revert a single player's edits.

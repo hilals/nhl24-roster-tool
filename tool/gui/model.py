@@ -769,6 +769,16 @@ def set_backup_keep(n):
     global BACKUP_KEEP; BACKUP_KEEP = n
     return n
 
+def update_notice():
+    """Whether the editor may look for a newer release when it starts (config.json "update_notice", default on)."""
+    return _read_config().get('update_notice', True) is not False
+
+def set_update_notice(on):
+    if not isinstance(on, bool): raise ValueError('update notice must be true or false')
+    cfg = _read_config(); cfg['update_notice'] = on
+    tmp = CONFIG + '.tmp'; json.dump(cfg, open(tmp, 'w', encoding='utf8'), indent=1); os.replace(tmp, CONFIG)
+    return on
+
 def _os_trash(paths):
     """Send folders to the operating system's trash (the real Recycle Bin on Windows).
     Refused anywhere else: this tool never permanently deletes anything on the user's behalf."""
