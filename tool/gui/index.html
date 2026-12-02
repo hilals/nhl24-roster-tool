@@ -40,12 +40,27 @@
 </div>
 <div id="modal"></div>
 <div id="setup"><div class="box">
+  <div class="step" id="setupStep">Step 1 of 2</div>
   <h2 id="setupTitle">Where is your NHL 24 game?</h2>
-  <p id="setupSub">The editor needs to know where your roster saves live. Pick your NHL 24 game folder (the one that contains the <code>user</code> folder). You only do this once; the choice is remembered.</p>
-  <div class="pr"><input id="setupPath" placeholder="For example  D:\Games\NHL 24" spellcheck="false"><button id="setupBrowse" title="Open a folder picker to choose your NHL 24 game folder">Browse</button></div>
+  <p id="setupSub">The editor could not find your NHL 24 saves yet. Press <b>Browse</b> and choose your NHL 24 game folder (the one that contains the <code>user</code> folder), or paste its path below. You only do this once; the choice is remembered.</p>
+  <div class="pr"><input id="setupPath" placeholder="For example  D:\Games\NHL 24" spellcheck="false"><button id="setupBrowse" class="primary" title="Open a folder picker to choose your NHL 24 game folder">Browse…</button></div>
   <div class="err" id="setupErr"></div>
+  <div id="setupNone" class="callout" style="display:none">
+    <b>Your game folder looks right, but there is no Custom Roster in it yet.</b>
+    <p>NHL 24 only creates a Custom Roster file when you save a roster to a Custom Roster slot. The editor cannot make one from nothing, because the roster data belongs to the game.</p>
+    <ol><li>Start NHL 24 and save a roster to a Custom Roster slot, from the game's roster menu.</li><li>Close the game.</li><li>Come back here and press <b>Check again</b>.</li></ol>
+  </div>
   <details id="setupLookedBox"><summary>Where I already looked</summary><div id="setupLooked"></div></details>
   <div class="acts"><button id="setupCancel" title="Close without changing the game folder">Cancel</button><button class="primary" id="setupGo" title="Use the folder typed above as your NHL 24 game folder">Use this folder</button></div>
+</div></div>
+<div id="welcome"><div class="box">
+  <div class="step">Step 2 of 2</div>
+  <h2>Open a roster</h2>
+  <p>Your game folder is set. Now choose the roster you want to work on and press <b>Load</b>. You can change it later with the <b>Roster</b> box at the top.</p>
+  <div class="pr"><select id="welcomeSlot" title="The Custom Roster slots found in your game"></select><button id="welcomeLoad" class="primary" title="Open this roster in the editor">Load roster</button></div>
+  <div class="err" id="welcomeErr"></div>
+  <ul class="safe"><li>Loading only reads the roster. Nothing in your game changes until you press <b>Save</b>.</li><li>A backup is made before every save, and you can undo any change.</li><li>New to the editor? Try it on a spare slot, not your main roster.</li></ul>
+  <div class="acts"><button id="welcomeNo" title="Close this and choose a roster later with the Roster box at the top">Not now</button></div>
 </div></div>
 <div id="msg" class="msg"></div>
 <main>
@@ -86,7 +101,7 @@
       <span id="bulkCnt" class="sub"></span>
       <button class="primary" id="bulkGo" title="Apply to the selected players. Nothing is written to the game until you press Save.">Apply…</button>
     </div>
-    <div id="list"><div class="hint">Load a roster to begin.</div></div>
+    <div id="list"><div class="hint">No roster is open yet.<br><button class="primary" id="openWelcome">Choose a roster to open</button></div></div>
     <div id="total" class="hint"></div>
   </section>
   <section class="panel" id="detail"><div class="hint">Select a player.</div></section>
@@ -261,7 +276,7 @@
   </div>
 </main>
 <main id="teamsMain">
-  <section class="panel"><div id="leagueBar"><label class="hl" title="Which league to list. The NHL keeps the full editor; the other leagues are list-only, except the ones whose lines can be edited (AHL, ECHL, CHL and the European leagues).">League <select id="league"></select></label></div><div id="tcmpTray" class="filters" style="display:none" title="Side-by-side comparison of 2 to 4 teams of the selected league: add teams with the Compare button on their page, then press Compare."><span class="flabel" title="Side-by-side comparison of 2 to 4 teams (stays inside the selected league)">Compare</span><span id="tcmpChips" style="display:flex;gap:6px;flex-wrap:wrap"></span><button id="tcmpGo" disabled>Compare (0)</button><button id="tcmpClear" title="Remove all teams from the compare tray">Clear</button></div><div id="teamList"><div class="hint">Load a roster to begin.</div></div><div class="hint">Dressed = skaters / goalies in the game lineup (should be 18 / 2).</div></section>
+  <section class="panel"><div id="leagueBar"><label class="hl" title="Which league to list. The NHL keeps the full editor; the other leagues are list-only, except the ones whose lines can be edited (AHL, ECHL, CHL and the European leagues).">League <select id="league"></select></label></div><div id="tcmpTray" class="filters" style="display:none" title="Side-by-side comparison of 2 to 4 teams of the selected league: add teams with the Compare button on their page, then press Compare."><span class="flabel" title="Side-by-side comparison of 2 to 4 teams (stays inside the selected league)">Compare</span><span id="tcmpChips" style="display:flex;gap:6px;flex-wrap:wrap"></span><button id="tcmpGo" disabled>Compare (0)</button><button id="tcmpClear" title="Remove all teams from the compare tray">Clear</button></div><div id="teamList"><div class="hint">No roster is open yet. Pick one in the Roster box at the top and press Load.</div></div><div class="hint">Dressed = skaters / goalies in the game lineup (should be 18 / 2).</div></section>
   <section class="panel" id="teamDetail"><div class="hint">Select a team.</div></section>
 </main>
 <div class="log" id="log"></div>

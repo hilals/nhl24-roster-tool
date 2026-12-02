@@ -28,19 +28,35 @@ def _has_slots(p):
     try: return os.path.isdir(p) and any(n.startswith('RosterCustom') and os.path.isfile(os.path.join(p, n, 'DATA')) for n in os.listdir(p))
     except OSError: return False
 
-def find_saves(path):
-    """Given a folder the user picked (the game folder, 'user', 'savedata', or the CUSAxxxxx folder itself), return the folder
-    that holds the RosterCustomN slots, or None."""
-    if not path: return None
+class NoRostersError(ValueError):
+    """The folder is the game's save folder, but it holds no Custom Roster yet (the game creates one only when a roster is saved in it)."""
+    code = 'no_rosters'
+
+def _save_dir_candidates(path):
+    """Folders under what the user picked that could be the game's save folder (the game folder, 'user', 'savedata' or the CUSAxxxxx folder itself)."""
+    if not path: return
     path = os.path.expanduser(str(path).strip().strip('"').strip("'"))
-    if not os.path.isdir(path): return None
+    if not os.path.isdir(path): return
     esc = glob.escape(path)
     for pat in (os.path.join('user', 'home', '*', 'savedata', '*'), os.path.join('home', '*', 'savedata', '*'),
                 os.path.join('*', 'user', 'home', '*', 'savedata', '*'), os.path.join('*', 'savedata', '*'), os.path.join('savedata', '*'), '', '*'):
         c = [path] if not pat else glob.glob(os.path.join(esc, pat))
         for x in sorted(c, key=lambda y: (os.path.basename(y) != TITLE_ID, y)):
             if 'RosterBackups' in x.replace('\\', '/').split('/'): continue          # our own backups are not the game's saves
-            if _has_slots(x): return os.path.abspath(x)
+            yield x
+
+def find_saves(path):
+    """Given a folder the user picked (the game folder, 'user', 'savedata', or the CUSAxxxxx folder itself), return the folder
+    that holds the RosterCustomN slots, or None."""
+    for x in _save_dir_candidates(path):
+        if _has_slots(x): return os.path.abspath(x)
+    return None
+
+def find_empty_saves(path):
+    """The game's own save folder (named after the title id) under what the user picked when it holds no Custom Roster yet, else None.
+    Lets the editor say "your game folder is right, you just have no roster saved" instead of "nothing found"."""
+    for x in _save_dir_candidates(path):
+        if os.path.basename(os.path.normpath(x)) == TITLE_ID and not _has_slots(x): return os.path.abspath(x)
     return None
 
 def _game_of(saves):
@@ -94,30 +110,54 @@ def configure(path=None):
         s = find_saves(c)
         if s: return _apply(s, src)
     SAVES = BACKUPS = PORT_DIR = ''; WRITABLE = []; PROTECTED = {}
+    # a game folder that is found but holds no Custom Roster yet is a different problem from "no game folder at all" (first-run help)
+    empty = next((e for e in (find_empty_saves(c) for _, c in cands) if e), None)
     PATH_INFO = {'ok': False, 'source': 'none', 'saves': '', 'game': GAME, 'backups': '', 'portraits': '', 'writable': [], 'slots': 0,
-                 'looked': [c for _, c in cands if c]}
+                 'looked': [c for _, c in cands if c], 'problem': 'no_rosters' if empty else 'no_folder', 'empty_saves': empty or ''}
     return PATH_INFO
 
 def set_saves_folder(path):
     s = find_saves(path)
-    if not s: raise ValueError("I couldn't find any roster saves in that folder. Pick your NHL 24 game folder (the one that contains the 'user' folder), "
-                               "or the folder that contains the RosterCustom folders.")
+    if not s:
+        empty = find_empty_saves(path)
+        if empty: raise NoRostersError("That is your game's save folder, but it has no Custom Roster in it yet. The game only creates one when you save "
+                                       "a roster to a Custom Roster slot. Do that in NHL 24 first, then come back and press Check again.")
+        raise ValueError("I couldn't find any roster saves in that folder. Pick your NHL 24 game folder (the one that contains the 'user' folder), "
+                         "or the folder that contains the RosterCustom folders.")
     cfg = _read_config(); cfg['saves'] = s
     tmp = CONFIG + '.tmp'; json.dump(cfg, open(tmp, 'w', encoding='utf8'), indent=1); os.replace(tmp, CONFIG)
     return _apply(s, 'chosen')
 
+_IS_WINDOWS = os.name == 'nt'
+# The Windows folder picker. The Python that ships in the release zip is the "embeddable" build, which has no tkinter, so on Windows
+# the picker comes from PowerShell (present on every Windows 10/11); tkinter stays as the fallback and for other systems.
+_PS_PICKER = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;"
+              "$d=New-Object System.Windows.Forms.FolderBrowserDialog;$d.Description='Select your NHL 24 game folder';$d.ShowNewFolderButton=$false;"
+              "$o=New-Object System.Windows.Forms.Form;$o.TopMost=$true;"
+              "if($d.ShowDialog($o) -eq [System.Windows.Forms.DialogResult]::OK){[Console]::Out.Write($d.SelectedPath)}")
+_TK_PICKER = ("import tkinter as tk\nfrom tkinter import filedialog\nr=tk.Tk();r.withdraw()\n"
+              "try: r.attributes('-topmost',True)\nexcept Exception: pass\nprint(filedialog.askdirectory(title='Select your NHL 24 game folder'))")
+
+def _run_picker(cmd):
+    """Run a folder-picker process; returns the chosen path ('' when the person cancelled) or None when the picker could not run."""
+    kw = {'creationflags': 0x08000000} if _IS_WINDOWS else {}          # CREATE_NO_WINDOW: no console flash behind the dialog
+    try:
+        r = subprocess.run(cmd, capture_output=True, timeout=600, **kw)
+    except Exception:
+        return None
+    if r.returncode != 0: return None
+    out = (r.stdout or b'').decode('utf-8', 'replace').strip().splitlines()
+    return out[-1].strip() if out else ''
+
 def browse_folder():
     """Open the operating system's folder dialog (in a separate process so a missing tkinter cannot hurt the server)."""
-    code = ("import tkinter as tk\nfrom tkinter import filedialog\nr=tk.Tk();r.withdraw()\n"
-            "try: r.attributes('-topmost',True)\nexcept Exception: pass\nprint(filedialog.askdirectory(title='Select your NHL 24 game folder'))")
-    try:
-        r = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=600)
-    except Exception as e:
-        raise ValueError('The folder window could not be opened (%s). Type or paste the folder path instead.' % e)
-    out = (r.stdout or '').strip().splitlines()
-    if r.returncode != 0 or not out and r.stderr:
-        raise ValueError('The folder window is not available on this computer. Type or paste the folder path instead.')
-    return out[-1] if out else ''
+    pickers = []
+    if _IS_WINDOWS: pickers.append(['powershell.exe', '-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-Command', _PS_PICKER])
+    pickers.append([sys.executable, '-c', _TK_PICKER])
+    for cmd in pickers:
+        p = _run_picker(cmd)
+        if p is not None: return p
+    raise ValueError('The folder window is not available on this computer. Type or paste the folder path instead.')
 
 configure()
 # ---- portrait placeholders

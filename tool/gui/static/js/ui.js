@@ -1,3 +1,4 @@
+const EMPTY_LIST='<div class="hint">No roster is open yet.<br><button class="primary" id="openWelcome">Choose a roster to open</button></div>';
 function syncSaveTo(slot){
   if(!slot)return;
   const tgt=$('#target');if(!tgt)return;
@@ -12,6 +13,7 @@ function setStatus(s){
   if(s&&s.loaded)syncSaveTo(s.loaded);
   if(typeof TAB!=='undefined'&&TAB==='T')setTimeout(loadTeams,0);
   $('#loaded').textContent=s.loaded?('Loaded: '+s.label):'nothing loaded';
+  document.body.classList.toggle('noroster',!s.loaded);
   $('#editedCount').textContent=s.edited+' player'+(s.edited==1?'':'s')+' edited';
   $('#saveBtn').disabled=!s.loaded||!s.edited;$('#discardBtn').disabled=!s.edited;
   if(!s.edited){confirmSave=false;$('#saveBtn').textContent='Save'}
@@ -50,14 +52,19 @@ if(updBtn)updBtn.onclick=async()=>{
       :`You are up to date (this copy: ${esc(r.current)}; the latest release: ${esc(r.latest)}).`
   }catch(e){o.innerHTML='<div class="hint">'+esc(e.message)+'</div>'}
 };
-function showSetup(first,err){
+function showSetup(first,err,problem){
   const P=META.paths||{};
-  $('#setupTitle').textContent=first?'Where is your NHL 24 game?':'Change game folder';
+  const none=problem==='no_rosters';
+  $('#setupStep').style.display=first?'':'none';
+  $('#setupTitle').textContent=none?'No Custom Roster found yet':(first?'Where is your NHL 24 game?':'Change game folder');
+  $('#setupSub').style.display=none?'none':'';
+  $('#setupNone').style.display=none?'':'none';
+  $('#setupGo').textContent=none?'Check again':'Use this folder';
   $('#setupCancel').style.display=first?'none':'';
-  $('#setupPath').value='';$('#setupErr').textContent=err||'';
-  const L=P.looked||[];$('#setupLookedBox').style.display=L.length?'':'none';
+  $('#setupPath').value=none?(P.empty_saves||''):'';$('#setupErr').textContent=err||'';
+  const L=P.looked||[];$('#setupLookedBox').style.display=L.length&&!none?'':'none';
   $('#setupLooked').innerHTML=L.map(x=>`<div><code>${esc(x)}</code></div>`).join('');
-  $('#setup').classList.add('show');setTimeout(()=>$('#setupPath').focus(),50);
+  $('#setup').classList.add('show');setTimeout(()=>$(none?'#setupGo':'#setupBrowse').focus(),50);
 }
 $('#setupCancel').onclick=()=>$('#setup').classList.remove('show');
 $('#changeFolder').onclick=()=>showSetup(false);
@@ -66,10 +73,14 @@ async function useFolder(path){
   try{
     const r=await api('/api/setpaths',{path});
     META=r.meta;fillMeta();CUR=null;SEL=null;
-    $('#setup').classList.remove('show');$('#list').innerHTML='';$('#detail').innerHTML='<div class="hint">Select a player.</div>';
+    $('#setup').classList.remove('show');$('#list').innerHTML=EMPTY_LIST;$('#detail').innerHTML='<div class="hint">Select a player.</div>';
     setStatus(await api('/api/status'));
-    say('Using '+META.paths.saves+' — '+META.paths.slots+' rosters found. Pick one and press Load.');
-  }catch(e){$('#setupErr').textContent=e.message}
+    say('Using '+META.paths.saves+' — '+META.paths.slots+' rosters found.');
+    showWelcome();
+  }catch(e){
+    if(e.code==='no_rosters'){const had=!!(META.paths&&META.paths.ok);META.paths=Object.assign({},META.paths,{empty_saves:path});showSetup(!had,'','no_rosters')}
+    else{showSetup(!(META.paths&&META.paths.ok),e.message);$('#setupPath').value=path}
+  }
 }
 $('#setupGo').onclick=()=>{const v=$('#setupPath').value.trim();if(!v){$('#setupErr').textContent='Type or paste a folder path, or press Browse.';return}useFolder(v)};
 $('#setupPath').addEventListener('keydown',e=>{if(e.key==='Enter')$('#setupGo').click()});
@@ -81,9 +92,28 @@ $('#setupBrowse').onclick=async()=>{
 };
 async function init(){
   META=await api('/api/meta');fillMeta();
-  if(!META.paths||!META.paths.ok){showSetup(true);return}
+  document.body.classList.toggle('noroster',!META.loaded);
+  if(!META.paths||!META.paths.ok){showSetup(true,'',META.paths&&META.paths.problem);return}
   if(META.loaded){setStatus(await api('/api/status'));refresh()}
+  else showWelcome();
 }
+// Step 2 of the first run: the game folder is known but no roster is open, so ask which one to open.
+function showWelcome(){
+  const sl=(META&&META.slots)||[];
+  if(!sl.length||(META&&META.loaded))return;
+  $('#welcomeSlot').innerHTML=sl.map(x=>`<option value="${esc(x.slot)}">${esc(x.label)}${x.note?' — '+esc(x.note):''}</option>`).join('');
+  $('#welcomeErr').textContent='';
+  $('#welcome').classList.add('show');setTimeout(()=>$('#welcomeLoad').focus(),50);
+}
+$('#welcomeNo').onclick=()=>$('#welcome').classList.remove('show');
+$('#welcomeLoad').onclick=async()=>{
+  const slot=$('#welcomeSlot').value,b=$('#welcomeLoad');
+  b.disabled=true;b.textContent='Loading…';$('#welcomeErr').textContent='';
+  try{await loadSlot(slot);$('#welcome').classList.remove('show')}
+  catch(e){$('#welcomeErr').textContent=e.message}
+  finally{b.disabled=false;b.textContent='Load roster'}
+};
+document.addEventListener('click',e=>{if(e.target&&e.target.id==='openWelcome')showWelcome()});
 async function fillCopy(){
   const b=(await api('/api/backups')).backups;
   $('#copySrc').innerHTML='<optgroup label="Rosters">'+META.slots.map(x=>`<option value="${x.slot}">${esc(x.label)}</option>`).join('')+'</optgroup><optgroup label="Backups (newest first)">'+b.map(x=>`<option value="backup:${esc(x.name)}">${esc(x.name)} — ${x.when}${x.from?' — was '+esc(x.from):''}</option>`).join('')+'</optgroup>';
@@ -105,18 +135,20 @@ $('#copyBtn').onclick=async()=>{
   try{const r=await api('/api/copy',body);setStatus(r);refresh();if(SEL!==null)select(SEL).catch(()=>{});
     say(`Copied into ${r.saved_label}. Backup of what was there: ${r.backup||'none'}. Check: ${r.crc_bad.length?'FAILED '+r.crc_bad.join(','):'ok'}.`,r.crc_bad.length?'err':'ok')}catch(e){say(e.message,'err')}
 };
+async function loadSlot(s){
+  const st=await api('/api/load',{slot:s});
+  $('#src').value=s;
+  setStatus(st);
+  syncSaveTo(st.loaded||s);
+  SEL=null;
+  $('#detail').innerHTML='<div class="hint">Select a player.</div>';
+  refresh();
+  say('Loaded '+$('#src').selectedOptions[0].textContent.split(' — ')[0]);
+}
 $('#loadBtn').onclick=async()=>{
   const s=$('#src').value;
   if(!s)return say('Choose a roster from the dropdown first.','warn');
-  try{
-    const st=await api('/api/load',{slot:s});
-    setStatus(st);
-    syncSaveTo(st.loaded||s);
-    SEL=null;
-    $('#detail').innerHTML='<div class="hint">Select a player.</div>';
-    refresh();
-    say('Loaded '+$('#src').selectedOptions[0].textContent.split(' — ')[0]);
-  }catch(e){say(e.message,'err')}
+  try{await loadSlot(s)}catch(e){say(e.message,'err')}
 };
 // Review-changes drawer (issue #23): lists the in-memory journal of everything not
 // saved yet, newest first, grouped by player; per-entry Revert, plus Undo/Redo/Revert all.
