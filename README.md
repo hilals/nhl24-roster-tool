@@ -92,7 +92,7 @@ The frontend is plain HTML, CSS and JavaScript with no build step.
 <details>
 <summary><b>Releasing</b></summary>
 
-Tag `vYYYY.MM` (matching `tool/gui/version.py`). GitHub Actions builds the package on a clean Windows runner, smoke-tests it on the bundled interpreter, and attaches the zip to the release.
+Tag `vYYYY.MM` (or `vYYYY.MM.N` for a second release in the same month; matching `tool/gui/version.py`). GitHub Actions builds the package on a clean Windows runner, smoke-tests it on the bundled interpreter, and attaches the zip to the release.
 
 </details>
 
