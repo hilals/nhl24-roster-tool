@@ -67,6 +67,21 @@ class DB:
                 if self.get(self.E, self.ef, r, 'dXSB') == team0: out.append(r)
         return out
 
+def is_roster_row(d, r):
+    """True when eGlu row r is a real roster row (issue #97).
+
+    A team's roster slots are numbered toWX = team0 * 40 + slot (tool/check.py
+    enforces that range), and 0 marks an unused row. Anaheim is team0 0, so its
+    first slot is legitimately toWX 0 and sits at row 0, the first row of the
+    table (dressed, with a jersey number and line flags). A plain `toWX > 0`
+    test therefore hid that row: its player showed up as "without a roster row"
+    and Anaheim always had a warning. Rows of the dXSB == 0 pool further down
+    the table also have toWX 0 but are unused, so only row 0 is accepted.
+    """
+    E = d.E
+    if d.get(E, d.ef, r, 'toWX') > 0: return True
+    return r == 0 and d.get(E, d.ef, r, 'dXSB') == 0
+
 def swap_players(d, a, b):
     """Trade two players 1-for-1: each takes over the other's NHL roster row (lines, PP/PK slots, role)."""
     ra = d.roster_row(a); rb = d.roster_row(b)

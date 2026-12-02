@@ -4,7 +4,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.abspath(os.path.join(HERE, '..'))
 sys.path.insert(0, TOOL)
 import nhlsave, sync, eaattr, newplayers, ovr_calc
-from rostermod import DB
+from rostermod import DB, is_roster_row
 import journal
 import verify_crc
 import leagueteams  # non-NHL team listings (issue #8), same directory
@@ -385,12 +385,12 @@ class Model:
         blocks = {t: [] for t in range(32)}
         for r in range(E.n):
             t = d.get(E, d.ef, r, 'dXSB')
-            if t < 32 and d.get(E, d.ef, r, 'toWX') > 0: blocks[t].append(r)
+            if t < 32 and is_roster_row(d, r): blocks[t].append(r)
         occ = {}; norow = {t: [] for t in range(32)}
         for i in range(d.P.n):
             t = d.player_get(i, 'dXSB')
             if not 1 <= t <= 32: continue
-            rs = [r for r in d.roster_row(i) if d.get(E, d.ef, r, 'toWX') > 0]
+            rs = [r for r in d.roster_row(i) if is_roster_row(d, r)]
             if not rs: norow[t - 1].append(i)
             for r in rs: occ.setdefault(r, []).append(i)
         return blocks, occ, norow, on, [b for b in bits if b != on]

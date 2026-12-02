@@ -7,7 +7,7 @@ The base roster must have been saved by the game itself (Roster > Save Roster in
 import argparse, collections, json, os, shutil, sys, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nhlsave, nhlapi, newplayers, lines, ratings
-from rostermod import DB
+from rostermod import DB, is_roster_row
 
 TRI_TEAM0 = {'ANA':0,'WPG':1,'BOS':2,'BUF':3,'CGY':4,'CAR':5,'CHI':6,'COL':7,'CBJ':8,'DAL':9,'DET':10,'EDM':11,
              'FLA':12,'LAK':13,'MIN':14,'MTL':15,'NSH':16,'NJD':17,'NYI':18,'NYR':19,'OTT':20,'PHI':21,'UTA':22,
@@ -46,7 +46,7 @@ class Sync:
     def eg(self, r, tag): return self.d.get(self.d.E, self.d.ef, r, tag)
     def ep(self, r, tag, v): self.d.put(self.d.E, self.d.ef, r, tag, v)
     def block(self, team0):
-        return [r for r in range(self.d.E.n) if self.eg(r, 'dXSB') == team0 and self.eg(r, 'toWX') > 0]
+        return [r for r in range(self.d.E.n) if self.eg(r, 'dXSB') == team0 and is_roster_row(self.d, r)]
 
     def match(self, api):
         """-> (matches {tri: [(dbidx, apirec)]}, unmatched [(tri, rec)], ambiguous [...])"""
@@ -99,7 +99,7 @@ class Sync:
         for tri, lst in matches.items():
             for i, rec in lst:
                 cur = d.player_get(i, 'dXSB') - 1
-                rows = [r for r in d.roster_row(i, cur) if self.eg(r, 'toWX') > 0] if cur >= 0 else []
+                rows = [r for r in d.roster_row(i, cur) if is_roster_row(self.d, r)] if cur >= 0 else []
                 info[i] = dict(rec=rec, tri=tri, target=TRI_TEAM0[tri], cur=cur, row=rows[0] if len(rows) == 1 else None)
         self.build_classes(info)
         w2k, _ = d.maps(); k2w = {k: w for w, ks in w2k.items() for k in ks}
@@ -107,7 +107,7 @@ class Sync:
         for i in range(d.P.n): w2p.setdefault(d.player_get(i, 'wBIz'), i)
         occ = {}
         for r in range(d.E.n):
-            if self.eg(r, 'toWX') > 0: occ[r] = w2p.get(k2w.get(self.eg(r, 'XSWT')))
+            if is_roster_row(self.d, r): occ[r] = w2p.get(k2w.get(self.eg(r, 'XSWT')))
         row_of = {i: x['row'] for i, x in info.items() if x['row'] is not None}
         swaps = []; unplaced = []
         movers = [i for i, x in info.items() if x['target'] != x['cur']]

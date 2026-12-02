@@ -6,6 +6,7 @@ another save (matching by name + birth year). Nothing is written until the user 
 """
 import json, time
 import sync, eaattr, model
+from rostermod import is_roster_row
 from .common import _label
 from .players import release, create_free_agent
 
@@ -203,7 +204,7 @@ def _on_nhl_roster(m, i):
     d = m.d
     if not 1 <= d.player_get(i, 'dXSB') <= 32:
         return False
-    return any(d.get(d.E, d.ef, r, 'toWX') > 0 for r in d.roster_row(i))
+    return any(is_roster_row(d, r) for r in d.roster_row(i))
 
 
 def _resolve(m, patch):

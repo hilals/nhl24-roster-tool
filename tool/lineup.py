@@ -1,12 +1,13 @@
 """Team moves + game lineups on top of gui/model.Model (Stage 2.2 / 2.4 building blocks).
 
-Roster-row facts (eGlu): a team's NHL block = rows with dXSB == team0 and toWX > 0. Each row holds a ZBac key (XSWT) that belongs
+Roster-row facts (eGlu): a team's NHL block = rows with dXSB == team0 and toWX > 0 (plus Anaheim's slot 0, row 0, whose toWX is 0: rostermod.is_roster_row). Each row holds a ZBac key (XSWT) that belongs
 to one player, a jersey number (sVRt), a row class QgFs (F 5-10, D/G 1-4), a 'dressed' bit and ~94 one-bit slot columns (line, power play,
 penalty kill, ...). In every well-formed team each slot column is held by exactly ONE row; a lineup is therefore a re-dealing of the team's
 slot bundles over its dressed rows (the way `lines.autolines` does it).
 """
 import collections
 import sync
+from rostermod import is_roster_row
 
 def group(pos): return 'G' if pos == 'G' else ('D' if pos in ('LD', 'RD') else 'F')
 
@@ -18,10 +19,10 @@ class Team:
     def p(self, r, tag, v): self.d.put(self.E, self.d.ef, r, tag, v)
     def rows(self, t=None):
         t = self.t if t is None else t
-        return [r for r in range(self.E.n) if self.g(r, 'dXSB') == t and self.g(r, 'toWX') > 0]
+        return [r for r in range(self.E.n) if self.g(r, 'dXSB') == t and is_roster_row(self.d, r)]
     def row_of(self, i, t=None):
         t = self.t if t is None else t
-        rs = [r for r in self.d.roster_row(i, t) if self.g(r, 'toWX') > 0 and self.g(r, 'dXSB') == t]
+        rs = [r for r in self.d.roster_row(i, t) if is_roster_row(self.d, r) and self.g(r, 'dXSB') == t]
         return rs[0] if len(rs) == 1 else None
     def flags(self, r): return [b for b in self.slots if self.g(r, b)]
     def set_flags(self, r, fl):

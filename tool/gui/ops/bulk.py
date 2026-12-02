@@ -1,5 +1,6 @@
 """Bulk edit (issue #24): one change applied to many selected players (issue #3: moved from ops.py)."""
 import sync, lineup, model
+from rostermod import is_roster_row
 from .common import G_, _label
 from .portraits import portrait_remove
 
@@ -12,7 +13,7 @@ def _rows_any(m, i):
     d = m.d; w2k, k2rows = d.maps()
     out = []
     for k in w2k.get(d.player_get(i, 'wBIz'), []):
-        out += [r for r in k2rows.get(k, []) if d.get(d.E, d.ef, r, 'toWX') > 0]
+        out += [r for r in k2rows.get(k, []) if is_roster_row(d, r)]
     return out
 
 def _tname(d, t):

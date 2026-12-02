@@ -13,6 +13,7 @@ import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.abspath(os.path.join(HERE, '..'))
 sys.path.insert(0, TOOL)
+from rostermod import is_roster_row  # noqa: E402  issue #97: Anaheim's slot 0 has toWX 0
 from leagues import LEAGUES, RosterRules, health_issues, league_of  # noqa: E402  registry (issue #7) is the source of truth; rules (issue #12)
 
 # Keys the GUI accepts as the ?league= value: the registry keys minus the
@@ -92,7 +93,7 @@ def league_teams(model, league_key, rules=None):
     rows_by, dressed_by, team_rows = {}, {}, {}
     for r in range(E.n):
         t0 = d.get(E, ef, r, 'dXSB')
-        if t0 in band0 and d.get(E, ef, r, 'toWX') > 0:
+        if t0 in band0 and is_roster_row(d, r):
             rows_by[t0] = rows_by.get(t0, 0) + 1
             team_rows.setdefault(t0, []).append(r)
             if d.get(E, ef, r, on):
@@ -105,7 +106,7 @@ def league_teams(model, league_key, rules=None):
             continue
         t0 = t - 1
         players_by[t] = players_by.get(t, 0) + 1
-        rs = [r for r in d.roster_row(i) if d.get(E, ef, r, 'toWX') > 0]
+        rs = [r for r in d.roster_row(i) if is_roster_row(d, r)]
         if rs:
             roster_by[t] = roster_by.get(t, 0) + 1
             if occ is not None:
@@ -190,7 +191,7 @@ def roster_for(model, number, rules=None):
     for i in range(d.P.n):
         if d.player_get(i, 'dXSB') != number:
             continue
-        rs = [r for r in d.roster_row(i) if d.get(E, ef, r, 'dXSB') == t0 and d.get(E, ef, r, 'toWX') > 0]
+        rs = [r for r in d.roster_row(i) if d.get(E, ef, r, 'dXSB') == t0 and is_roster_row(d, r)]
         if not rs:
             norow.append(model.summary(i))
             continue
@@ -210,7 +211,7 @@ def roster_for(model, number, rules=None):
     if rules is not None:
         empty = 0
         for r in range(E.n):
-            if d.get(E, ef, r, 'dXSB') == t0 and d.get(E, ef, r, 'toWX') > 0 and r not in used_rows:
+            if d.get(E, ef, r, 'dXSB') == t0 and is_roster_row(d, r) and r not in used_rows:
                 empty += 1  # a roster row of this team with no own player on it
         names = [s['first'] + ' ' + s['last'] for s in norow]
         issues = health_issues(rules, dsk, dg, empty, names, len(players))
