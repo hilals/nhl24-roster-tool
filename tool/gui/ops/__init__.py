@@ -6,7 +6,7 @@ The package re-exports every public name of the old single ops.py, so `import op
 common (bootstrap + shared helpers), players, portraits, transfers, lines, linescheck,
 sync_ops, bulk, patches, package, offseason.
 """
-from . import common, players, portraits, transfers, lines, linescheck, sync_ops, bulk, patches, package, offseason
+from . import common, myratings, players, portraits, transfers, lines, linescheck, sync_ops, bulk, patches, package, offseason
 from .common import _label
 from .lines import lines_state, set_lines, SLOT_LABELS
 from .linescheck import lines_check, lines_repair_preview, lines_repair, lines_repair_all, spots_repair_preview, spots_repair
