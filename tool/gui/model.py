@@ -17,6 +17,8 @@ TITLE_ID = 'CUSA37933'
 LEGACY_WRITABLE = ['RosterCustom4', 'RosterCustom5', 'RosterCustom6']      # the original setup: game "Custom Roster 5/6/7"
 LEGACY_PROTECTED = {'RosterCustom3': 'base roster saved by the game', 'RosterCustom7': 'your trades + lines roster',
                     'RosterCustom8': 'original roster', 'RosterCustom9': 'old test'}
+# Team health: the team's line spots are not each held once, so no lineup can be read or set (Repair line spots).
+SPOTS_MIXED = "Line spots are mixed up in the roster, so the lines can't be set"
 MAIN_SLOT = 'RosterCustom4'        # the user's main roster; overwriting it always asks twice (issue #30)
 SAVES = ''; BACKUPS = ''; PORT_DIR = ''; WRITABLE = []; PROTECTED = {}
 BACKUP_KEEP = 10; DEFAULT_BACKUP_KEEP = 10    # backups per source slot kept before they count as "old" (issue #30)
@@ -405,9 +407,18 @@ class Model:
         """
         blocks, occ, norow, on, slots = idx; d = self.d; E = d.E
         players = []; empty = 0
+        # a row no NHL player holds may still be bound to a player who left the team (Anaheim's first row still
+        # belongs to Gudas after he was traded): that row is not free, so it is not counted as an empty roster row
+        loose = [r for r in blocks[t] if not occ.get(r)]
+        owner = {}
+        if loose and hasattr(d, 'L'):
+            import lineup
+            owner = lineup._row_players(self, loose)
         for r in blocks[t]:
             ps = occ.get(r) or []
-            if not ps: empty += 1; continue
+            if not ps:
+                if owner.get(r) is None: empty += 1
+                continue
             for p in ps:
                 s = self.summary(p)
                 s['row'] = r; s['dressed'] = bool(d.get(E, d.ef, r, on))
@@ -419,7 +430,21 @@ class Model:
         if rules is None:
             rules = NHL_ROSTER_RULES
         issues = health_issues(rules, dsk, dg, empty, [x['first'] + ' ' + x['last'] for x in nr], len(players))
+        if self._spots_mixed(blocks[t]):
+            issues = [SPOTS_MIXED] + issues
         return players, dsk, dg, issues, nr
+
+    def _spots_mixed(self, rows):
+        """True when the team's line spot columns are not each held by exactly one of its roster rows (the rule of
+        lineup.bad_columns; hidden columns may be held by nobody). Its lines can't be read or set then."""
+        import lineup, slotmap
+        d = self.d; E = d.E; hidden = set(slotmap.OTHER_TAGS)
+        for b in lineup.ALL_TAGS:
+            if b not in d.ef: continue
+            n = sum(d.get(E, d.ef, r, b) for r in rows)
+            if n != 1 and not (b in hidden and n == 0):
+                return True
+        return False
 
     def teams(self, league='nhl', rules=None):
         """Teams of a league as plain dicts (read-only), health-checked against
@@ -445,7 +470,8 @@ class Model:
         players, dsk, dg, issues, nr = self._team_state(t, idx)
         order = {'F': 0, 'D': 1, 'G': 2}
         players.sort(key=lambda s: (order[s['group']], not s['dressed'], -s.get('ovr', 0)))
-        return {'team': tri, 'players': players, 'not_dressable': nr, 'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': issues}
+        return {'team': tri, 'players': players, 'not_dressable': nr, 'dressed_skaters': dsk, 'dressed_goalies': dg, 'issues': issues,
+                'lines_readable': SPOTS_MIXED not in issues}   # False: Fix lines / Set lines are refused
 
     def team_by_number(self, n):
         """Roster payload by team number (issue #9, plan item 09): the team() keys
