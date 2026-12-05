@@ -237,6 +237,7 @@ class Model:
         self.gby = {}
         for i in range(self.G.rec_cnt): self.gby.setdefault(d.get(self.G, self.gf, i, 'wBIz'), i)
         self.snap = {}; self.edited = set(); self.log = []
+        self.num_snap = {}      # player -> jersey number before his first number edit (per-player Undo, issue 13)
         self.names = [(sync.fixm(d.first(i)), sync.fixm(d.last(i))) for i in range(d.P.n)]
         # Search index (issue #34): built once per loaded save; kept fresh by
         # sidx_touch (edits) and sidx_structural (team moves / new players).
@@ -508,8 +509,10 @@ class Model:
         s['pot_raw'] = self.g(kind, r, 'mBef')
         s['ovr_check'] = self.ovr_check(i, s['ovr'], s['attrs'])
         s['role_labels'] = role_labels(kind, s['pos'])
+        from ops import numbers
         s['bio'] = {'number': d.player_get(i, 'sVRt'), 'birth_year': d.player_get(i, 'qFnd') + 1900,
-                    'draft_year': d.player_get(i, 'YKzW') + 1900, 'draft_round': d.player_get(i, 'ccjU'), 'draft_pick': d.player_get(i, 'tTfW')}
+                    'draft_year': d.player_get(i, 'YKzW') + 1900, 'draft_round': d.player_get(i, 'ccjU'), 'draft_pick': d.player_get(i, 'tTfW'),
+                    'free_numbers': numbers.free_numbers(self, i)}     # numbers no teammate wears (the Number picker, issue 13)
         from ops import myratings
         s['my_rating'] = myratings.status(self, i, card=s)     # in the user's ratings list? (issue 14)
         return s
@@ -625,21 +628,30 @@ class Model:
     def revert(self, i):
         kind, r = self.rows(i)
         T, _ = self.table(kind); key = (kind, r)
+        # outside an open entry (direct call) the revert gets its own journal entry (issue #23)
+        own = self.journal._cur is None
+        if own: self.journal.begin('revert')
         if key in self.snap:
             off = T.rec0 + r * T.rs
             cur = bytes(self.d.db[off:off + T.rs])
             new = self.snap.pop(key)
             if cur != new:
                 self.d.db[off:off + T.rs] = new
-                # the whole-row restore bypasses DB.put, so it is noted by hand (issue #23);
-                # outside an open entry (direct call) it gets its own journal entry
-                if self.journal._cur is None:
-                    self.journal.begin('revert')
-                    self.journal.note(T.tag, r, 'row', cur, new, raw=True, off=0, n=T.rs)
-                    self.journal.commit(label='reverted ' + self._pname(i))
-                else:
-                    self.journal.note(T.tag, r, 'row', cur, new, raw=True, off=0, n=T.rs)
-        self.edited.discard(i); self.log = [l for l in self.log if l[0] != i]
+                # the whole-row restore bypasses DB.put, so it is noted by hand
+                self.journal.note(T.tag, r, 'row', cur, new, raw=True, off=0, n=T.rs)
+        keep = False
+        if i in self.num_snap:
+            # his old number back, as the save had it (also when a teammate wore it too), unless a teammate was given
+            # that number by an edit since: then it stays and he still counts as edited
+            from ops import numbers
+            n = self.num_snap[i]
+            took = [p for p in numbers.teammates(self, numbers.team_of(self, i), but=i)
+                    if self.d.player_get(p, 'sVRt') == n and p in self.num_snap]
+            if took: keep = True
+            else: self.num_snap.pop(i); numbers.set_number(self, i, n)
+        if own: self.journal.commit(label='reverted ' + self._pname(i))
+        if not keep: self.edited.discard(i)
+        self.log = [l for l in self.log if l[0] != i]
         self.sidx_touch(i)      # issue #34: values (and the edited flag) came back to what the save had
 
     def ovr_check(self, i, ovr, attrs):
@@ -684,6 +696,9 @@ class Model:
             allc = ([gold] if gold else []) + sil
             if len(set(allc)) != len(allc): raise ValueError('an ability appears twice')
             if len(sil) > len(silver_cols): raise ValueError(f'at most {len(silver_cols)} silver abilities for this player type')
+        if 'number' in ch:
+            from ops import numbers
+            num_new = numbers.check(self, i, ch['number'])     # 1-99 and not worn by a teammate
         self._snapshot(kind, r)
         changes = []
         old_attrs = {k: d.get(T, f, r, c) for k, c in cols.items()}
@@ -718,6 +733,11 @@ class Model:
             d.put(T, f, r, 'JGFa', gold)
             for c, v in zip(silver_cols, sil + [0] * len(silver_cols)): d.put(T, f, r, c, v)
             if (oldg, [x for x in olds if x]) != (gold, sil): changes.append('X-Factors changed')
+        if 'number' in ch:
+            old = d.player_get(i, 'sVRt')
+            if old != num_new:
+                self.num_snap.setdefault(i, old)
+                numbers.set_number(self, i, num_new); changes.append(f'number #{old}->#{num_new}')
         if changes:
             self.edited.add(i); self.log.append((i, who, '; '.join(changes)))
             self.sidx_touch(i)      # issue #34: the search row of this player is now out of date
@@ -744,7 +764,7 @@ class Model:
         self.journal.clear(); self.journal.reset_baseline()
         self._loaded_P = self.d.P.rec_cnt
         self._capture_baseline()
-        n = len(self.edited); self.snap = {}; self.edited = set()
+        n = len(self.edited); self.snap = {}; self.edited = set(); self.num_snap = {}
         try: ph = ensure_portrait_placeholders(self.d)
         except Exception: ph = 0
         return {'target': target, 'saved_label': slot_label(target), 'backup': os.path.basename(backup) if backup else None, 'crc_bad': bad, 'players_edited': n, 'placeholders': ph}
