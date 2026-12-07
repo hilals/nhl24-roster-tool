@@ -76,6 +76,11 @@ class League:
     playable: bool
     notes: str
     roster_rules: RosterRules | None = None  # per-league health rules (issue #12); None = no rules, info only
+    # issue 98: the league's roster rows hold players of other clubs (a national team's rows point at NHL players, a
+    # classic team's at current players), so the team's page and its lines are read from the rows, not from the players
+    # whose club the team is. No roster rules on purpose: the offseason wizard, Check all lines and Repair lines keep
+    # leaving these teams alone.
+    lines_from_rows: bool = False
 
     def has(self, number: int) -> bool:
         return any(lo <= number <= hi for lo, hi in self.team_numbers)
@@ -183,7 +188,9 @@ LEAGUES: dict[str, League] = {
                "All-Time East/West/All-Star/Grit; 29 active (1081 rows on 32 of 34); many teams hold rows "
                "with only 0-3 players (partially filled legacy rosters); 277/278 (Dallas, Detroit) are "
                "shells; the five current-club names absent from the band are ANA, BOS, SEA, UTA, VGK "
-               "(269-270 are Arizona/Boston shells just below the band)."),
+               "(269-270 are Arizona/Boston shells just below the band). Page and lines are read from "
+               "the team's roster rows (issue 98)."),
+        lines_from_rows=True,
     ),
     "national": League(
         key="national", name="National teams", team_numbers=((305, 378),), tier=None, playable=True,
@@ -191,7 +198,9 @@ LEAGUES: dict[str, League] = {
                "same countries repeated, probably different tournaments); 53 of the 75 teams in "
                "305-379 active (1847 rows); 316/317 (Kazakstan, Latvia) are empty shells. "
                "379 is EXCLUDED from this league: it is 'Mascots East', not a national team "
-               "(issue 06 correction) - see the unknown entry."),
+               "(issue 06 correction) - see the unknown entry. Page and lines are read from the team's "
+               "roster rows (issue 98)."),
+        lines_from_rows=True,
     ),
     "chel": League(
         key="chel", name="World of CHEL", team_numbers=((382, 385),), tier=None, playable=False,
@@ -324,3 +333,9 @@ def team0_of(number: int) -> int:
 def number_of(team0: int) -> int:
     """0-based team0 index -> team number (dXSB)."""
     return team0 + 1
+
+
+def lines_editable(lg):
+    """True when the lines editor may open and write this league's teams (issue 98): a league with roster rules
+    (the club leagues), or one whose lines are read from the roster rows (classic, national)."""
+    return lg is not None and lg.playable and (lg.roster_rules is not None or lg.lines_from_rows)

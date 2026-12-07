@@ -262,8 +262,7 @@ def test_read_only_leagues_are_rejected():
     m = fresh()
     d = m.d
     orig = bytes(d.db)
-    for number, frag in ((33, 'no league'), (382, 'game cannot use'),
-                         (271, "shared with other teams' players")):
+    for number, frag in ((33, 'no league'), (382, 'game cannot use')):
         with pytest.raises(ValueError, match=frag):
             ops.lines_state(m, number)
         F = list(range(1, 13)); D = list(range(13, 19)); G = [19, 20]
@@ -329,5 +328,5 @@ def test_lines_routes_for_any_league(srv):
     code, body = req(srv, '/api/lines/33')
     assert code == 400 and 'no league' in body['error'], (code, body)
     code, body = req(srv, '/api/lines/271', {'F': F, 'D': D, 'G': G})
-    assert code == 400 and "shared with other teams' players" in body['error'], (code, body)
+    assert code == 400 and "can't be set" in body['error'], (code, body)      # issue 98: classic is editable, but this team has no usable rows
     assert bytes(d.db) == orig            # the rejected write touched nothing

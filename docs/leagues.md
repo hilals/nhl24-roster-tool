@@ -171,21 +171,28 @@ scattered through the code:
   report a problem):** `classic` and `national` (both blocks are cross-held — the rows are held
   by other teams' players — so measured dressed counts say nothing about a team's own lineup,
   and the block semantics are unconfirmed), `chel` / `circuit` / `circuit_9` (unplayable;
-  circuit_9 has no rows at all) and `unknown` (not a league).
+  circuit_9 has no rows at all) and `unknown` (not a league). `classic` and `national` carry
+  `lines_from_rows` (issue 98, below): no rules, but their page and lines are read from the rows.
 - **`max_roster` is `None` for every league.** The game's per-league roster caps are not
   measurable from a save (a save shows what the user dressed/rostered, not the cap the game
   enforces), and the issue forbids guessing offsets/limits. To close this: fill a team on a
   test slot (RC5/RC6) until the game refuses another dressed player and record the count per
   league (in-game experiment, open question).
 
-**Line writes are restricted to the 14 `roster_rules` leagues (issue #10).** The lines editor
-(`tool/gui/ops/lines.py`, `resolve_team`) only opens and saves lines for leagues that carry
-`roster_rules`: the cross-held `classic`/`national` blocks hold roster rows that belong to
-other teams' players (the tool must not re-deal them — the same reason they are rule-less
-above), and the unplayable `chel`/`circuit`/`circuit_9` leagues have no usable roster. All
-other league/team numbers are rejected with a named error before anything is written (both
-opening the editor and saving), and the UI shows the reason instead of an **Edit lines**
-button. There is no per-league slot difference to document: the #51 spike measured the 20-slot
+**Line writes are restricted to the 14 `roster_rules` leagues and, since issue 98, the two
+`lines_from_rows` leagues (issue #10).** The lines editor (`tool/gui/ops/lines.py`,
+`resolve_team`) opens and saves lines for leagues that carry `roster_rules`, and for the
+cross-held `classic`/`national` blocks. Their roster rows belong to other teams' players
+(a national team's rows point at club players), so the editor reads each slot's player from
+the row (`lineup._who`), lists the players on the team's rows with their club, and writes the
+exact lines through `lineup.set_all` on the team's own rows only: no statistical fallback, and a
+team whose line spots are mixed up is refused. They stay rule-less, and Repair lines / Repair
+line spots refuse them. Measured read-only on RC5 and RC6 (issue 98): every classic (32) and
+national (72) team that has roster rows has readable line spots, 20 dressed rows and a player on
+every visible slot, and no row points at a record past the table's record count. The unplayable
+`chel`/`circuit`/`circuit_9` leagues have no usable roster. All other league/team numbers are
+rejected with a named error before anything is written (both opening the editor and saving),
+and the UI shows the reason instead of an **Edit lines** button. There is no per-league slot difference to document: the #51 spike measured the 20-slot
 layout identical across every line-editable league, so one column map (`tool/slotmap.py`)
 drives them all.
 
