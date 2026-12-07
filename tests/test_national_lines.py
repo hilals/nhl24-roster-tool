@@ -5,6 +5,7 @@ markers on the team's own rows, so the lines editor reads each slot's player fro
 writes only the team's own rows. The repair tools (Repair lines, Repair line spots) and the offseason wizard
 keep leaving them alone: the leagues get no roster rules, only leagues.lines_from_rows.
 
+Team 320 is the in-game Canada (Crosby, McDavid, Marchand ...), 338 is USA, 279 is the Anaheim legends team.
 The registry tests need no save. The real-save tests (skipped without NHL24_TEST_SAVE) work on a copy of a
 test slot in memory: nothing is written back. They assert counts, clubs and bytes, not player names.
 """
@@ -15,17 +16,17 @@ import leagues
 
 def test_registry_lines_editable_leagues():
     on = {k for k, lg in leagues.LEAGUES.items() if leagues.lines_editable(lg)}
-    assert {'classic', 'national', 'nhl', 'ahl', 'echl'} <= on
+    assert {'classic', 'national', 'top_prospects', 'nhl', 'ahl', 'echl'} <= on
     assert not {'chel', 'circuit', 'circuit_9', 'unknown'} & on
-    for k in ('classic', 'national'):
+    for k in ('classic', 'national', 'top_prospects'):
         lg = leagues.LEAGUES[k]
         assert lg.lines_from_rows and lg.roster_rules is None   # no roster rules: the offseason and repairs skip them
-    assert not any(lg.lines_from_rows for k, lg in leagues.LEAGUES.items() if k not in ('classic', 'national'))
+    assert not any(lg.lines_from_rows for k, lg in leagues.LEAGUES.items() if k not in ('classic', 'national', 'top_prospects'))
 
 
 # ---- real save (skipped without NHL24_TEST_SAVE)
 
-CANADA, USA, CLASSIC = 307, 351, 271
+CANADA, USA, CLASSIC = 320, 338, 279
 
 
 def _model(real_save):
@@ -38,7 +39,7 @@ def _model(real_save):
 def test_real_save_lines_window_lists_the_rows_players(real_save):
     import ops
     m = _model(real_save)
-    assert m.club_name(CANADA) == 'Canada'
+    assert m.club_name(CANADA) == 'Canada' and m.club_name(USA) == 'USA' and m.club_name(CLASSIC) == 'Anaheim'
     st = ops.lines_state(m, CANADA)
     assert st['league'] == 'national' and st['real_lines'] is True and st['line_editable'] is True
     assert len(st['players']) >= 20

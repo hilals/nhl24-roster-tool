@@ -1,4 +1,5 @@
 """Helpers to edit a decoded NHL 24 DB (bytearray) - players, jerseys, team moves."""
+import re
 import struct
 from edb import load_by_tag, intfields
 
@@ -66,6 +67,31 @@ class DB:
             for r in k2rows.get(k, []):
                 if self.get(self.E, self.ef, r, 'dXSB') == team0: out.append(r)
         return out
+
+def team_names(db):
+    """{team number: name} read from kOtt by the buDa field, never by record position (issue 98).
+
+    kOtt stores each team's number in buDa (vfEq mirrors it), and the record order disagrees with it from
+    team 97 up: position named team 320 "Russia" while buDa says Canada (the national team whose roster rows
+    hold Crosby and McDavid). Team number = buDa + 1, the same dXSB = index + 1 rule the rest of the tool
+    uses. Records with buDa = 0 are skipped except record 0, which is Anaheim (team 1): the other 46 are
+    nameless or shell records. A number without a record (for example 97, 98, 277, 278, 316, 317) is absent,
+    and callers show "Team N".
+
+    The name is the first run of printable ASCII (3 or more characters) of the record, as before: accented
+    club names still come out as fragments ('lunda' for Frolunda), which prospects_apply's prefix matching
+    relies on."""
+    K = db.tabs['kOtt']
+    kf = {f[0]: f for f in K.fields}
+    out = {}
+    for k in range(K.n):
+        num = db.get(K, kf, k, 'buDa') + 1
+        if num == 1 and k != 0:
+            continue                        # buDa = 0 shells; only record 0 is Anaheim
+        m = re.search(rb'[ -~]{3,}', bytes(db.db[K.rec0 + k * K.rs:K.rec0 + (k + 1) * K.rs]))
+        if m:
+            out.setdefault(num, m.group(0).decode('latin1'))
+    return out
 
 def is_roster_row(d, r):
     """True when eGlu row r is a real roster row (issue #97).

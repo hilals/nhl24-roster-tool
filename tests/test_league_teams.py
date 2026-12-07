@@ -104,7 +104,7 @@ def test_league_list_payload_comes_from_registry():
     assert by['qmjhl']['team_count'] == 18 and by['whl']['team_count'] == 22
     assert by['shl']['team_count'] == 14 and by['liiga']['team_count'] == 15
     assert by['del']['team_count'] == 14 and by['czech']['team_count'] == 14 and by['swiss_nl']['team_count'] == 14
-    assert by['circuit']['team_count'] == 40 and by['circuit_9']['team_count'] == 2
+    assert by['circuit']['team_count'] == 121 and by['circuit_9']['team_count'] == 2
     for key in ('chel', 'circuit', 'circuit_9'):
         assert by[key]['playable'] is False
     for key, e in by.items():
@@ -117,7 +117,7 @@ def test_league_list_payload_comes_from_registry():
     assert by['echl']['line_editable'] is True and by['ohl']['line_editable'] is True
     assert by['classic']['line_editable'] is True and by['national']['line_editable'] is True
     assert by['chel']['line_editable'] is False and by['circuit']['line_editable'] is False
-    assert {k for k, e in by.items() if LEAGUES[k].lines_from_rows} == {'classic', 'national'}
+    assert {k for k, e in by.items() if LEAGUES[k].lines_from_rows} == {'classic', 'national', 'top_prospects'}
 
 
 def test_known_keys_whitelist():
@@ -194,13 +194,13 @@ def test_rule_less_league_stays_info_only():
     # only and never report a problem - even for a team that would produce
     # issues in the AHL fake above (no dressed goalie, an empty row, a player
     # without a row).
-    m = make_model([(271, [0]), (271, [])],
-                   [{'dXSB': 270, 'toWX': 1, 'ob66': 1},
-                    {'dXSB': 270, 'toWX': 1}],
-                   names={271: 'Legends'})
+    m = make_model([(279, [0]), (279, [])],
+                   [{'dXSB': 278, 'toWX': 1, 'ob66': 1},
+                    {'dXSB': 278, 'toWX': 1}],
+                   names={279: 'Legends'})
     stub_summary(m, {0: 'C', 1: 'C'})
     out = m.teams(league='classic')
-    assert [e['number'] for e in out] == list(range(271, 305))
+    assert [e['number'] for e in out] == list(range(279, 316))
     assert all(e['info_only'] for e in out)
     assert all(e['issues'] == [] for e in out)
     e = out[0]
@@ -209,14 +209,14 @@ def test_rule_less_league_stays_info_only():
 
 
 def shared_model():
-    """National team 305 (team0 304) with four roster rows: a forward and a goalie of an NHL club (Buffalo), a row whose
+    """National team 318 (team0 317) with four roster rows: a forward and a goalie of an NHL club (Buffalo), a row whose
     key resolves to wBIz 0 (the no-game-id bucket, dressed bit set) and a row nobody holds. Players hold no row of their
     own team: 0 and 1 belong to team 4 (BUF), 2 is a free agent in the wBIz 0 bucket."""
-    rows = [{'dXSB': 304, 'toWX': 1, 'ob66': 1, 'XSWT': 5000},
-            {'dXSB': 304, 'toWX': 2, 'ob66': 1, 'XSWT': 5001},
-            {'dXSB': 304, 'toWX': 3, 'ob66': 1, 'XSWT': 5002},
-            {'dXSB': 304, 'toWX': 4, 'XSWT': 5003}]
-    m = make_model([(4, [], 11), (4, [], 12), (0, [], 0)], rows, names={305: 'Canada'},
+    rows = [{'dXSB': 317, 'toWX': 1, 'ob66': 1, 'XSWT': 5000},
+            {'dXSB': 317, 'toWX': 2, 'ob66': 1, 'XSWT': 5001},
+            {'dXSB': 317, 'toWX': 3, 'ob66': 1, 'XSWT': 5002},
+            {'dXSB': 317, 'toWX': 4, 'XSWT': 5003}]
+    m = make_model([(4, [], 11), (4, [], 12), (0, [], 0)], rows, names={318: 'Austria'},
                    w2k={11: [5000], 12: [5001], 0: [5002]})
     stub_summary(m, {0: 'C', 1: 'G', 2: 'C'})
     return m
@@ -226,14 +226,14 @@ def test_shared_row_league_counts_the_players_on_the_rows():
     # issue 98: Canada's players belong to NHL clubs, so counting own players gave 0
     m = shared_model()
     e = m.teams(league='national')[0]
-    assert e['number'] == 305
+    assert e['number'] == 318
     assert (e['players'], e['roster_rows'], e['dressed']) == (2, 4, 3)   # the wBIz 0 row names no player
     assert e['issues'] == [] and e['info_only'] is True
 
 
 def test_shared_row_page_is_built_from_the_rows():
     m = shared_model()
-    r = leagueteams.roster_for(m, 305)
+    r = leagueteams.roster_for(m, 318)
     assert r['from_rows'] is True and r['line_editable'] is True and r['info_only'] is True
     assert [(s['id'], s['group'], s['club']) for s in r['players']] == [(0, 'F', 'BUF'), (1, 'G', 'BUF')]
     assert (r['dressed_skaters'], r['dressed_goalies']) == (1, 1)         # the wBIz 0 row is dressed but counts as empty
@@ -243,10 +243,10 @@ def test_shared_row_page_is_built_from_the_rows():
 
 def test_a_row_key_shared_by_two_zbac_rows_names_the_first_player():
     # the lines check and the lines editor resolve a row to the FIRST ZBac row carrying its key; the page must agree
-    rows = [{'dXSB': 304, 'toWX': 1, 'ob66': 1, 'XSWT': 5000}]
+    rows = [{'dXSB': 317, 'toWX': 1, 'ob66': 1, 'XSWT': 5000}]
     m = make_model([(4, [], 11), (4, [], 12)], rows, w2k={11: [5000], 12: [5000]})
     stub_summary(m, {0: 'C', 1: 'C'})
-    assert [s['id'] for s in leagueteams.roster_for(m, 305)['players']] == [0]
+    assert [s['id'] for s in leagueteams.roster_for(m, 318)['players']] == [0]
     assert m.teams(league='national')[0]['players'] == 1
 
 
