@@ -183,6 +183,7 @@ def req(base, path, body=None):
     r = urllib.request.Request(base + path, data=data, method='POST' if data is not None else 'GET')
     if data is not None:
         r.add_header('Content-Type', 'application/json')
+        r.add_header('X-NHL24-Editor', '1')
     try:
         with urllib.request.urlopen(r, timeout=10) as f:
             return f.status, json.loads(f.read())

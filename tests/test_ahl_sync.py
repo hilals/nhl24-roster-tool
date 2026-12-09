@@ -278,8 +278,11 @@ def test_ahl_sync_routes_preview_apply_and_are_idempotent(srv, monkeypatch):
     assert code == 200 and r['pending'] == 0
     assert d.player_get(44, 'dXSB') == 37 and d.player_get(1, 'dXSB') == 1
 
-    # Both POST and GET to /api/ahlsync/apply are accepted
+    # apply is POST-only: a GET is refused (404) and changes nothing; the POST applies and undoes.
     code, r = req(srv, '/api/ahlsync/apply')
+    assert code == 404, code
+    assert d.player_get(44, 'dXSB') == 37 and d.player_get(1, 'dXSB') == 1
+    code, r = req(srv, '/api/ahlsync/apply', {})
     assert code == 200 and r['applied'] == 2 and not r['failed'], r
     assert r['pending'] == 1 and r['edited'] > 0
     code, r = req(srv, '/api/journal/undo', {})

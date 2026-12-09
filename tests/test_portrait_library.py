@@ -244,7 +244,7 @@ def test_placeholder_creation(port_dir):
 
 def post(port, path, body):
     req = Request('http://127.0.0.1:%d%s' % (port, path),
-                  data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
+                  data=json.dumps(body).encode(), headers={'Content-Type': 'application/json', 'X-NHL24-Editor': '1'})
     try:
         with urlopen(req) as r:
             return r.status, json.loads(r.read())
