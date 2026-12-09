@@ -75,12 +75,12 @@ JUNIOR_EURO = (_band('ohl')[0], _band('mixed_europe')[1])
 CLUB_SEARCH = (_band('top_prospects')[0], _band('mixed_europe')[1])
 LEAGUE_POOL = {c: _span(*_band(k)) for c, k in (('SWEDEN', 'shl'), ('FINLAND', 'liiga'), ('CZECHIA', 'czech'),
                                                 ('SWISS', 'swiss_nl'), ('GERMANY', 'del'))}
-#: European / Quebec clubs by normalised club name -> the normalised name the save's kOtt record stores. The record
-#: keeps only the first run of plain ASCII, so accented names are fragments ('Frolunda' is 'lunda', Quebec is 'bec')
-#: and prefix matching cannot find them. A club the save lacks is simply not found (falls through to the stand-in).
-ALIAS = {'quebec': 'bec', 'frolunda': 'lunda', 'farjestad': 'rjestads', 'linkoping': 'link', 'timra': 'timr',
-         'vaxjo': 'vxj', 'assat': 'ass', 'dusseldorf': 'sseldorf', 'koln': 'lner', 'munchen': 'nchen',
-         'sodertalje': 'dert', 'brynas': 'bryn', 'lulea': 'lule', 'djurgarden': 'djurg'}
+#: European / Quebec clubs by normalised club name. They are looked up by name in the whole junior + European range
+#: whatever league the prospect's feed names, because a club such as Frolunda sits in a different band from its junior
+#: team. The kOtt names are read as UTF-8 ('Frolunda' is stored with its o-umlaut), and the comparison normalises both
+#: sides, so 'Koln' still finds 'Kolner'. A club the save lacks is simply not found (falls through to the stand-in).
+ALIAS = ('quebec', 'frolunda', 'farjestad', 'linkoping', 'timra', 'vaxjo', 'assat', 'dusseldorf', 'koln', 'munchen',
+         'sodertalje', 'brynas', 'lulea', 'djurgarden')
 #: the US-based CHL clubs (WHL: Everett .. Wenatchee, OHL: Erie, Flint, Saginaw), picked by name inside the OHL and WHL
 #: bands. The old fixed numbers 138/144/150/151/156/98/99/112 are Calgary, Medicine Hat, Regina, Saskatoon,
 #: Vancouver, a shell, Barrie and Owen Sound.
@@ -100,9 +100,8 @@ class Placer:
         self.names = {t: norm(sy.tname.get(t - 1, '') or '') for t in range(JUNIOR_EURO[0], JUNIOR_EURO[1] + 1) if t in valid}
         self.load = collections.Counter()
     def _alias(self, b):
-        frag = ALIAS[b]
         for t in sorted(self.names):
-            if self.names[t] == frag: return t
+            if _name_match(self.names[t], b): return t
         return None
     def _us_chl(self):
         return [t for lo, hi in (_band('ohl'), _band('whl')) for t in range(lo, hi + 1)

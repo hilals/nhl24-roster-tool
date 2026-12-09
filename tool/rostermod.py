@@ -3,6 +3,10 @@ import re
 import struct
 from edb import load_by_tag, intfields
 
+#: the first run of these bytes (3 or more) in a kOtt record is the team name: ASCII text plus the UTF-8 high
+#: bytes ('Qu\xc3\xa9bec'). Every record starts with a 2-byte value that is not part of the name, hence the minimum.
+_NAME_RUN = re.compile(rb'[\x20-\x7e\x80-\xff]{3,}')
+
 class DB:
     def __init__(self, db):
         self.db = db
@@ -35,7 +39,12 @@ class DB:
         return bytes(self.db[off+byte:off+byte+n]).split(b'\0')[0].decode('latin1')
     def set_pstr(self, i, byte, n, s, clear_name_ids=True):
         off = self.P.rec0 + i * self.P.rs
-        new = s.encode('latin1', 'replace')[:n-1].ljust(n, b'\0')
+        # Names are UTF-8 in the save (EA's "Noren" is b'Nor\xc3\xa9n'; readers decode latin1 and sync.fixm repairs it).
+        # Cut whole characters only, so a 2-byte letter is never split at the end of the field.
+        new = s.encode('utf-8')
+        while len(new) > n - 1:
+            s = s[:-1]; new = s.encode('utf-8')
+        new = new.ljust(n, b'\0')
         cur = bytes(self.db[off+byte:off+byte+n])
         if new != cur and self.journal is not None:
             self.journal.note('ubPc', i, 'name@%d' % byte, cur, new, raw=True, off=byte, n=n)
@@ -78,9 +87,10 @@ def team_names(db):
     nameless or shell records. A number without a record (for example 97, 98, 277, 278, 316, 317) is absent,
     and callers show "Team N".
 
-    The name is the first run of printable ASCII (3 or more characters) of the record, as before: accented
-    club names still come out as fragments ('lunda' for Frolunda, 'bec' for Quebec); prospects_apply.ALIAS maps
-    those clubs to their fragment, because prefix matching cannot find them."""
+    The name is the first run of 3 or more printable bytes of the record - ASCII 0x20-0x7E plus the UTF-8 high
+    bytes 0x80-0xFF - decoded as UTF-8, so accented clubs come out whole (Quebec, Frolunda and Munchen with their accents)
+    instead of the fragments the old ASCII-only run left ('bec', 'lunda', 'nchen'). Leading replacement
+    characters are trimmed."""
     K = db.tabs['kOtt']
     kf = {f[0]: f for f in K.fields}
     out = {}
@@ -88,9 +98,11 @@ def team_names(db):
         num = db.get(K, kf, k, 'buDa') + 1
         if num == 1 and k != 0:
             continue                        # buDa = 0 shells; only record 0 is Anaheim
-        m = re.search(rb'[ -~]{3,}', bytes(db.db[K.rec0 + k * K.rs:K.rec0 + (k + 1) * K.rs]))
+        m = _NAME_RUN.search(bytes(db.db[K.rec0 + k * K.rs:K.rec0 + (k + 1) * K.rs]))
         if m:
-            out.setdefault(num, m.group(0).decode('latin1'))
+            name = m.group(0).decode('utf-8', 'replace').lstrip('\ufffd')
+            if name:
+                out.setdefault(num, name)
     return out
 
 def is_roster_row(d, r):

@@ -4,8 +4,8 @@ The old fixed ranges and numbers followed the kOtt record order and named the wr
 97-116 started on an empty shell, 'quebec': 127 is Halifax, 'frolunda': 176 is Nybro, US_CHL 138/144/.. are Calgary,
 Medicine Hat, ...). These tests pin that every pool lands inside its league band, that the club lists are resolved by
 name through the buDa-based map (Sync.tname), and that junk() follows the registry. No save is opened: the Placer
-runs on a fake Sync whose names are what the save really stores (accented club names are fragments: 'lunda',
-'bec', 'VXJ', ...).
+runs on a fake Sync whose names are what the save really stores (accented clubs are whole UTF-8 names:
+'Québec', 'Frölunda', 'Växjö', ...).
 """
 import types
 
@@ -13,12 +13,13 @@ import leagues
 import prospects_apply as pa
 
 # team number -> the name kOtt stores, measured on a read-only copy of a test slot (issue 98)
-NAMES = {118: 'Windsor', 129: 'bec', 127: 'Halifax', 136: 'Victoriaville', 157: 'Victoria', 158: 'Wenatchee',
+NAMES = {118: 'Windsor', 129: 'Québec', 127: 'Halifax', 136: 'Victoriaville', 157: 'Victoria', 158: 'Wenatchee',
          140: 'Everett', 146: 'Portland', 152: 'Seattle', 153: 'Spokane', 155: 'Tri-City',
          100: 'Erie', 101: 'Flint', 114: 'Saginaw', 138: 'Calgary', 150: 'Regina',
-         165: 'Bjorkloven', 169: 'Bryn', 166: 'Djurg', 171: 'dert', 175: 'Vasterviks', 176: 'Nybro',
-         179: 'rjestads', 180: 'lunda', 182: 'Link', 183: 'Lule', 189: 'Timr', 190: 'VXJ', 191: 'ASS',
-         208: 'sseldorf', 213: 'lner', 216: 'nchen', 211: 'Ingolstadt'}
+         165: 'Bjorkloven', 169: 'Brynäs', 166: 'Djurgården', 171: 'Södertälje', 175: 'Vasterviks',
+         176: 'Nybro', 179: 'Färjestads', 180: 'Frölunda', 182: 'Linköpings', 183: 'Luleå',
+         189: 'Timrå', 190: 'Växjö', 191: 'Ässät', 208: 'Düsseldorf', 213: 'Kölner',
+         216: 'München', 211: 'Ingolstadt'}
 US_CHL_NUMS = {100, 101, 114, 140, 146, 152, 153, 155, 158}
 
 
@@ -101,7 +102,7 @@ def test_non_chl_league_never_matches_a_chl_club():
     assert _placer().by_club('Tri-City', 'USHL') is None
 
 
-def test_alias_clubs_resolve_by_the_kott_fragment():
+def test_alias_clubs_resolve_by_their_kott_name():
     p = _placer()
     for club, league, number in (('Quebec', 'QMJHL', 129), ('Frolunda Jr.', 'SWEDEN-JR.', 180),
                                  ('Farjestad', 'SHL', 179), ('Vaxjo', 'SWEDEN', 190), ('Assat Jr.', 'FINLAND-JR.', 191),
@@ -120,16 +121,15 @@ def test_alias_numbers_are_not_the_old_fixed_ones():
 
 
 def test_alias_club_missing_from_the_save_falls_through():
-    names = {t: n for t, n in NAMES.items() if n != 'lunda'}
+    names = {t: n for t, n in NAMES.items() if n != 'Frölunda'}
     p = _placer(names)
     assert p.by_club('Frolunda', 'SHL') is None
 
 
-def test_alias_fragments_are_in_the_name_map_form():
-    # every fragment is what norm() leaves of a kOtt name, so it can match the Placer's name table
-    for club, frag in pa.ALIAS.items():
-        assert frag == pa.norm(frag) and frag, club
-        assert pa.norm(club) == club
+def test_alias_clubs_are_in_the_normalised_form():
+    # every alias is what norm() leaves of a club name, so it can match the Placer's normalised name table
+    for club in pa.ALIAS:
+        assert club and pa.norm(club) == club
 
 
 def test_junk_follows_the_registry():
