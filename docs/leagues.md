@@ -9,6 +9,52 @@ same names, same roster-row counts, same player/owner counts per team (a full di
 found zero differences). The only difference: the order of the 52-table directory in the DB file
 differs between the two saves; per-tag content is identical. RC5 is used as the reference below.
 
+## Correction (issue 98): team names and bands come from `kOtt.buDa`
+
+The first version of this document (and of the registry) named teams by their **position** in the
+`kOtt` table. That is wrong from team 97 up: each `kOtt` record stores its own team number in the
+`buDa` field (`vfEq` mirrors it), and **team number = `buDa` + 1** (the same `dXSB = index + 1` rule
+as everywhere else). The record order and `buDa` agree for teams 1-96 (NHL, AHL, ECHL) and then
+drift apart, because 46 records carry `buDa` 0 (nameless or shell records) and some numbers have no
+record at all (97, 98, 161, 162, 206, 249, 263, 277, 278, 316, 317, 380, 381, ...). Reading the names
+by `buDa` (`rostermod.team_names`, used by `Model.club_name` and `sync.Sync.tname`) changes about 480
+names. The proof is the game: team **320** was shown as "Russia", but its roster rows hold Crosby,
+McDavid, MacKinnon and Marchand - it is the in-game Canada, and 338 is USA.
+
+The tables further down were measured with the positional names and are kept as history; the
+registry (`tool/leagues.py`) follows this corrected table. Measured read-only on RC5 and RC6 (identical
+in both): rows = eGlu rows with `toWX > 0`, players = players whose own team is that number.
+
+| League | Team numbers | Teams | Rows | Teams with own players | Own players | Notes |
+|---|---|---|---|---|---|---|
+| NHL | 1-32 | 32 | 796 | 32 | 795 | |
+| AHL | 37-68 | 32 | 859 | 32 | 858 | |
+| ECHL | 69-96 | 28 | 660 | 28 | 661 | 97 and 98 have no record (shells) |
+| OHL | 99-118 | 20 | 500 | 20 | 501 | Barrie 99 .. Windsor 118 |
+| QMJHL | 119-136 | 18 | 450 | 18 | 450 | |
+| WHL | 137-158 | 22 | 563 | 22 | 563 | |
+| Top Prospects | 159-160 | 2 | 43 | 0 | 0 | Red / White: rows held by other teams' players, lines read from the rows |
+| Swedish 2nd tier | 163-176 | 14 | 373 | 14 | 373 | 161 and 162 are shells |
+| SHL | 177-190 | 14 | 389 | 14 | 389 | |
+| Liiga | 191-205 | 15 | 462 | 15 | 462 | |
+| DEL | 207-220 | 14 | 391 | 14 | 391 | 206 is a shell |
+| Czech | 221-234 | 14 | 418 | 14 | 418 | |
+| Swiss NL | 235-248 | 14 | 425 | 14 | 425 | |
+| Mixed European | 250-268 | 19 | 500 | 18 | 500 | 249 and 263 are shells |
+| (unclassified) | 271-276 | 6 | 167 | 3 | 5 | Davos, Canada, Pardubice, Frolunda, Kalpa, Ambri-Piotta: rows held by other teams' players, purpose unconfirmed |
+| Classic / legends | 279-315 | 37 | 1271 | 34 | 651 | club legends Anaheim .. Washington, Hartford, Minnesota, Quebec, All-Time East / West / All-Star / Grit; lines read from the rows |
+| National teams | 318-379 | 62 | 1490 | 45 | 600 | 318 Austria .. 379 Denmark, several stacked blocks; **320 Canada, 338 USA**; lines read from the rows |
+| (unclassified) | 382-393 | 12 | 278 | 1 | 1 | a second set of country-named teams (Canada .. Denmark) with rows held by other teams' players, purpose unconfirmed |
+| Mascots | 394-396 | 3 | 41 | 3 | 37 | Mascots East / West, Fridge Raiders |
+| World of CHEL | 397-400 | 4 | 28 | 0 | 0 | line spots mixed up, not playable |
+| Circuit | 601-721 | 121 | 847 | 12 | 63 | 7 rows each, not playable |
+| (unclassified) | 501-502 | 2 | 0 | 2 | 44 | no record, 22 players each, no rows |
+
+Every club league above (OHL .. Swiss NL, Mixed European) has exactly as many own players as rows
+(OHL 501 vs 500 is the one off-by-one), which is what a correct band looks like; the old shifted bands
+did not. Still **not** re-measured: `prospects_apply` (fixed club numbers calibrated to the old names;
+follow-up issue) and the baseline bullets in the older sections below.
+
 ## How the numbers are produced
 
 - Team numbers: `dXSB` on `ubPc` (players) = team index + 1. `dXSB` on `eGlu` (roster rows) = team index,
@@ -17,8 +63,9 @@ differs between the two saves; per-tag content is identical. RC5 is used as the 
 - Owner club: `ubPc.dbBW` is 6 bits (max value 63) and holds the owning NHL club's team number
   (0 = free agent); it can only represent teams 1–63, so the owner column is meaningless above that.
   Used the same way in `rostermod.swap_players` / `sync.apply` (owner = parent NHL club).
-- Names: first printable (latin1, ≥3 char) run in the `kOtt` record — the same extraction as
-  `sync.Sync.__init__`. **Limitation:** the regex splits on every non-ASCII byte, so names with
+- Names: first printable (latin1, ≥3 char) run in the `kOtt` record, taken **by the `buDa` field, not by
+  the record position** (see the correction above; `rostermod.team_names`). The measurement tables
+  below were made with the old positional reading and are superseded by the corrected table. **Limitation:** the regex splits on every non-ASCII byte, so names with
   accented characters come out as fragments (e.g. dXSB 167 stores "Södertälje SK" and the first run
   is `dert`; the full record dump in the script output shows all fragments: `dert`, `lje`, `SSK`).
   Affected mostly in the Swedish/SHL/DEL/Czech bands. See "Full kOtt record dumps" in the script output.
@@ -26,7 +73,7 @@ differs between the two saves; per-tag content is identical. RC5 is used as the 
 Save totals: 13,300 players (`ubPc`), 19,030 roster rows (`eGlu`), 577 team records (`kOtt`),
 4,881 free agents (`dXSB = 0`).
 
-## Verified league table
+## Verified league table (historical: positional names, superseded by the correction above)
 
 All team counts / player stats / row counts are **measured in the save**; the ranges are the issue #6
 baseline claims, each checked and marked VERIFIED (data matches), CONTRADICTED (data disagrees in a
@@ -171,21 +218,28 @@ scattered through the code:
   report a problem):** `classic` and `national` (both blocks are cross-held — the rows are held
   by other teams' players — so measured dressed counts say nothing about a team's own lineup,
   and the block semantics are unconfirmed), `chel` / `circuit` / `circuit_9` (unplayable;
-  circuit_9 has no rows at all) and `unknown` (not a league).
+  circuit_9 has no rows at all) and `unknown` (not a league). `top_prospects`, `classic` and `national` carry
+  `lines_from_rows` (issue 98, below): no rules, but their page and lines are read from the rows.
 - **`max_roster` is `None` for every league.** The game's per-league roster caps are not
   measurable from a save (a save shows what the user dressed/rostered, not the cap the game
   enforces), and the issue forbids guessing offsets/limits. To close this: fill a team on a
   test slot (RC5/RC6) until the game refuses another dressed player and record the count per
   league (in-game experiment, open question).
 
-**Line writes are restricted to the 14 `roster_rules` leagues (issue #10).** The lines editor
-(`tool/gui/ops/lines.py`, `resolve_team`) only opens and saves lines for leagues that carry
-`roster_rules`: the cross-held `classic`/`national` blocks hold roster rows that belong to
-other teams' players (the tool must not re-deal them — the same reason they are rule-less
-above), and the unplayable `chel`/`circuit`/`circuit_9` leagues have no usable roster. All
-other league/team numbers are rejected with a named error before anything is written (both
-opening the editor and saving), and the UI shows the reason instead of an **Edit lines**
-button. There is no per-league slot difference to document: the #51 spike measured the 20-slot
+**Line writes are restricted to the 14 `roster_rules` leagues and, since issue 98, the two
+`lines_from_rows` leagues (issue #10).** The lines editor (`tool/gui/ops/lines.py`,
+`resolve_team`) opens and saves lines for leagues that carry `roster_rules`, and for the
+cross-held `top_prospects`/`classic`/`national` blocks. Their roster rows belong to other teams' players
+(a national team's rows point at club players), so the editor reads each slot's player from
+the row (`lineup._who`), lists the players on the team's rows with their club, and writes the
+exact lines through `lineup.set_all` on the team's own rows only: no statistical fallback, and a
+team whose line spots are mixed up is refused. They stay rule-less, and Repair lines / Repair
+line spots refuse them. Measured read-only on RC5 and RC6 (issue 98, with the corrected bands): all 37 classic,
+all 62 national and both Top Prospects teams have readable line spots, 20 dressed rows and a player
+on every visible slot, and no row points at a record past the table's record count. The unplayable
+`chel`/`circuit`/`circuit_9` leagues have no usable roster. All other league/team numbers are
+rejected with a named error before anything is written (both opening the editor and saving),
+and the UI shows the reason instead of an **Edit lines** button. There is no per-league slot difference to document: the #51 spike measured the 20-slot
 layout identical across every line-editable league, so one column map (`tool/slotmap.py`)
 drives them all.
 

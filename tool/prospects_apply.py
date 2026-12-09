@@ -6,7 +6,7 @@ NHL roster players (api32 + Daily Faceoff) and real AHL players are never touche
 Usage: python3 prospects_apply.py <slot> [--dry]"""
 import sys, os, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, 'gui')); sys.path.insert(0, os.path.join(HERE, '..', 'data'))
-import model, sync, lineup, newplayers, goalie_create
+import model, sync, lineup, newplayers, goalie_create, leagues
 from dfo_match import norm
 from ahl_match import grp
 import ahl_apply
@@ -55,37 +55,79 @@ def build():
         else: P[k] = dict(first=r['first'], last=r['last'], pos=r['pos'], dob=r['dob'], year=None, pick=None, rnd=None, tri=r['tri'], ptri=r['tri'], club=None, league=None)
     return list(P.values())
 
-CHL = {'OHL': (97, 116), 'QMJHL': (117, 134), 'WHL': (135, 156)}
-ALIAS = {'quebec': 127, 'frolunda': 176, 'farjestad': 175, 'linkoping': 178, 'timra': 185, 'vaxjo': 186, 'assat': 187, 'dusseldorf': 203,
-         'koln': 208, 'munchen': 211, 'sodertalje': 167, 'brynas': 165, 'lulea': 179, 'djurgarden': 162}
-US_CHL = [138, 144, 150, 151, 153, 156, 98, 99, 112]
-LEAGUE_POOL = {'SWEDEN': list(range(173, 187)), 'FINLAND': list(range(188, 202)), 'CZECHIA': list(range(216, 230)), 'SWISS': list(range(230, 244)),
-               'GERMANY': list(range(202, 216))}
+def _band(key):
+    """(lo, hi) of a league's team-number band, from the registry (issue 98: the pools and search ranges below come
+    from leagues.py, never from fixed numbers. The old fixed ones followed the kOtt record order, which is off by
+    one to four teams from team 97 up: 'quebec': 127 is Halifax, OHL 97-116 started on an empty shell)."""
+    return leagues.LEAGUES[key].team_numbers[0]
+
+def _name_match(g, b):
+    """The club-name rule by_club has always used: equal, or one is a >=4-char prefix of the other."""
+    return bool(g) and (g == b or (len(g) >= 4 and len(b) >= 4 and (b.startswith(g) or g.startswith(b))))
+
+def _span(lo, hi): return list(range(lo, hi + 1))
+
+CHL = {k.upper(): _band(k) for k in ('ohl', 'qmjhl', 'whl')}
+#: junior + European range whose team names are read (OHL start .. Mixed European end)
+JUNIOR_EURO = (_band('ohl')[0], _band('mixed_europe')[1])
+#: where a club-name search starts for a league that is not a CHL league: the Top Prospects band, so the search never
+#: reaches the CHL clubs (a USHL 'Tri-City' must not become the WHL Tri-City)
+CLUB_SEARCH = (_band('top_prospects')[0], _band('mixed_europe')[1])
+LEAGUE_POOL = {c: _span(*_band(k)) for c, k in (('SWEDEN', 'shl'), ('FINLAND', 'liiga'), ('CZECHIA', 'czech'),
+                                                ('SWISS', 'swiss_nl'), ('GERMANY', 'del'))}
+#: European / Quebec clubs by normalised club name -> the normalised name the save's kOtt record stores. The record
+#: keeps only the first run of plain ASCII, so accented names are fragments ('Frolunda' is 'lunda', Quebec is 'bec')
+#: and prefix matching cannot find them. A club the save lacks is simply not found (falls through to the stand-in).
+ALIAS = {'quebec': 'bec', 'frolunda': 'lunda', 'farjestad': 'rjestads', 'linkoping': 'link', 'timra': 'timr',
+         'vaxjo': 'vxj', 'assat': 'ass', 'dusseldorf': 'sseldorf', 'koln': 'lner', 'munchen': 'nchen',
+         'sodertalje': 'dert', 'brynas': 'bryn', 'lulea': 'lule', 'djurgarden': 'djurg'}
+#: the US-based CHL clubs (WHL: Everett .. Wenatchee, OHL: Erie, Flint, Saginaw), picked by name inside the OHL and WHL
+#: bands. The old fixed numbers 138/144/150/151/156/98/99/112 are Calgary, Medicine Hat, Regina, Saskatoon,
+#: Vancouver, a shell, Barrie and Owen Sound.
+US_CHL = ('everett', 'portland', 'seattle', 'spokane', 'tricity', 'wenatchee', 'erie', 'flint', 'saginaw')
+
+def junk(t):
+    """True when a prospect on team number t is on a junk team: a free agent, or a team that is not a club in a
+    playable league (the registry decides: unknown numbers, CHEL, circuits, and the teams whose rows hold other
+    clubs' players - top prospects, classic, national). 157/158 are real WHL clubs (Victoria, Wenatchee), and the
+    Mixed European clubs (250-268) are real clubs too: the old t >= 257 / (157, 158) rule was a position-naming error."""
+    lg = leagues.league_of(t)
+    return t == 0 or lg is None or not lg.playable or lg.lines_from_rows
+
 class Placer:
     def __init__(self, sy, valid):
         self.valid = valid
-        self.names = {t: norm(sy.tname.get(t - 1, '') or '') for t in range(97, 257) if t in valid}
+        self.names = {t: norm(sy.tname.get(t - 1, '') or '') for t in range(JUNIOR_EURO[0], JUNIOR_EURO[1] + 1) if t in valid}
         self.load = collections.Counter()
+    def _alias(self, b):
+        frag = ALIAS[b]
+        for t in sorted(self.names):
+            if self.names[t] == frag: return t
+        return None
+    def _us_chl(self):
+        return [t for lo, hi in (_band('ohl'), _band('whl')) for t in range(lo, hi + 1)
+                if any(_name_match(self.names.get(t, ''), w) for w in US_CHL)]
     def by_club(self, club, league):
         if not club: return None
         base = club.upper().replace(' JR.', '').replace(' II', '').strip(); b = norm(base)
-        if b in ALIAS and ALIAS[b] in self.valid: return ALIAS[b]
+        if b in ALIAS:
+            t = self._alias(b)
+            if t is not None: return t
         lg = (league or '').upper().split(' - ')[-1]
-        rng = CHL[lg] if lg in CHL else (159, 256)
+        rng = CHL[lg] if lg in CHL else CLUB_SEARCH
         for t in range(rng[0], rng[1] + 1):
-            g = self.names.get(t, '')
-            if g and (g == b or (len(g) >= 4 and len(b) >= 4 and (b.startswith(g) or g.startswith(b)))): return t
+            if _name_match(self.names.get(t, ''), b): return t
         return None
     def standin(self, league):
         lg = (league or '').upper()
-        if lg == 'ECHL': return self.balance(list(range(69, 97)))
+        if lg == 'ECHL': return self.balance(_span(*_band('echl')))
         for key, pool in LEAGUE_POOL.items():
             if lg.startswith(key): return self.balance(pool)
-        if lg.startswith('OHL') or lg == 'HIGH-ON': return self.balance(list(range(97, 117)))
-        if lg.startswith('QMJHL'): return self.balance(list(range(117, 135)))
-        if lg.startswith('WHL'): return self.balance(list(range(135, 157)))
-        if lg and lg.split('-')[0] in ('SLOVAKIA', 'LATVIA', 'DENMARK', 'RUSSIA', 'BELARUS', 'KAZAKHSTAN', 'NORWAY', 'FRANCE', 'ITALY', 'AUSTRIA', 'POLAND', 'SLOVENIA'): return self.balance(list(range(117, 135)))
-        return self.balance(US_CHL)
+        if lg.startswith('OHL') or lg == 'HIGH-ON': return self.balance(_span(*CHL['OHL']))
+        if lg.startswith('QMJHL'): return self.balance(_span(*CHL['QMJHL']))
+        if lg.startswith('WHL'): return self.balance(_span(*CHL['WHL']))
+        if lg and lg.split('-')[0] in ('SLOVAKIA', 'LATVIA', 'DENMARK', 'RUSSIA', 'BELARUS', 'KAZAKHSTAN', 'NORWAY', 'FRANCE', 'ITALY', 'AUSTRIA', 'POLAND', 'SLOVENIA'): return self.balance(_span(*CHL['QMJHL']))
+        return self.balance(self._us_chl())
     def balance(self, pool):
         pool = [t for t in pool if t in self.valid] or sorted(self.valid)
         return min(pool, key=lambda t: (self.load[t], pool.index(t)))
@@ -133,7 +175,7 @@ def main(slot, dry):
             if r >= 0.84 and lineup.group(m.summary(j)['pos']) == g and (best is None or r > best[0]): best = (r, j)
         if best: notes.append(f'FUZZY {pr["first"]} {pr["last"]} ~ {m.names[best[1]][0]} {m.names[best[1]][1]}')
         return best[1] if best else None
-    placer = Placer(sy, {t for t in range(69, 257) if len(by_team[t]) >= 15}); stats = collections.Counter(); created = []; matched = {}
+    placer = Placer(sy, {t for t in range(_band('echl')[0], JUNIOR_EURO[1] + 1) if len(by_team[t]) >= 15}); stats = collections.Counter(); created = []; matched = {}
     for pr in allp:
         i = find(pr)
         if i is not None and (i in A.nhl or i in Ahl.realset): stats['nhl_or_ahl_skip'] += 1; boost.append((i, pr)); continue
@@ -158,7 +200,6 @@ def main(slot, dry):
         if not cands: cands = [v for v in occ if v not in protected and lineup.group(tm.pos(v)) != 'G']
         if not cands: return None
         return min(cands, key=lambda v: (lineup.group(tm.pos(v)) != g, m.summary(v).get('ovr', 0)))
-    JUNK = lambda t: t == 0 or t >= 257 or t in (157, 158)
     for pr in sorted(allp, key=lambda p: (p['pick'] is None, p['pick'] or 0)):
         if 'id' not in pr: continue
         full = pr['first'] + ' ' + pr['last']; g = grp(pr['pos']); i = pr['id']
@@ -170,12 +211,12 @@ def main(slot, dry):
                 stats['parent_set'] += 1
                 if not dry: d.player_put(i, 'dbBW', par)
             else: stats['parent_kept'] += 1
-            if JUNK(t):
+            if junk(t):
                 v = None
                 for _try in range(40):
                     if _try == 0: t1 = placer.place(pr)
                     elif _try >= 3:
-                        cand = sorted((t for t in placer.valid if 97 <= t <= 256), key=lambda t: (placer.load[t], t)); t1 = cand[(_try - 3) % len(cand)]; placer.load[t1] += 1
+                        cand = sorted((t for t in placer.valid if JUNIOR_EURO[0] <= t <= JUNIOR_EURO[1]), key=lambda t: (placer.load[t], t)); t1 = cand[(_try - 3) % len(cand)]; placer.load[t1] += 1
                     else: t1 = placer.standin(pr.get('league')); placer.load[t1] += 1
                     t0 = t1 - 1; tm.t = t0
                     v = victim(t0, g)
@@ -195,7 +236,7 @@ def main(slot, dry):
         for _try in range(40):
             if _try == 0: t1 = placer.place(pr)
             elif _try >= 3:
-                cand = sorted((t for t in placer.valid if 97 <= t <= 256), key=lambda t: (placer.load[t], t)); t1 = cand[(_try - 3) % len(cand)]; placer.load[t1] += 1
+                cand = sorted((t for t in placer.valid if JUNIOR_EURO[0] <= t <= JUNIOR_EURO[1]), key=lambda t: (placer.load[t], t)); t1 = cand[(_try - 3) % len(cand)]; placer.load[t1] += 1
             else: t1 = placer.standin(pr.get('league')); placer.load[t1] += 1
             t0 = t1 - 1; tm.t = t0
             v = victim(t0, g)
