@@ -41,7 +41,7 @@ RECORDS = [(0, b'Anaheim'), (1, b'Winnipeg'),        # NHL: buDa = index
            (9, b'\xc3\xa9'),                         # nothing printable: absent
            (7, b'Ab'),                               # too short: absent
            (319, b'Canada'), (332, b'Russia'),       # the order disagrees with the number
-           (8, b'Q\xc3\xa9bec')]                     # an accented name comes out as the first ASCII run
+           (8, b'Qu\xc3\xa9bec')]                    # an accented name is read whole, as UTF-8
 
 
 def test_names_are_keyed_by_the_buda_number_plus_one():
@@ -49,9 +49,20 @@ def test_names_are_keyed_by_the_buda_number_plus_one():
     assert names[1] == 'Anaheim' and names[2] == 'Winnipeg'      # buDa 0 = Anaheim stays record 0 only
     assert names[6] == 'Boston'                                   # record 4, not record 5
     assert names[320] == 'Canada' and names[333] == 'Russia'
-    assert names[9] == 'bec'                                      # accents still leave fragments, as before
+    assert names[9] == 'Québec'                              # accented names are read as UTF-8, not fragments
     assert 'Barrie' not in names.values() and 'Erie' not in names.values()   # buDa 0 shells are skipped
     assert 10 not in names and 8 not in names                     # nothing printable / too short
+
+
+def test_accented_names_decode_in_full():
+    names = team_names(FakeDB([(128, b'Qu\xc3\xa9bec'), (179, b'F\xc3\xa4rjestads'), (212, b'M\xc3\xbcnchen')]))
+    assert names == {129: 'Québec', 180: 'Färjestads', 213: 'München'}
+
+
+def test_a_short_junk_run_before_the_name_is_skipped():
+    # every real record starts with a 2-byte value (for example b'0u') that is not the name
+    names = team_names(FakeDB([(4, b'0u\x00\x00Boston')]))
+    assert names == {5: 'Boston'}
 
 
 def test_the_first_record_wins_a_repeated_number():
@@ -111,3 +122,9 @@ def test_real_save_canada_is_320_and_holds_the_stars(real_save):
     assert page['from_rows'] and page['line_editable']
     usa = {m.names[s['id']][1] for s in leagueteams.roster_for(m, 338)['players']}
     assert 'Matthews' in usa
+
+
+def test_real_save_accented_clubs_are_whole_names(real_save):
+    m = _model(real_save)
+    assert [m.club_name(n) for n in (129, 166, 180, 190, 213, 216, 267)] ==         ['Québec', 'Djurgården', 'Frölunda', 'Växjö', 'Kölner', 'München', 'HC Košice']
+    assert not any('�' in m.club_name(n) for n in range(1, 400))

@@ -63,12 +63,13 @@ follow-up issue) and the baseline bullets in the older sections below.
 - Owner club: `ubPc.dbBW` is 6 bits (max value 63) and holds the owning NHL club's team number
   (0 = free agent); it can only represent teams 1–63, so the owner column is meaningless above that.
   Used the same way in `rostermod.swap_players` / `sync.apply` (owner = parent NHL club).
-- Names: first printable (latin1, ≥3 char) run in the `kOtt` record, taken **by the `buDa` field, not by
-  the record position** (see the correction above; `rostermod.team_names`). The measurement tables
-  below were made with the old positional reading and are superseded by the corrected table. **Limitation:** the regex splits on every non-ASCII byte, so names with
-  accented characters come out as fragments (e.g. dXSB 167 stores "Södertälje SK" and the first run
-  is `dert`; the full record dump in the script output shows all fragments: `dert`, `lje`, `SSK`).
-  Affected mostly in the Swedish/SHL/DEL/Czech bands. See "Full kOtt record dumps" in the script output.
+- Names: first run of 3 or more printable bytes (ASCII plus the UTF-8 high bytes 0x80-0xFF) in the `kOtt`
+  record, decoded as UTF-8 and taken **by the `buDa` field, not by the record position** (see the correction
+  above; `rostermod.team_names`). Every record starts with a 2-byte value that is not the name, hence the
+  minimum of 3. Accented clubs come out whole (Québec, Frölunda, München, HC Košice); an earlier ASCII-only
+  reading left fragments (`bec`, `lunda`, `nchen`). The measurement tables below were made with the old
+  positional reading and are superseded by the corrected table; the script output (`dump_leagues.py`) still
+  prints the fragments in its record dumps.
 
 Save totals: 13,300 players (`ubPc`), 19,030 roster rows (`eGlu`), 577 team records (`kOtt`),
 4,881 free agents (`dXSB = 0`).
