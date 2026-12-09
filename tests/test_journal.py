@@ -21,6 +21,7 @@ import pytest
 
 import eaattr
 import journal
+import lineup
 import model
 import ops
 import server as servermod
@@ -307,12 +308,15 @@ def test_undo_all_random_edits_restores_original_bytes(real_save, monkeypatch):
     assert edited
 
     tri = F = D = G = None
-    for tri in sorted(sync.TRI_TEAM0):                 # a team with fully readable lines
-        st = ops.lines_state(m, tri)
-        F, D, G = st['default']['F'], st['default']['D'], st['default']['G']
-        if all(x is not None for x in F + D + G):
+    for cand in sorted(sync.TRI_TEAM0):                # a team with fully readable lines
+        st = ops.lines_state(m, cand)
+        f, dd, g = st['default']['F'], st['default']['D'], st['default']['G']
+        # issue 119: readable is not enough - the lines editor refuses a team whose roster rows claim a line spot
+        # twice (Test A has such a team), so the team must also pass the check set_lines runs on the result
+        if all(x is not None for x in f + dd + g) and not lineup.check_team(m, sync.TRI_TEAM0[cand]):
+            tri, F, D, G = cand, f, dd, g
             break
-    assert tri, 'no team with fully readable lines in this save'
+    assert tri, 'no team with fully readable lines that the lines editor accepts in this save'
     if len(F) > 1 and F[0] != F[1]:                         # swap two line-1 forwards so the op really writes
         F = [F[1], F[0]] + list(F[2:])
     m.journal.begin('lines', 'lines %s' % tri)
