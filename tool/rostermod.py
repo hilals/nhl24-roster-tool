@@ -79,8 +79,8 @@ def team_names(db):
     and callers show "Team N".
 
     The name is the first run of printable ASCII (3 or more characters) of the record, as before: accented
-    club names still come out as fragments ('lunda' for Frolunda), which prospects_apply's prefix matching
-    relies on."""
+    club names still come out as fragments ('lunda' for Frolunda, 'bec' for Quebec); prospects_apply.ALIAS maps
+    those clubs to their fragment, because prefix matching cannot find them."""
     K = db.tabs['kOtt']
     kf = {f[0]: f for f in K.fields}
     out = {}
