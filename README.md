@@ -81,6 +81,8 @@ You need at least one Custom Roster saved in NHL 24 first (the game creates it w
 Requires Python 3.10+.
 
 - Start: `run_gui.bat` (installs `lz4` and `xxhash` on first run).
+- Linux and macOS: `./run_gui.sh` does the same. If `lz4` and `xxhash` are not installed it puts them in a private `.venv` (Debian/Ubuntu need `python3-venv`). Moving backups to the trash there needs `gio`, `trash-put` (trash-cli) or `kioclient`; without one the editor refuses and leaves the backup alone. Point the editor at your game folder with the folder box on first start (Linux has no folder window unless Python's tkinter is installed).
+- Linux AppImage (one file, Python inside): `packaging/build_appimage.sh [--smoke]` on an x86_64 Linux machine or WSL. On first start it copies the app to `~/.local/share/nhl24-roster-editor/app` and runs it from there, so `config.json` and `slot_names.json` survive updates.
 - Development dependencies: `pip install -r requirements-dev.txt`.
 - Tests: `python -m pytest`. The real-save tests also need `NHL24_TEST_SAVE` pointing at a **test** slot (`RosterCustom5` or `RosterCustom6`), never your Main slot.
 - Lint: `ruff check --select F821,E9 tool scripts tests`.
