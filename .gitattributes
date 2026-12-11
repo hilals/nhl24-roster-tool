@@ -1,0 +1,2 @@
+# the Linux/macOS launcher must keep LF line endings, or the shell cannot run it
+*.sh text eol=lf
