@@ -55,7 +55,7 @@ def meta():
             'leagues': leagueteams.league_list(),
             'loaded': STATE['m'].slot if STATE['m'] else None, 'paths': model.PATH_INFO,
             'version': version.__version__,
-            'main_slot': model.main_slot(), 'backup_keep': model.BACKUP_KEEP,
+            'main_slot': model.main_slot(), 'backup_keep': model.BACKUP_KEEP, 'trash_name': model.trash_name(),
             'update_notice': model.update_notice()}
 
 def status():

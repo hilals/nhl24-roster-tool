@@ -122,7 +122,7 @@
     <button data-sec="patch" title="Share roster card changes as a patch file"><b>Roster patch</b><span>Send or apply your card changes</span></button>
     <button data-sec="share" title="Share the tool with a friend"><b>Share roster</b><span>Zip with an installer</span></button>
     <button data-sec="settings" title="Game folder and other settings"><b>Game folder</b><span>Where your saves are found</span></button>
-    <button data-sec="backups" title="Backups the tool made, and how to manage them"><b>Backups</b><span>Restore one, or move old ones to the Recycle Bin</span></button>
+    <button data-sec="backups" title="Backups the tool made, and how to manage them"><b>Backups</b><span>Restore one, or move old ones to the <span class="binName">Recycle Bin</span></span></button>
     <button data-sec="help" title="How the tool works, and how to report a problem"><b>Help &amp; diagnostics</b><span>What the tool does; support bundle</span></button>
   </nav>
   <div id="toolsBody">
@@ -131,7 +131,7 @@
     <div class="kv" id="pathsInfo"></div>
     <div class="bar" style="margin-top:0"><button id="changeFolder" title="Pick a different NHL 24 game folder">Change game folder</button></div></section>
   <section class="panel card tsec" data-sec="backups"><h3>Backups</h3>
-    <div class="sub">Before every save, copy or restore, the tool copies what is in the target slot into the backups folder (see Game folder). Nothing is ever deleted permanently: <b>Trash</b> moves a backup into your computer's Recycle Bin (restorable from there), and the only thing that happens on its own is that backups beyond the limit below are marked <b>old</b>. Restoring a backup reuses the Copy panel in the top bar: it overwrites the slot you pick (the slot's current content is backed up first).</div>
+    <div class="sub">Before every save, copy or restore, the tool copies what is in the target slot into the backups folder (see Game folder). Nothing is ever deleted permanently: <b>Trash</b> moves a backup into your computer's <span class="binName">Recycle Bin</span> (restorable from there), and the only thing that happens on its own is that backups beyond the limit below are marked <b>old</b>. Restoring a backup reuses the Copy panel in the top bar: it overwrites the slot you pick (the slot's current content is backed up first).</div>
     <div class="bar" style="margin-top:0"><label>Mark a backup old once there are more than this many from the same slot <input id="bkKeep" type="number" min="1" max="1000" style="width:90px"></label><button id="bkKeepSave" title="Remember the limit; only affects the 'old' marking, never deletes anything">Save limit</button></div>
     <table class="tbl" id="bkList"></table>
     <div class="bar"><button id="bkTrashOld" title="Move every backup marked old into the Recycle Bin (nothing is deleted permanently)">Trash all backups marked old</button></div>
