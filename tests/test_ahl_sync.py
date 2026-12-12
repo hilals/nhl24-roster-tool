@@ -289,6 +289,33 @@ def test_the_source_changeset_delegates_to_the_pure_core():
     assert (cs.source, cs.league, cs.changes, cs.unmatched) == ('ahl', 'ahl', [], [])
 
 
+def test_the_creator_position_of_a_source_position():
+    """A generic 'F' (195 of the 840 players of a fetched file) used to be created as a left defenceman
+    on a defenceman's roster row; it is a centre now."""
+    from ops.sync_ops import _creator_pos
+    assert [_creator_pos(p) for p in ('C', 'LW', 'RW', 'LD', 'RD', 'G')] == ['C', 'LW', 'RW', 'LD', 'RD', 'G']
+    assert (_creator_pos('F'), _creator_pos('D'), _creator_pos('G/F'), _creator_pos(''), _creator_pos(None)) == ('C', 'LD', 'G', 'C', 'C')
+
+
+def test_the_matcher_takes_the_same_name_and_birth_year_across_position_groups():
+    m = fresh()
+    am = _matcher(m)
+    # id 5 is a 1996-born forward. The file says D (an F/D disagreement, or an earlier sync created him on the wrong side):
+    # exact full name + birth year is the same person
+    assert am.find('Test06 Skater06', 'D', '1996-05-05') == 5
+    assert am.find('Test06 Skater06', 'LD', '1996-05-05') == 5
+    # the guards that matter stay: another birth year, no birth year, a goalie
+    assert am.find('Test06 Skater06', 'D', '2000-01-01') is None
+    assert am.find('Test06 Skater06', 'D') is None
+    assert am.find('Test06 Skater06', 'G', '1996-05-05') is None
+    # a nickname is not an exact name: it still needs the position group to agree
+    m.names[7] = ('Johnjason', 'Skater08')
+    assert _matcher(m).find('Jj Skater08', 'D', '1996-01-01') is None
+    # two players who fit equally are doubt, not a match
+    m.names[29] = ('Test06', 'Skater06')
+    assert _matcher(m).find('Test06 Skater06', 'D', '1996-05-05') is None
+
+
 # ---------------------------------------------------------------- the server routes (in-memory)
 
 def test_ahl_sync_routes_preview_apply_and_are_idempotent(srv, monkeypatch):
@@ -396,6 +423,50 @@ def test_ahl_apply_creates_a_missing_player_with_policy_ratings(real_save, monke
         assert d.player_get(z, 'dXSB') == n
         s = m.summary(z)
         assert (s['ovr'], s['role'], s['pot']) == (62, 5, 'MED')   # LW age 26: 62 + 0; bottom role; MED
+    finally:
+        model.SAVES = orig
+
+
+def test_ahl_apply_creates_a_generic_F_player_as_a_forward_not_a_defenceman(real_save, monkeypatch):
+    """The file's generic 'F' used to be created as 'LD': the new forward took a defenceman's roster row,
+    the next preview could not match him (file: forward, save: defence), and every sync created him
+    again. Now he is a forward on a forward row, and a second Apply finds nothing to do for him."""
+    import leagues, model, ops
+    from ops.common import _has_row
+    from sources import ahl as ahl_mod
+    orig = model.SAVES
+    model.SAVES = os.path.dirname(real_save)
+    try:
+        m = model.Model(os.path.basename(real_save))
+        d = m.d
+        FPOS = ('C', 'LW', 'RW')
+        n = next((t for t in range(37, 69)
+                  if leagues.league_of(t) is not None and leagues.league_of(t).key == 'ahl'
+                  and m.club_name(t)
+                  and any(m.names[i][1] and d.player_get(i, 'dXSB') == t and _has_row(m, i) and m.summary(i)['pos'] in FPOS
+                          for i in range(d.P.n))), None)
+        if n is None:
+            pytest.skip('the save has no usable AHL club (one with a forward holding a row)')
+        x = next(i for i in range(d.P.n)
+                 if m.names[i][1] and d.player_get(i, 'dXSB') == n and _has_row(m, i) and m.summary(i)['pos'] in FPOS)
+        known = ('C', 'LW', 'RW', 'LD', 'RD', 'G')
+        roster = []
+        for i in range(d.P.n):
+            if i == x or not m.names[i][1] or d.player_get(i, 'dXSB') != n:
+                continue
+            pos = m.summary(i)['pos']
+            if pos in known:
+                roster.append((m.names[i][0] + ' ' + m.names[i][1], pos, '%04d-01-01' % (d.player_get(i, 'qFnd') + 1900)))
+        roster.append(('Ziggy Testface', 'F', '2000-01-01'))             # the generic position
+        monkeypatch.setattr(ahl_mod, 'load_ahl', lambda path=None: {m.club_name(n): roster})
+        r = ops.ahl_apply(m)
+        assert not [f for f in r['failed'] if f.startswith('Ziggy')], r
+        z = next(i for i in range(d.P.n) if m.names[i] == ('Ziggy', 'Testface'))
+        assert d.player_get(z, 'dXSB') == n and m.summary(z)['pos'] in FPOS      # was 'LD'
+        # a second Apply recognises him instead of creating him again
+        r2 = ops.ahl_apply(m)
+        assert r2['applied'] == 0 and not [f for f in r2['failed'] if f.startswith('Ziggy')], r2
+        assert sum(1 for i in range(d.P.n) if m.names[i] == ('Ziggy', 'Testface')) == 1
     finally:
         model.SAVES = orig
 
