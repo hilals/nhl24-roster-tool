@@ -141,6 +141,7 @@ def realcheck(m, refresh=True):
 
 
 RELEASE_MAX_AGE_H = 12     # issue #122: how old the NHL snapshot may be before it can justify releasing anyone
+RELEASE_LOWEST_OVR = 40    # issue #122: the lowest overall the editor allows (model.edit: 40-99)
 RELEASE_MIN_AGE = 34       # issue #122: younger players are mostly the spare free agents that already fill vacated rows, not retirees
 
 def _snapshot_trustworthy(api, info):
@@ -184,18 +185,26 @@ def _release_rows(m):
         m._release.add(p)
     return rows
 
-def apply_releases(m, ids):
+def apply_releases(m, ids, lowest=False):
     """Release the ticked players to the free agents (issue #122). Re-checks each against a fresh look at the open roster
     first: an id the check no longer offers is skipped, never released. A spare free agent takes each vacated roster row
-    (the issue #13 move engine); one with no spare of that position is reported as failed. Nothing is saved."""
+    (the issue #13 move engine); one with no spare of that position is reported as failed. With `lowest`, each player actually
+    released also gets the lowest overall, so the game's free-agent signings do not pick a retiree up again; only the
+    players released here are touched, never a failed one. Nothing is saved."""
     realcheck(m, refresh=False)
     offered = m._release; log = []; failed = []; done = 0
     for x in [int(i) for i in ids]:
         lab = _label(m, x)
         if x not in offered: failed.append(lab + ': not offered for release any more (he is on a real list now, or the NHL data is out of date). Run the check again.'); continue
-        try: log.append('%s: %s' % (lab, move_to(m, x, 0)))
+        try: msg = move_to(m, x, 0)
         except ValueError as e: failed.append('%s: %s' % (lab, e)); continue
         done += 1
+        if lowest:
+            try:
+                ch = [c for c in m.edit(x, {'ovr': RELEASE_LOWEST_OVR}) if c.startswith('overall')]
+                if ch: msg += ' Rating set to the lowest (%s).' % ch[0]
+            except ValueError as e: msg += ' Rating left as it was: %s.' % e
+        log.append('%s: %s' % (lab, msg))
     m.d._maps = None
     return {'moved': done, 'renumbered': 0, 'lines': log, 'failed': failed}
 

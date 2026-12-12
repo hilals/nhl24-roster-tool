@@ -121,7 +121,8 @@ def test_a_saved_copy_is_trusted_only_while_young(tmp_path, monkeypatch):
 # ---- applying
 def _apply_model(monkeypatch, offered):
     moved = []
-    m = types.SimpleNamespace(d=types.SimpleNamespace(_maps='x'), names=[('A', 'One'), ('B', 'Two'), ('C', 'Three')], _release=set())
+    m = types.SimpleNamespace(d=types.SimpleNamespace(_maps='x'), names=[('A', 'One'), ('B', 'Two'), ('C', 'Three')], _release=set(), edits=[])
+    m.edit = lambda i, ch: (m.edits.append((i, ch)), ['overall 82->40'])[1]
     monkeypatch.setattr(so, 'realcheck', lambda mm, refresh=True: setattr(mm, '_release', set(offered)))
     monkeypatch.setattr(so, '_label', lambda mm, i: mm.names[i][1])
     monkeypatch.setattr(so, 'move_to', lambda mm, i, t: (moved.append((i, t)), 'is now a free agent')[1])
@@ -131,6 +132,7 @@ def _apply_model(monkeypatch, offered):
 def test_apply_releases_only_what_is_still_offered(monkeypatch):
     m, moved = _apply_model(monkeypatch, offered={0, 1})
     r = so.apply_releases(m, [0, 2])
+    assert m.edits == []                                            # no rating change unless asked
     assert moved == [(0, 0)]                                        # to team 0 = the free agents
     assert r['moved'] == 1 and len(r['failed']) == 1 and 'Three' in r['failed'][0] and 'not offered' in r['failed'][0]
 
@@ -187,3 +189,28 @@ def test_goalies_can_be_spare_free_agents():
                               summary=lambda p: {'pos': 'G' if p == 0 else 'C', 'ovr': 70})
     assert common._spare_fas(m, 'G', 75) == [0]
     assert common._spare_fas(m, 'F', 75) == [1]
+
+
+def test_released_players_get_the_lowest_overall_only_when_asked(monkeypatch):
+    m, moved = _apply_model(monkeypatch, offered={0, 1})
+    r = so.apply_releases(m, [0, 1, 2], lowest=True)
+    assert m.edits == [(0, {'ovr': 40}), (1, {'ovr': 40})]           # the two released, not the one that was refused
+    assert r['moved'] == 2 and 'lowest' in r['lines'][0]
+
+
+def test_a_player_that_could_not_be_released_keeps_his_rating(monkeypatch):
+    m, _ = _apply_model(monkeypatch, offered={0})
+    monkeypatch.setattr(so, 'move_to', lambda mm, i, t: (_ for _ in ()).throw(ValueError('no spare')))
+    so.apply_releases(m, [0], lowest=True)
+    assert m.edits == []
+
+
+def test_a_rating_that_cannot_be_set_does_not_undo_the_release(monkeypatch):
+    m, _ = _apply_model(monkeypatch, offered={0})
+    m.edit = lambda i, ch: (_ for _ in ()).throw(ValueError('player has no rating row'))
+    r = so.apply_releases(m, [0], lowest=True)
+    assert r['moved'] == 1 and not r['failed'] and 'left as it was' in r['lines'][0]
+
+
+def test_the_lowest_overall_is_the_editor_minimum():
+    assert so.RELEASE_LOWEST_OVR == 40                              # model.edit accepts 40-99
