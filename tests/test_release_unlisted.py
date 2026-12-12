@@ -214,3 +214,19 @@ def test_a_rating_that_cannot_be_set_does_not_undo_the_release(monkeypatch):
 
 def test_the_lowest_overall_is_the_editor_minimum():
     assert so.RELEASE_LOWEST_OVR == 40                              # model.edit accepts 40-99
+
+
+def test_a_free_agent_who_is_not_retired_keeps_his_rating(wired, monkeypatch):
+    # Laine: 28, a free agent. Even if a sync parks him on an NHL row (on no real list), he is too young to be offered,
+    # and asking to release him anyway changes nothing: only offered players are released or lowered.
+    players = {**PL, 8: dict(first='Patrik', last='Laine', pos='LW', t=NYR, own=NYR, age=28, ovr=85)}
+    m = model(players, real={2})
+    assert 8 not in {r['id'] for r in so._release_rows(m)}
+    assert 4 not in m._release and 8 not in m._release          # the free agent and the young player on a row
+    edits = []
+    m.edit = lambda i, ch: edits.append(i) or ['overall 85->40']
+    m.d._maps = None
+    monkeypatch.setattr(so, 'realcheck', lambda mm, refresh=True: None)
+    monkeypatch.setattr(so, '_label', lambda mm, i: mm.names[i][1])
+    r = so.apply_releases(m, [4, 8], lowest=True)
+    assert edits == [] and r['moved'] == 0 and len(r['failed']) == 2
