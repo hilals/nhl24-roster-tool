@@ -1,6 +1,11 @@
 """Helpers to edit a decoded NHL 24 DB (bytearray) - players, jerseys, team moves."""
+import re
 import struct
 from edb import load_by_tag, intfields
+
+#: the first run of these bytes (3 or more) in a kOtt record is the team name: ASCII text plus the UTF-8 high
+#: bytes ('Qu\xc3\xa9bec'). Every record starts with a 2-byte value that is not part of the name, hence the minimum.
+_NAME_RUN = re.compile(rb'[\x20-\x7e\x80-\xff]{3,}')
 
 class DB:
     def __init__(self, db):
@@ -34,7 +39,12 @@ class DB:
         return bytes(self.db[off+byte:off+byte+n]).split(b'\0')[0].decode('latin1')
     def set_pstr(self, i, byte, n, s, clear_name_ids=True):
         off = self.P.rec0 + i * self.P.rs
-        new = s.encode('latin1', 'replace')[:n-1].ljust(n, b'\0')
+        # Names are UTF-8 in the save (EA's "Noren" is b'Nor\xc3\xa9n'; readers decode latin1 and sync.fixm repairs it).
+        # Cut whole characters only, so a 2-byte letter is never split at the end of the field.
+        new = s.encode('utf-8')
+        while len(new) > n - 1:
+            s = s[:-1]; new = s.encode('utf-8')
+        new = new.ljust(n, b'\0')
         cur = bytes(self.db[off+byte:off+byte+n])
         if new != cur and self.journal is not None:
             self.journal.note('ubPc', i, 'name@%d' % byte, cur, new, raw=True, off=byte, n=n)
@@ -66,6 +76,34 @@ class DB:
             for r in k2rows.get(k, []):
                 if self.get(self.E, self.ef, r, 'dXSB') == team0: out.append(r)
         return out
+
+def team_names(db):
+    """{team number: name} read from kOtt by the buDa field, never by record position (issue 98).
+
+    kOtt stores each team's number in buDa (vfEq mirrors it), and the record order disagrees with it from
+    team 97 up: position named team 320 "Russia" while buDa says Canada (the national team whose roster rows
+    hold Crosby and McDavid). Team number = buDa + 1, the same dXSB = index + 1 rule the rest of the tool
+    uses. Records with buDa = 0 are skipped except record 0, which is Anaheim (team 1): the other 46 are
+    nameless or shell records. A number without a record (for example 97, 98, 277, 278, 316, 317) is absent,
+    and callers show "Team N".
+
+    The name is the first run of 3 or more printable bytes of the record - ASCII 0x20-0x7E plus the UTF-8 high
+    bytes 0x80-0xFF - decoded as UTF-8, so accented clubs come out whole (Quebec, Frolunda and Munchen with their accents)
+    instead of the fragments the old ASCII-only run left ('bec', 'lunda', 'nchen'). Leading replacement
+    characters are trimmed."""
+    K = db.tabs['kOtt']
+    kf = {f[0]: f for f in K.fields}
+    out = {}
+    for k in range(K.n):
+        num = db.get(K, kf, k, 'buDa') + 1
+        if num == 1 and k != 0:
+            continue                        # buDa = 0 shells; only record 0 is Anaheim
+        m = _NAME_RUN.search(bytes(db.db[K.rec0 + k * K.rs:K.rec0 + (k + 1) * K.rs]))
+        if m:
+            name = m.group(0).decode('utf-8', 'replace').lstrip('\ufffd')
+            if name:
+                out.setdefault(num, name)
+    return out
 
 def is_roster_row(d, r):
     """True when eGlu row r is a real roster row (issue #97).
