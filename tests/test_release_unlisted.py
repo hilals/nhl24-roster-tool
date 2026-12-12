@@ -162,3 +162,28 @@ def test_the_ahl_plan_flags_the_unlisted_note():
     m = fresh()
     p = ahl_sync.plan(m, _teams(m, _players(m, 0, 22), _players(m, 22, 44), [_sp('Test45 Skater45', 'RW')]))
     assert p['notes'] and all(n['unlisted'] and 'id' in n for n in p['notes'] if 'owned by' in n['text'])
+
+
+# ---- side rows and spare goalies
+def test_classic_team_rows_do_not_block_a_move():
+    # Seabrook is recorded on TBL and also holds rows on classic teams: that is normal, not a roster problem
+    import leagues
+    from ops.transfers import _intl_block
+    lo, hi = leagues.LEAGUES['classic'].team_numbers[0]
+    assert all(_intl_block(n - 1) for n in range(lo, hi))          # every classic team number is a side row
+    assert not _intl_block(lo - 2) and not _intl_block(0) and not _intl_block(31)    # the club teams before it still count
+    assert _intl_block(32) and _intl_block(304)                     # All-Star and national rows, as before
+
+
+def test_goalies_can_be_spare_free_agents():
+    # _spare_fas took only skater rating rows, so no goalie could ever be released (the retired goalies stayed put)
+    from ops import common
+    vals = {(0, 'dXSB'): 0, (0, 'qFnd'): 100, (0, 'wBIz'): 7,        # a free agent goalie born 2000, bound to no row
+            (1, 'dXSB'): 0, (1, 'qFnd'): 100, (1, 'wBIz'): 8}        # a free agent forward
+    d = types.SimpleNamespace(player_get=lambda i, t: vals[(i, t)], P=types.SimpleNamespace(n=2),
+                              L=types.SimpleNamespace(rec_cnt=0), lf=None, get=lambda *a: None)
+    m = types.SimpleNamespace(d=d, names=[('Spare', 'Goalie'), ('Spare', 'Forward')],
+                              rows=lambda p: ('G', 0) if p == 0 else ('S', 0),
+                              summary=lambda p: {'pos': 'G' if p == 0 else 'C', 'ovr': 70})
+    assert common._spare_fas(m, 'G', 75) == [0]
+    assert common._spare_fas(m, 'F', 75) == [1]

@@ -195,7 +195,10 @@ def _intl_block(t0):
     (teams 33-36) or tournament / alumni team (team 600+) at the same time as
     the row on their club team. Those rows are normal, not a roster problem,
     so the move guard ignores them (fix-transfers-multi-team-rows)."""
-    return 32 <= t0 <= 35 or t0 >= 304
+    # issue #122: the classic / legends / all-time teams (numbers 271-304, leagues.py "classic") are the same kind of
+    # side row: retired veterans such as Seabrook keep one while their club row is the real one, so releasing him must not
+    # be blocked by it.
+    return 32 <= t0 <= 35 or 270 <= t0 <= 303 or t0 >= 304
 
 def _candidates_on(m, target, g, mover, keep=()):
     """Same-group players with a roster row on team `target` (1-based number),
