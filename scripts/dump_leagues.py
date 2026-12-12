@@ -87,11 +87,15 @@ def load_db(slot_dir):
 def team_table(d):
     """Per team index: name, kOtt runs, player/owner/roster-row counts. #6
 
-    dXSB = index + 1. players = ubPc.dXSB == index+1; owner = ubPc.dbBW == index+1
-    (owner NHL club, see rostermod.swap_players); rows = eGlu.dXSB == index with
-    toWX > 0 (see lineup.Team.rows).
+    The team number (dXSB) is kOtt.buDa + 1, NOT the record position (issue 98: from team 97
+    up the record order disagrees with buDa; position named team 320 "Russia" while buDa says
+    Canada). players = ubPc.dXSB == number; owner = ubPc.dbBW == number (owner NHL club, see
+    rostermod.swap_players); rows = eGlu.dXSB == number - 1 with toWX > 0 (see
+    lineup.Team.rows). Records with buDa 0 other than record 0 (Anaheim) are shells without a
+    team number: they get dXSB 0 and no players or rows.
     """
     K = d.tabs['kOtt']
+    kf = {f[0]: f for f in K.fields}
     players = collections.Counter()
     owners = collections.Counter()
     for i in range(d.P.n):
@@ -105,9 +109,10 @@ def team_table(d):
     for t in range(K.n):
         rec = bytes(d.db[K.rec0 + t * K.rs:K.rec0 + (t + 1) * K.rs])
         runs = printable_runs(rec)
-        tnum = t + 1
-        pn = players.get(tnum, 0)
-        rn = rows.get(t, 0)
+        bu = d.get(K, kf, t, 'buDa')
+        tnum = bu + 1 if (bu or t == 0) else 0
+        pn = players.get(tnum, 0) if tnum else 0
+        rn = rows.get(tnum - 1, 0) if tnum else 0
         teams.append({
             'index': t, 'dXSB': tnum, 'band': classify(tnum),
             'name': runs[0] if runs else '', 'runs': runs,

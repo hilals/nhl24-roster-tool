@@ -320,7 +320,7 @@ def test_move_targets_are_validated_and_same_team_is_a_noop():
     m = fresh()
     p = ops.plan_move(m, 5, 33)                          # in no league: gap between NHL (1-32) and AHL (37-68)
     assert not p['ok'] and 'no league' in p['message'], p
-    p = ops.plan_move(m, 5, 382)                         # chel: a league, but not playable in game
+    p = ops.plan_move(m, 5, 397)                         # chel: a league, but not playable in game
     assert not p['ok'] and 'not playable' in p['message'], p
     p = ops.plan_move(m, 5, 1)                           # already on that team
     assert p['ok'] and p['action'] == 'none' and 'already on' in p['message'], p
@@ -456,6 +456,7 @@ def req(base, path, body=None):
     r = urllib.request.Request(base + path, data=data, method='POST' if data is not None else 'GET')
     if data is not None:
         r.add_header('Content-Type', 'application/json')
+        r.add_header('X-NHL24-Editor', '1')
     try:
         with urllib.request.urlopen(r, timeout=10) as f:
             return f.status, json.loads(f.read())

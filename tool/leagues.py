@@ -76,6 +76,11 @@ class League:
     playable: bool
     notes: str
     roster_rules: RosterRules | None = None  # per-league health rules (issue #12); None = no rules, info only
+    # issue 98: the league's roster rows hold players of other clubs (a national team's rows point at NHL players, a
+    # classic team's at current players), so the team's page and its lines are read from the rows, not from the players
+    # whose club the team is. No roster rules on purpose: the offseason wizard, Check all lines and Repair lines keep
+    # leaving these teams alone.
+    lines_from_rows: bool = False
 
     def has(self, number: int) -> bool:
         return any(lo <= number <= hi for lo, hi in self.team_numbers)
@@ -114,118 +119,118 @@ LEAGUES: dict[str, League] = {
         roster_rules=RosterRules(league="echl", name="ECHL", dressed_skaters=18, dressed_goalies=2),
     ),
     "ohl": League(
-        key="ohl", name="OHL", team_numbers=((97, 116),), tier=None, playable=True,
-        notes=("Corrected range 97-116 (issue 06): the baseline said 99-116, but 97 (Barrie) and "
-               "98 (Erie) are OHL clubs sitting below it - both empty shells (0 players, 0 rows). "
-               "18 teams have players (450 rows)."),
+        key="ohl", name="OHL", team_numbers=((99, 118),), tier=None, playable=True,
+        notes=("Issue 98: team numbers 99-118 (Barrie .. Windsor), 20 clubs, all with players (500 rows); "
+               "97 and 98 have no kOtt record, no players and no rows (listed under unknown). The old table "
+               "said 97-116 because it named teams by record position instead of by the buDa field."),
         roster_rules=RosterRules(league="ohl", name="OHL", dressed_skaters=18, dressed_goalies=2),
     ),
     "qmjhl": League(
-        key="qmjhl", name="QMJHL", team_numbers=((117, 134),), tier=None, playable=True,
-        notes="VERIFIED: 18 teams, all with roster rows (449 rows).",
+        key="qmjhl", name="QMJHL", team_numbers=((119, 136),), tier=None, playable=True,
+        notes="Issue 98: 18 clubs (Acadie-Bathurst .. Victoriaville), all with roster rows (450 rows).",
         roster_rules=RosterRules(league="qmjhl", name="QMJHL", dressed_skaters=18, dressed_goalies=2),
     ),
     "whl": League(
-        key="whl", name="WHL", team_numbers=((135, 156),), tier=None, playable=True,
-        notes="VERIFIED: 22 teams, all with roster rows (561 rows).",
+        key="whl", name="WHL", team_numbers=((137, 158),), tier=None, playable=True,
+        notes="Issue 98: 22 clubs (Brandon .. Wenatchee), all with roster rows (563 rows).",
         roster_rules=RosterRules(league="whl", name="WHL", dressed_skaters=18, dressed_goalies=2),
     ),
     "top_prospects": League(
-        key="top_prospects", name="Top Prospects", team_numbers=((157, 158),), tier=None, playable=True,
-        notes="VERIFIED: 2 teams (Red / White), both with players (25-28) and roster rows (53 rows).",
-        roster_rules=RosterRules(league="top_prospects", name="Top Prospects", dressed_skaters=18, dressed_goalies=2),
+        key="top_prospects", name="Top Prospects", team_numbers=((159, 160),), tier=None, playable=True,
+        notes=("Issue 98: 2 teams (Top Prospects Red / White) with 22 and 21 roster rows and no players of "
+               "their own: the rows are held by players of other teams, like the national teams, so the "
+               "page and the lines are read from the rows (lines_from_rows). No roster rules."),
+        lines_from_rows=True,
     ),
     "swedish_2nd": League(
-        key="swedish_2nd", name="Swedish 2nd tier", team_numbers=((159, 172),), tier=None, playable=True,
-        notes=("Corrected range 159-172 (issue 06): the baseline said 163-172, but 159 (AIK) and "
-               "160 (Almtuna) have 22/21 rows without players, and 161 (Bjorkloven) / 162 (Djurg) "
-               "are shells. 10 teams have players (267 rows)."),
+        key="swedish_2nd", name="Swedish 2nd tier", team_numbers=((163, 176),), tier=None, playable=True,
+        notes=("Issue 98: 14 clubs (AIK .. Nybro), all with roster rows (373 rows). 161 and 162 have no "
+               "kOtt record, no players and no rows."),
         roster_rules=RosterRules(league="swedish_2nd", name="Swedish 2nd tier", dressed_skaters=18, dressed_goalies=2),
     ),
     "shl": League(
-        key="shl", name="SHL", team_numbers=((173, 186),), tier=None, playable=True,
-        notes="VERIFIED: 14 teams, all with roster rows (385 rows).",
+        key="shl", name="SHL", team_numbers=((177, 190),), tier=None, playable=True,
+        notes="Issue 98: 14 clubs (MODO .. Vaxjo), all with roster rows (389 rows).",
         roster_rules=RosterRules(league="shl", name="SHL", dressed_skaters=18, dressed_goalies=2),
     ),
     "liiga": League(
-        key="liiga", name="Liiga", team_numbers=((187, 201),), tier=None, playable=True,
-        notes="VERIFIED: 15 teams, all with roster rows (447 rows).",
+        key="liiga", name="Liiga", team_numbers=((191, 205),), tier=None, playable=True,
+        notes="Issue 98: 15 clubs (Assat .. TPS), all with roster rows (462 rows).",
         roster_rules=RosterRules(league="liiga", name="Liiga", dressed_skaters=18, dressed_goalies=2),
     ),
     "del": League(
-        key="del", name="DEL", team_numbers=((202, 215),), tier=None, playable=True,
-        notes="VERIFIED: 14 teams, 13 of 14 with players (380 rows); 206 (Ingolstadt) is an empty shell.",
+        key="del", name="DEL", team_numbers=((207, 220),), tier=None, playable=True,
+        notes="Issue 98: 14 clubs (Augsburg .. Wolfsburg), all with roster rows (391 rows); 206 is an empty shell.",
         roster_rules=RosterRules(league="del", name="DEL", dressed_skaters=18, dressed_goalies=2),
     ),
     "czech": League(
-        key="czech", name="Czech", team_numbers=((216, 229),), tier=None, playable=True,
-        notes="VERIFIED: 14 teams, all with roster rows (401 rows).",
+        key="czech", name="Czech", team_numbers=((221, 234),), tier=None, playable=True,
+        notes="Issue 98: 14 clubs (Brno .. Vitkovice), all with roster rows (418 rows).",
         roster_rules=RosterRules(league="czech", name="Czech", dressed_skaters=18, dressed_goalies=2),
     ),
     "swiss_nl": League(
-        key="swiss_nl", name="Swiss NL", team_numbers=((230, 243),), tier=None, playable=True,
-        notes="VERIFIED: 14 teams, all with roster rows (423 rows).",
+        key="swiss_nl", name="Swiss NL", team_numbers=((235, 248),), tier=None, playable=True,
+        notes="Issue 98: 14 clubs (Kloten .. Zug), all with roster rows (425 rows).",
         roster_rules=RosterRules(league="swiss_nl", name="Swiss NL", dressed_skaters=18, dressed_goalies=2),
     ),
     "mixed_europe": League(
-        key="mixed_europe", name="Mixed European league", team_numbers=((244, 268),), tier=None, playable=True,
-        notes=("Label CONTRADICTED by issue 06: not mostly Austrian - Austrian clubs (Black Wings, "
-               "Vorarlberg, Graz, KAC, Salzburg, Vienna, VSV) mixed with Italian (Bolzano, Pustertal, "
-               "Asiago), Hungarian (Fehervar), Swiss (Davos), French (Rouen), Norwegian (Stavanger), "
-               "Slovak (HC Ko), N. Irish (Belfast), Czech (Pardubice), Swedish, Finnish (Kalpa); "
-               "plus odd entries 263 (Canada, shell) and 268 (Anaheim, shell with an NHL name). "
-               "23 of 25 teams active (655 rows)."),
+        key="mixed_europe", name="Mixed European league", team_numbers=((250, 268),), tier=None, playable=True,
+        notes=("Issue 98: 250-268 - Austrian clubs mixed with Italian (Bolzano, Pustertal, Asiago), Hungarian "
+               "(Fehervar), Slovenian (Olimpija), Danish (Aalborg), French (Rouen), Norwegian (Stavanger), "
+               "Slovak (HC Ko) and N. Irish (Belfast) clubs. 18 of the 19 numbers have players (500 rows); "
+               "249 (just below the band) and 263 (inside it) are shells (no record, no players, no rows)."),
         roster_rules=RosterRules(league="mixed_europe", name="Mixed European league", dressed_skaters=18, dressed_goalies=2),
     ),
     "classic": League(
-        key="classic", name="Classic / legends / all-time", team_numbers=((271, 304),), tier=None, playable=True,
-        notes=("VERIFIED: 34 teams - 27 current-club names + Hartford + Minnesota (2nd entry) + Quebec + "
-               "All-Time East/West/All-Star/Grit; 29 active (1081 rows on 32 of 34); many teams hold rows "
-               "with only 0-3 players (partially filled legacy rosters); 277/278 (Dallas, Detroit) are "
-               "shells; the five current-club names absent from the band are ANA, BOS, SEA, UTA, VGK "
-               "(269-270 are Arizona/Boston shells just below the band)."),
+        key="classic", name="Classic / legends / all-time", team_numbers=((279, 315),), tier=None, playable=True,
+        notes=("Issue 98: 37 teams - the club legends Anaheim .. Washington (279-308), Hartford, Minnesota "
+               "(2nd entry) and Quebec, and All-Time East / West / All-Star / Grit (312-315); 1271 rows. "
+               "The later ones hold rows of players whose own team is another team, so the page and "
+               "the lines are read from the team's roster rows (lines_from_rows). 277/278 and 316/317 "
+               "are shells. The old table said 271-304 and named these teams by record position."),
+        lines_from_rows=True,
     ),
     "national": League(
-        key="national", name="National teams", team_numbers=((305, 378),), tier=None, playable=True,
-        notes=("VERIFIED with mislabel: four stacked blocks (305-328, 329-354, 355-364, 365-378 - "
-               "same countries repeated, probably different tournaments); 53 of the 75 teams in "
-               "305-379 active (1847 rows); 316/317 (Kazakstan, Latvia) are empty shells. "
-               "379 is EXCLUDED from this league: it is 'Mascots East', not a national team "
-               "(issue 06 correction) - see the unknown entry."),
+        key="national", name="National teams", team_numbers=((318, 379),), tier=None, playable=True,
+        notes=("Issue 98: 62 teams, 318 Austria .. 379 Denmark (1490 rows): several stacked blocks of "
+               "countries (the in-game Canada is 320 and holds Crosby, McDavid and Marchand, USA is 338). "
+               "Many hold rows of players whose own team is an NHL club or a classic team, so the page "
+               "and the lines are read from the team's roster rows (lines_from_rows). 316/317 and 380/381 "
+               "are shells; 382-393 is a second set of country-named teams, see the unknown entry. The old "
+               "table said 305-378 and named these teams by record position (320 was shown as Russia)."),
+        lines_from_rows=True,
     ),
     "chel": League(
-        key="chel", name="World of CHEL", team_numbers=((382, 385),), tier=None, playable=False,
-        notes=("Mode teams: 382 (CHEL1, 1 player, 24 rows), 383-385 (CHEL2-4, mostly empty: 0-25 rows). "
-               "playable=False: mostly shells with no usable roster data; a later issue may flip the flag "
-               "once lines work is verified here."),
+        key="chel", name="World of CHEL", team_numbers=((397, 400),), tier=None, playable=False,
+        notes=("Issue 98: CHEL1-4, 7 roster rows each and no players, line spots mixed up. playable=False: "
+               "no usable roster data; a later issue may flip the flag once lines work is verified here."),
     ),
     "circuit": League(
-        key="circuit", name="Circuit 1/2", team_numbers=((386, 425),), tier=None, playable=False,
-        notes=("Mode teams: 386-405 = Circuit 1 Team 1-20, 406-425 = Circuit 2 Team 1-20 (the stored "
-               "list is scrambled: 'Team 19' appears twice, at 414 and 424). Mostly empty: 394-396 have "
-               "7-16 players and 41 rows, 406-425 almost no players. playable=False; a later issue may "
-               "flip the flag once lines work is verified here."),
+        key="circuit", name="Circuit", team_numbers=((601, 721),), tier=None, playable=False,
+        notes=("Issue 98: mode teams 601-721 (Circuit 1 and 2 Team 1-20, country and NHL-club-name teams, "
+               "Circuit 5, 8 and 9 teams, celebrity / CPU teams); 7 roster rows each and almost no players "
+               "(the list is scrambled: 'Circuit 2 Team 19' appears twice, at 629 and 639). playable=False."),
     ),
     "circuit_9": League(
-        key="circuit_9", name="Circuit 9 (Teams 11/12)", team_numbers=((501, 502),), tier=None, playable=False,
-        notes=("Players exist (22 each) but 0 roster rows - they cannot take rows, so playable=False. "
-               "Oddity recorded as seen: the kOtt record holds two different names ("
-               "'Circuit 9 Team 11' and 'Circuit 8 - Bruins'); meaning unknown."),
+        key="circuit_9", name="Circuit 9 (501/502)", team_numbers=((501, 502),), tier=None, playable=False,
+        notes=("501 and 502 have no kOtt record: 22 players each and 0 roster rows - they cannot take rows, "
+               "so playable=False. What they are is unknown (not confirmed to be Circuit 9)."),
     ),
     "unknown": League(
         key="unknown", name="Unknown / special (non-league)",
-        team_numbers=((33, 36), (269, 270), (379, 381), (426, 500), (503, 577)),
+        team_numbers=((33, 36), (97, 98), (161, 162), (206, 206), (249, 249), (269, 278),
+                      (316, 317), (380, 396), (401, 500), (503, 600), (722, 997)),
         tier=None, playable=False,
-        notes=("Team numbers that belong to no league in docs/leagues.md: 33-36 = NHL division names "
-               "(Atlantic, Central, Metropolitan, Pacific; 20 rows each, 0 players; purpose UNCONFIRMED - "
-               "probably a playoff division-bracket template); 269-270 = Arizona/Boston shells; "
-               "379-381 = Mascots East / Mascots West / Fridge Raiders; 426-445 = a second set of "
-               "national-team shells; 446-465 = NHL-club-name shells; 466-500 and 503-506 = circuit/"
-               "celebrity/CPU mode teams (501-502 is the circuit_9 entry); 507-524 = $-prefixed "
-               "user-created private teams (512 is an oversized 232-player team with no rows - user data "
-               "on a test slot, not EA data); 525-531 = misc shells; 532-577 = 46 nameless empty records. "
-               "league_of() also returns this entry for 0 (free agent), negative numbers and numbers "
-               "above 577, which are not team numbers at all in the checked saves."),
+        notes=("Team numbers that belong to no league: 33-36 = NHL division names (Atlantic, Central, "
+               "Metropolitan, Pacific; 20 rows each, 0 players; purpose UNCONFIRMED); 97-98, 161-162, 206, "
+               "249, 269-270, 277-278, 316-317 and 380-381 = shells (no kOtt record, no players, no "
+               "rows); 271-276 = six European-club-named teams (Davos, Canada, Pardubice, Frolunda, Kalpa, "
+               "Ambri-Piotta) with 23-31 roster rows each and almost no players of their own, purpose "
+               "unconfirmed; 382-393 = a second set of country-named teams (Canada .. Denmark) with 21-25 "
+               "rows each and no players of their own, purpose unconfirmed; 394-396 = Mascots East / West and "
+               "Fridge Raiders; 401-500 and 503-600 = no record (512 is an oversized 232-player team with no "
+               "rows - user data on a test slot, not EA data); 722-997 = beyond the table. league_of() also "
+               "returns this entry for 0 (free agent), negative numbers and numbers above 997."),
     ),
 }
 
@@ -324,3 +329,9 @@ def team0_of(number: int) -> int:
 def number_of(team0: int) -> int:
     """0-based team0 index -> team number (dXSB)."""
     return team0 + 1
+
+
+def lines_editable(lg):
+    """True when the lines editor may open and write this league's teams (issue 98): a league with roster rules
+    (the club leagues), or one whose lines are read from the roster rows (top prospects, classic, national)."""
+    return lg is not None and lg.playable and (lg.roster_rules is not None or lg.lines_from_rows)
