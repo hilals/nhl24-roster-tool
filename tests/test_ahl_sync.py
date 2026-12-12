@@ -134,7 +134,8 @@ def test_a_free_agent_is_brought_in_when_the_file_lists_him_on_a_club():
     d = m.d
     lineup.remap_in(lineup.Team(m, 36), 45, 44)          # 44 (Club037) becomes a free agent
     assert d.player_get(44, 'dXSB') == 0
-    t37 = _players(m, 44, 66)
+    # 45 lost his own row in the setup above, and the club has 20 rows: the file leaves out 45 and 46, so 44 can take a row
+    t37 = [p for p in _players(m, 44, 66) if p.name not in ('Test46 Skater46', 'Test47 Skater47')]
     cs = ahl_sync.changeset(m, _teams(m, _players(m, 0, 22), _players(m, 22, 44), t37))
     moves = _by_kind(cs, 'move')
     assert [(c.player_id, c.team) for c in moves] == [(44, 'Club037')]
@@ -143,7 +144,7 @@ def test_a_free_agent_is_brought_in_when_the_file_lists_him_on_a_club():
 
 def test_a_missing_player_becomes_an_add_with_policy_ratings():
     m = fresh()
-    t2 = _players(m, 22, 44) + [_sp('Zoe Newforward', 'RW', '2007-01-01')]
+    t2 = _players(m, 23, 44) + [_sp('Zoe Newforward', 'RW', '2007-01-01')]      # the club's 22 rows: one forward leaves the file, Zoe takes his row
     cs = ahl_sync.changeset(m, _teams(m, _players(m, 0, 22), t2, _players(m, 44, 66)))
     adds = _by_kind(cs, 'add')
     assert len(adds) == 1
@@ -194,6 +195,66 @@ def test_a_player_listed_on_two_teams_keeps_the_first_listing():
     assert len(notes) == 1 and notes[0].player == 'Test45 Skater45'
     assert 'both Club037 and Club001' in notes[0].detail and 'kept on Club037' in notes[0].detail
     assert not _by_kind(cs, 'move') and cs.unmatched == []
+
+
+# ---------------------------------------------------------------- what can never be applied is a note, not a change
+# The fixture's Club037 has 22 roster rows: 14 forwards (44-55, 64, 65), 6 defencemen (56-61), 2 goalies (62, 63).
+
+def _notes_with(p, text):
+    return [n for n in p['notes'] if text in n['text']]
+
+
+def test_creates_that_do_not_fit_are_notes_not_changes():
+    m = fresh(owner37=0)
+    t37 = _players(m, 44, 66) + [_sp('Zoe Newforward', 'RW', '2005-01-01'), _sp('Yan Newforward', 'RW', '2005-01-01')]
+    p = ahl_sync.plan(m, _teams(m, None, None, t37))
+    assert p['adds'] == [] and p['moves'] == []                       # every row is held by a player the file lists
+    assert len(_notes_with(p, 'does not fit')) == 2
+    assert all('only 14 forward roster rows and the file lists 16 forwards' in n['text'] for n in _notes_with(p, 'does not fit'))
+    assert {u['name'] for u in p['unmatched']} == {'Zoe Newforward', 'Yan Newforward'}
+    assert all(u['detail'].startswith('does not fit') for u in p['unmatched'])
+
+
+def test_the_lowest_rated_move_in_is_the_one_that_does_not_fit():
+    m = fresh(owner37=0)
+    inc = [_players(m, 22, 23)[0], _players(m, 23, 24)[0]]            # two Club002 forwards the file lists on Club037
+    ovr = {i: m.summary(i)['ovr'] for i in (22, 23)}
+    t37 = [x for x in _players(m, 44, 66) if x.name != 'Test45 Skater45'] + inc       # 13 own forwards + 2 = 15 on 14 rows
+    p = ahl_sync.plan(m, _teams(m, None, _players(m, 24, 44), t37))
+    assert len(p['moves']) == 1 and len(_notes_with(p, 'does not fit')) == 1
+    stays, goes = sorted(ovr, key=lambda i: (-ovr[i], m.names[i][1]))
+    assert p['moves'][0]['id'] == stays and _notes_with(p, 'does not fit')[0]['player'] == m.names[goes][0] + ' ' + m.names[goes][1]
+
+
+def test_a_create_never_pushes_out_a_real_player_who_is_moving_in():
+    m = fresh(owner37=0)
+    t37 = [x for x in _players(m, 44, 66) if x.name != 'Test45 Skater45'] + _players(m, 22, 23) + [_sp('Zoe Newforward', 'RW', '2005-01-01')]
+    p = ahl_sync.plan(m, _teams(m, None, _players(m, 23, 44), t37))
+    assert [mv['id'] for mv in p['moves']] == [22] and p['adds'] == []        # the real player stays, the create is dropped
+    assert _notes_with(p, 'Zoe Newforward does not fit')
+
+
+def test_a_name_already_in_the_save_is_a_note_not_a_create_that_can_never_work():
+    m = fresh()
+    # id 5 ('Test06 Skater06') is born 1996; the file has a namesake born 2005, so the matcher (rightly) does not take him
+    t2 = _players(m, 23, 44) + [_sp('Test06 Skater06', 'RW', '2005-01-01')]
+    p = ahl_sync.plan(m, _teams(m, _players(m, 1, 22), t2, None))
+    assert p['adds'] == [] and [mv for mv in p['moves'] if mv['name'] == 'Test06 Skater06'] == []
+    assert len(_notes_with(p, 'a player with this exact name is already in the save')) == 1
+    u = [x for x in p['unmatched'] if x['name'] == 'Test06 Skater06']
+    assert len(u) == 1 and 'born 1996' in u[0]['detail'] and 'born 2005' in u[0]['detail']
+
+
+def test_a_move_the_roster_rows_forbid_is_a_note_not_a_change():
+    """A player who holds a second roster row on another pro team (a junior or European club) cannot be moved by the engine
+    ('fix the roster problems first'); the preview used to offer him as a change that failed on every Apply."""
+    m = fresh_multi()
+    give_intl_row(m, 1, 30)                          # player 1 (Club001) also holds a row of Club002's block: a second pro row
+    t37 = [x for x in _players(m, 44, 66) if x.name != 'Test45 Skater45'] + [_sp('Test02 Skater02', 'RW')]
+    p = ahl_sync.plan(m, _teams(m, None, None, t37))
+    assert [mv for mv in p['moves'] if mv['id'] == 1] == []
+    n = _notes_with(p, 'fix the roster problems first')
+    assert len(n) == 1 and n[0]['player'] == 'Test02 Skater02' and 'cannot be moved to Club037' in n[0]['text']
 
 
 # ---------------------------------------------------------------- Apply settles (no flip-flopping)
@@ -314,6 +375,15 @@ def test_the_matcher_takes_the_same_name_and_birth_year_across_position_groups()
     # two players who fit equally are doubt, not a match
     m.names[29] = ('Test06', 'Skater06')
     assert _matcher(m).find('Test06 Skater06', 'D', '1996-05-05') is None
+
+
+def test_a_same_group_namesake_of_the_wrong_year_does_not_hide_the_right_player_of_another_group():
+    m = fresh(); d = m.d
+    m.names[12] = ('Fil', 'Mesar'); m.names[6] = ('Fil', 'Mesar')     # 12 is a 1996 defenceman, 6 a forward
+    d.player_put(6, 'qFnd', 104)                                     # ... born 2004
+    # the file: a forward born 1996. The namesake in the forward group ranks first but is eight years off; the real one is the defenceman
+    assert _matcher(m).find('Fil Mesar', 'F', '1996-03-03') == 12
+    assert _matcher(m).find('Fil Mesar', 'F', '2004-03-03') == 6     # and the forward born 2004 is still himself
 
 
 # ---------------------------------------------------------------- the server routes (in-memory)
