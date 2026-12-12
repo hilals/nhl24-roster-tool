@@ -426,6 +426,11 @@ class H(BaseHTTPRequestHandler):
                     r = jop(need(), 'move', lambda: ops.apply_moves(need(), b.get('ids', [])), label='move players',
                             players=[int(i) for i in b.get('ids', [])])
                     return self.send(200, {**r, **status()})
+                if u.path == '/api/realrelease':
+                    # issue #122: release the ticked "on no real NHL list" players to the free agents (one journal entry, one Undo)
+                    r = jop(need(), 'move', lambda: ops.apply_releases(need(), b.get('ids', [])), label='release players',
+                            players=[int(i) for i in b.get('ids', [])])
+                    return self.send(200, {**r, **status()})
                 if u.path == '/api/bulk':
                     # Bulk edit (issue #24): validate op/ids/params before touching anything,
                     # then run the whole batch as ONE journal entry (jop) so one Undo

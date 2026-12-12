@@ -129,9 +129,75 @@ def realcheck(m, refresh=True):
         y = min(c)[2]; claimed.add(y); ys = m.summary(y)
         row.update(kind='callup', status='call up', swap_id=y, swap_name=_label(m, y), swap_pos=ys['pos'], swap_ovr=ys.get('ovr'))
     leftovers = sum(1 for p in range(d.P.n) if 1 <= d.player_get(p, 'dXSB') <= 32 and m.names[p][1] and p not in m._real and _has_row(m, p))
+    m._release = set()
+    rel_note = ''
+    if _snapshot_trustworthy(api, info):
+        out += _release_rows(m)
+    elif api:
+        rel_note = 'Release offers are off: they need the NHL rosters downloaded in the last %d hours and all 32 teams complete.' % RELEASE_MAX_AGE_H
     if inj_warn:
         info = {**info, 'warning': ((info.get('warning') or '') + ' ' + inj_warn).strip()}
-    return {'checked': n, 'not_on_team': out, 'injured': len(m._injured), 'leftovers': leftovers, **info}
+    return {'checked': n, 'not_on_team': out, 'injured': len(m._injured), 'leftovers': leftovers, 'release_note': rel_note, **info}
+
+
+RELEASE_MAX_AGE_H = 12     # issue #122: how old the NHL snapshot may be before it can justify releasing anyone
+RELEASE_MIN_AGE = 34       # issue #122: younger players are mostly the spare free agents that already fill vacated rows, not retirees
+
+def _snapshot_trustworthy(api, info):
+    """True when `api` is complete (32 teams, none short) and fresh: downloaded just now, or the saved copy is young.
+    Issue #122: a stale or partial list would call a newly signed player a leftover, so no release is offered then."""
+    if len(api) != 32 or any(len(pl) < 18 for pl in api.values()): return False
+    if info.get('source') == 'live': return True
+    try: return time.time() - os.path.getmtime(API_TXT) < RELEASE_MAX_AGE_H * 3600
+    except OSError: return False
+
+def _ahl_unlisted(m):
+    """Ids of NHL-owned players on a farm team the AHL file covers but does not list (the AHL sync leaves them with a note)."""
+    try:
+        from sources import ahl as ahl_src, ahl_sync
+        teams = ahl_src.AhlSource().fetch_teams()
+        return {n['id'] for n in ahl_sync.plan(m, teams)['notes'] if n.get('unlisted')} if teams else set()
+    except Exception:
+        return set()
+
+def _release_rows(m):
+    """Issue #122: players the real NHL lists do not carry and who look retired or gone: on a game NHL roster row (a
+    "leftover"), or owned by an NHL club on a farm team the AHL file covers but does not list. The game has no retirement
+    field, so "retired" means the free agents. Only players of RELEASE_MIN_AGE+ are offered: a released row is refilled by a
+    young spare free agent who is itself on no real list, and he must not be offered next. Anyone still on a Daily Faceoff page (healthy or hurt) is left alone, and every
+    row is only an offer: the user ticks who goes. Sets m._release to the offered ids."""
+    from dfo_match import norm
+    from sources import dailyfaceoff
+    d = m.d; listed, _ = dailyfaceoff.listed_names(refresh=False); farm = _ahl_unlisted(m); rows = []
+    for p in range(d.P.n):
+        if not m.names[p][1] or p in m._real: continue
+        t = d.player_get(p, 'dXSB')
+        if not ((1 <= t <= 32 and _has_row(m, p)) or p in farm): continue
+        name = m.names[p][0] + ' ' + m.names[p][1]
+        if norm(name) in listed: continue
+        s = m.summary(p)
+        if s['age'] < RELEASE_MIN_AGE: continue
+        where = s['team'] or s.get('club') or 'free agent'
+        if s.get('parent'): where += ' (property of %s)' % s['parent']
+        rows.append({'team': 'free agents', 'id': p, 'name': name, 'pos': s['pos'], 'api_id': None, 'where': where, 'age': s['age'],
+                     'ovr': s.get('ovr'), 'status': 'release', 'kind': 'release'})
+        m._release.add(p)
+    return rows
+
+def apply_releases(m, ids):
+    """Release the ticked players to the free agents (issue #122). Re-checks each against a fresh look at the open roster
+    first: an id the check no longer offers is skipped, never released. A spare free agent takes each vacated roster row
+    (the issue #13 move engine); one with no spare of that position is reported as failed. Nothing is saved."""
+    realcheck(m, refresh=False)
+    offered = m._release; log = []; failed = []; done = 0
+    for x in [int(i) for i in ids]:
+        lab = _label(m, x)
+        if x not in offered: failed.append(lab + ': not offered for release any more (he is on a real list now, or the NHL data is out of date). Run the check again.'); continue
+        try: log.append('%s: %s' % (lab, move_to(m, x, 0)))
+        except ValueError as e: failed.append('%s: %s' % (lab, e)); continue
+        done += 1
+    m.d._maps = None
+    return {'moved': done, 'renumbered': 0, 'lines': log, 'failed': failed}
 
 
 def _num(rec):

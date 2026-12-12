@@ -1,0 +1,164 @@
+"""Issue #122: the real-roster check offers to release players who are on no real NHL list (retired or gone).
+
+The game has no retirement field: "retired" is the free-agent pool (dXSB 0). The sync used to leave such players
+where they were, so a retired goalie sat on a farm team and long-gone veterans filled NHL roster rows. These tests use
+small stand-in models (the approach of test_callup_parked.py); no save or network is needed."""
+import os
+import time
+import types
+
+import pytest
+
+import ops.sync_ops as so
+from sources import ahl_sync, dailyfaceoff
+
+NYR = so.sync.TRI_TEAM0['NYR'] + 1          # dXSB of the NHL team
+FARM = 55                                   # a farm team number (37-68)
+
+
+def model(players, real):
+    """players: id -> dict(first, last, pos, t (dXSB), own (dbBW), age, row). `real`: ids on a real NHL list."""
+    m = types.SimpleNamespace()
+    m.names = [(players[i]['first'], players[i]['last']) for i in sorted(players)]
+    vals = {}
+    for i, p in players.items():
+        vals[(i, 'dXSB')] = p.get('t', 0); vals[(i, 'dbBW')] = p.get('own', 0)
+    m.d = types.SimpleNamespace(player_get=lambda i, tag: vals.get((i, tag), 0), P=types.SimpleNamespace(n=max(players) + 1))
+
+    def summary(i):
+        p = players[i]; t = p.get('t', 0)
+        s = {'pos': p['pos'], 'ovr': p.get('ovr', 70), 'age': p.get('age', 38), 'team': '', 'club': 'Free agent' if not t else 'Farm'}
+        if 1 <= t <= 32: s['team'] = 'NYR'
+        if p.get('own'): s['parent'] = 'NYR'
+        return s
+    m.summary = summary
+    m.rows = {i for i, p in players.items() if p.get('row', True)}
+    m._real = {i: 'NYR' for i in real}
+    m._release = set()
+    return m
+
+
+PL = {0: dict(first='Jonathan', last='Quick', pos='G', t=FARM, own=NYR),                   # retired, parked on the farm team
+      1: dict(first='Brent', last='Seabrook', pos='D', t=NYR, own=NYR),                    # long gone, still on an NHL row
+      2: dict(first='Real', last='Winger', pos='LW', t=NYR, own=NYR),                      # on a real list
+      3: dict(first='Hurt', last='Veteran', pos='C', t=NYR, own=NYR),                      # on no NHL list but on a Daily Faceoff page
+      4: dict(first='Patrik', last='Laine', pos='LW', t=0),                                # a free agent: nothing to release
+      5: dict(first='Farm', last='Prospect', pos='C', t=FARM, own=NYR),                    # NHL-owned farm player the AHL file lists
+      6: dict(first='No', last='Row', pos='D', t=NYR, own=NYR, row=False),                 # on the team but on no roster row
+      7: dict(first='Young', last='Filler', pos='C', t=NYR, own=NYR, age=22)}              # a spare free agent that took a vacated row
+
+
+@pytest.fixture
+def wired(monkeypatch):
+    monkeypatch.setattr(so, '_has_row', lambda mm, p: p in mm.rows)
+    monkeypatch.setattr(dailyfaceoff, 'listed_names', lambda refresh=False: ({'hurtveteran'}, None))
+    monkeypatch.setattr(so, '_ahl_unlisted', lambda mm: {0})                               # the AHL file omits Quick only
+
+
+def test_unlisted_players_are_offered_and_nobody_else(wired):
+    m = model(PL, real={2})
+    rows = so._release_rows(m)
+    assert {r['id'] for r in rows} == {0, 1} == m._release
+    assert all(r['kind'] == 'release' and r['team'] == 'free agents' and r['api_id'] is None for r in rows)
+
+
+def test_a_free_agent_is_never_offered_or_placed_on_a_team(wired):
+    m = model(PL, real={2})
+    assert 4 not in {r['id'] for r in so._release_rows(m)}          # Laine: already a free agent, no team gets him
+    assert m.d.player_get(4, 'dXSB') == 0
+
+
+def test_a_player_on_a_daily_faceoff_page_is_left_alone(wired):
+    assert 3 not in {r['id'] for r in so._release_rows(model(PL, real={2}))}
+
+
+def test_a_player_without_an_nhl_roster_row_is_not_offered(wired):
+    assert 6 not in {r['id'] for r in so._release_rows(model(PL, real={2}))}
+
+
+def test_a_young_player_on_no_list_is_not_offered(wired):
+    # the spare free agent that refills a released row is itself on no real list; offering him would never end
+    assert 7 not in {r['id'] for r in so._release_rows(model(PL, real={2}))}
+    assert so.RELEASE_MIN_AGE <= 38
+
+
+def test_a_real_player_is_never_offered(wired):
+    assert 2 not in {r['id'] for r in so._release_rows(model(PL, real={2}))}
+
+
+def test_the_row_carries_what_the_user_needs_to_decide(wired):
+    r = {x['id']: x for x in so._release_rows(model(PL, real={2}))}[0]
+    assert (r['name'], r['pos'], r['age'], r['ovr']) == ('Jonathan Quick', 'G', 38, 70)
+    assert 'NYR' in r['where']                                      # says whose property he is
+
+
+# ---- when the NHL data is trusted
+def full(n=32, size=20):
+    return {'T%02d' % i: [None] * size for i in range(n)}
+
+
+def test_a_live_complete_download_is_trusted():
+    assert so._snapshot_trustworthy(full(), {'source': 'live'})
+
+
+def test_a_partial_or_short_download_is_not_trusted():
+    assert not so._snapshot_trustworthy(full(n=31), {'source': 'live'})
+    assert not so._snapshot_trustworthy(full(size=17), {'source': 'live'})
+    assert not so._snapshot_trustworthy({}, {'source': 'live'})
+
+
+def test_a_saved_copy_is_trusted_only_while_young(tmp_path, monkeypatch):
+    f = tmp_path / 'api32.txt'; f.write_text('x')
+    monkeypatch.setattr(so, 'API_TXT', str(f))
+    assert so._snapshot_trustworthy(full(), {'source': 'saved'})
+    old = time.time() - (so.RELEASE_MAX_AGE_H + 1) * 3600
+    os.utime(f, (old, old))
+    assert not so._snapshot_trustworthy(full(), {'source': 'saved'})
+    monkeypatch.setattr(so, 'API_TXT', str(tmp_path / 'missing.txt'))
+    assert not so._snapshot_trustworthy(full(), {'source': 'saved'})
+
+
+# ---- applying
+def _apply_model(monkeypatch, offered):
+    moved = []
+    m = types.SimpleNamespace(d=types.SimpleNamespace(_maps='x'), names=[('A', 'One'), ('B', 'Two'), ('C', 'Three')], _release=set())
+    monkeypatch.setattr(so, 'realcheck', lambda mm, refresh=True: setattr(mm, '_release', set(offered)))
+    monkeypatch.setattr(so, '_label', lambda mm, i: mm.names[i][1])
+    monkeypatch.setattr(so, 'move_to', lambda mm, i, t: (moved.append((i, t)), 'is now a free agent')[1])
+    return m, moved
+
+
+def test_apply_releases_only_what_is_still_offered(monkeypatch):
+    m, moved = _apply_model(monkeypatch, offered={0, 1})
+    r = so.apply_releases(m, [0, 2])
+    assert moved == [(0, 0)]                                        # to team 0 = the free agents
+    assert r['moved'] == 1 and len(r['failed']) == 1 and 'Three' in r['failed'][0] and 'not offered' in r['failed'][0]
+
+
+def test_apply_releases_reports_a_player_with_no_spare(monkeypatch):
+    m, _ = _apply_model(monkeypatch, offered={0})
+    monkeypatch.setattr(so, 'move_to', lambda mm, i, t: (_ for _ in ()).throw(ValueError('no spare free agent of that position is available')))
+    r = so.apply_releases(m, [0])
+    assert r['moved'] == 0 and 'no spare' in r['failed'][0]
+
+
+# ---- Daily Faceoff names and the AHL note flag
+def test_listed_names_covers_healthy_and_hurt_players(monkeypatch):
+    data = {'NYR': {'players': [{'name': 'Hurt Veteran'}, {'name': 'Real Winger'}]}, 'BOS': {'players': [{'name': "Drew O'Connor"}]}}
+    monkeypatch.setattr(dailyfaceoff, 'fetch_all', lambda refresh=False: (data, {}))
+    names, warn = dailyfaceoff.listed_names()
+    assert names == {'hurtveteran', 'realwinger', 'drewoconnor'} and not warn
+
+
+def test_listed_names_degrades_when_there_is_no_data(monkeypatch):
+    def boom(refresh=False): raise OSError('offline')
+    monkeypatch.setattr(dailyfaceoff, 'fetch_all', boom)
+    names, warn = dailyfaceoff.listed_names()
+    assert names == set() and 'offline' in warn
+
+
+def test_the_ahl_plan_flags_the_unlisted_note():
+    from test_ahl_sync import fresh, _teams, _players, _sp
+    m = fresh()
+    p = ahl_sync.plan(m, _teams(m, _players(m, 0, 22), _players(m, 22, 44), [_sp('Test45 Skater45', 'RW')]))
+    assert p['notes'] and all(n['unlisted'] and 'id' in n for n in p['notes'] if 'owned by' in n['text'])
