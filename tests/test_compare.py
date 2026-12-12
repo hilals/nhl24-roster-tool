@@ -303,7 +303,7 @@ def test_compare_routes_end_to_end():
     def post(path, body):
         req = Request('http://127.0.0.1:%d%s' % (port, path),
                       data=json.dumps(body).encode(),
-                      headers={'Content-Type': 'application/json'})
+                      headers={'Content-Type': 'application/json', 'X-NHL24-Editor': '1'})
         try:
             with urlopen(req) as r:
                 return r.status, json.loads(r.read())
