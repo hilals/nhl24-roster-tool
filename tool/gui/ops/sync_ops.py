@@ -142,7 +142,7 @@ def realcheck(m, refresh=True):
 
 RELEASE_MAX_AGE_H = 12     # issue #122: how old the NHL snapshot may be before it can justify releasing anyone
 RELEASE_LOWEST_OVR = 40    # issue #122: the lowest overall the editor allows (model.edit: 40-99)
-RELEASE_MIN_AGE = 34       # issue #122: younger players are mostly the spare free agents that already fill vacated rows, not retirees
+RELEASE_MIN_AGE = 34       # issue #122: from this age a player counts as retired; younger ones are offered as plain free agents
 
 def _snapshot_trustworthy(api, info):
     """True when `api` is complete (32 teams, none short) and fresh: downloaded just now, or the saved copy is young.
@@ -164,8 +164,9 @@ def _ahl_unlisted(m):
 def _release_rows(m):
     """Issue #122: players the real NHL lists do not carry and who look retired or gone: on a game NHL roster row (a
     "leftover"), or owned by an NHL club on a farm team the AHL file covers but does not list. The game has no retirement
-    field, so "retired" means the free agents. Only players of RELEASE_MIN_AGE+ are offered: a released row is refilled by a
-    young spare free agent who is itself on no real list, and he must not be offered next. Anyone still on a Daily Faceoff page (healthy or hurt) is left alone, and every
+    field, so "retired" means the free agents. Two groups, by age: RELEASE_MIN_AGE+ are 'release' (retired), younger ones are
+    'freeagent' (a real free agent such as Laine, still sitting on a team: the sync would otherwise swap him onto whichever
+    team its incoming player left). Anyone still on a Daily Faceoff page (healthy or hurt) is left alone, and every
     row is only an offer: the user ticks who goes. Sets m._release to the offered ids."""
     from dfo_match import norm
     from sources import dailyfaceoff
@@ -173,15 +174,17 @@ def _release_rows(m):
     for p in range(d.P.n):
         if not m.names[p][1] or p in m._real: continue
         t = d.player_get(p, 'dXSB')
-        if not ((1 <= t <= 32 and _has_row(m, p)) or p in farm): continue
+        on_nhl = 1 <= t <= 32 and _has_row(m, p)
+        if not (on_nhl or p in farm): continue
         name = m.names[p][0] + ' ' + m.names[p][1]
         if norm(name) in listed: continue
         s = m.summary(p)
-        if s['age'] < RELEASE_MIN_AGE: continue
+        retired = s['age'] >= RELEASE_MIN_AGE
+        if not retired and not on_nhl: continue      # a young NHL-owned player on a farm team is a prospect, not a free agent
         where = s['team'] or s.get('club') or 'free agent'
         if s.get('parent'): where += ' (property of %s)' % s['parent']
         rows.append({'team': 'free agents', 'id': p, 'name': name, 'pos': s['pos'], 'api_id': None, 'where': where, 'age': s['age'],
-                     'ovr': s.get('ovr'), 'status': 'release', 'kind': 'release'})
+                     'ovr': s.get('ovr'), 'status': 'release' if retired else 'free agent', 'kind': 'release' if retired else 'freeagent'})
         m._release.add(p)
     return rows
 
@@ -199,7 +202,7 @@ def apply_releases(m, ids, lowest=False):
         try: msg = move_to(m, x, 0)
         except ValueError as e: failed.append('%s: %s' % (lab, e)); continue
         done += 1
-        if lowest:
+        if lowest and m.summary(x)['age'] >= RELEASE_MIN_AGE:      # retirees only: a free agent who is not retired keeps his rating
             try:
                 ch = [c for c in m.edit(x, {'ovr': RELEASE_LOWEST_OVR}) if c.startswith('overall')]
                 if ch: msg += ' Rating set to the lowest (%s).' % ch[0]

@@ -45,21 +45,24 @@ PL = {0: dict(first='Jonathan', last='Quick', pos='G', t=FARM, own=NYR),        
       4: dict(first='Patrik', last='Laine', pos='LW', t=0),                                # a free agent: nothing to release
       5: dict(first='Farm', last='Prospect', pos='C', t=FARM, own=NYR),                    # NHL-owned farm player the AHL file lists
       6: dict(first='No', last='Row', pos='D', t=NYR, own=NYR, row=False),                 # on the team but on no roster row
-      7: dict(first='Young', last='Filler', pos='C', t=NYR, own=NYR, age=22)}              # a spare free agent that took a vacated row
+      7: dict(first='Young', last='Filler', pos='C', t=NYR, own=NYR, age=22),
+      8: dict(first='Young', last='Prospect', pos='D', t=FARM, own=NYR, age=21)}              # NHL-owned prospect the AHL file omits
 
 
 @pytest.fixture
 def wired(monkeypatch):
     monkeypatch.setattr(so, '_has_row', lambda mm, p: p in mm.rows)
     monkeypatch.setattr(dailyfaceoff, 'listed_names', lambda refresh=False: ({'hurtveteran'}, None))
-    monkeypatch.setattr(so, '_ahl_unlisted', lambda mm: {0})                               # the AHL file omits Quick only
+    monkeypatch.setattr(so, '_ahl_unlisted', lambda mm: {0, 8})                            # the AHL file omits Quick and a prospect
 
 
 def test_unlisted_players_are_offered_and_nobody_else(wired):
     m = model(PL, real={2})
     rows = so._release_rows(m)
-    assert {r['id'] for r in rows} == {0, 1} == m._release
-    assert all(r['kind'] == 'release' and r['team'] == 'free agents' and r['api_id'] is None for r in rows)
+    assert {r['id'] for r in rows} == {0, 1, 7} == m._release
+    assert {r['id']: r['kind'] for r in rows} == {0: 'release', 1: 'release', 7: 'freeagent'}      # by age: 34+ retired, younger free agent
+    assert all(r['team'] == 'free agents' and r['api_id'] is None for r in rows)
+    assert 8 not in m._release                                      # a young farm-team prospect is not a free agent
 
 
 def test_a_free_agent_is_never_offered_or_placed_on_a_team(wired):
@@ -76,10 +79,10 @@ def test_a_player_without_an_nhl_roster_row_is_not_offered(wired):
     assert 6 not in {r['id'] for r in so._release_rows(model(PL, real={2}))}
 
 
-def test_a_young_player_on_no_list_is_not_offered(wired):
-    # the spare free agent that refills a released row is itself on no real list; offering him would never end
-    assert 7 not in {r['id'] for r in so._release_rows(model(PL, real={2}))}
-    assert so.RELEASE_MIN_AGE <= 38
+def test_a_young_player_on_no_list_is_offered_as_a_free_agent_not_a_retiree(wired):
+    # Laine's case: under 34 on a team, on no real list. Offered, but never in the retired group
+    r = {x['id']: x for x in so._release_rows(model(PL, real={2}))}[7]
+    assert r['kind'] == 'freeagent' and r['status'] == 'free agent' and r['age'] < so.RELEASE_MIN_AGE <= 38
 
 
 def test_a_real_player_is_never_offered(wired):
@@ -122,6 +125,7 @@ def test_a_saved_copy_is_trusted_only_while_young(tmp_path, monkeypatch):
 def _apply_model(monkeypatch, offered):
     moved = []
     m = types.SimpleNamespace(d=types.SimpleNamespace(_maps='x'), names=[('A', 'One'), ('B', 'Two'), ('C', 'Three')], _release=set(), edits=[])
+    m.summary = lambda i: {'age': 40 if i in (0, 1) else 28}                  # ids 0 and 1 are retirees, 2 is not
     m.edit = lambda i, ch: (m.edits.append((i, ch)), ['overall 82->40'])[1]
     monkeypatch.setattr(so, 'realcheck', lambda mm, refresh=True: setattr(mm, '_release', set(offered)))
     monkeypatch.setattr(so, '_label', lambda mm, i: mm.names[i][1])
@@ -198,6 +202,15 @@ def test_released_players_get_the_lowest_overall_only_when_asked(monkeypatch):
     assert r['moved'] == 2 and 'lowest' in r['lines'][0]
 
 
+def test_a_free_agent_under_the_retirement_age_keeps_his_rating_when_released(monkeypatch):
+    # Laine: released from a team as a free agent, but never set to the lowest overall
+    m, moved = _apply_model(monkeypatch, offered={0, 2})
+    r = so.apply_releases(m, [0, 2], lowest=True)
+    assert moved == [(0, 0), (2, 0)] and r['moved'] == 2
+    assert m.edits == [(0, {'ovr': 40})]                              # only the 40-year-old
+    assert 'lowest' not in r['lines'][1]
+
+
 def test_a_player_that_could_not_be_released_keeps_his_rating(monkeypatch):
     m, _ = _apply_model(monkeypatch, offered={0})
     monkeypatch.setattr(so, 'move_to', lambda mm, i, t: (_ for _ in ()).throw(ValueError('no spare')))
@@ -217,16 +230,18 @@ def test_the_lowest_overall_is_the_editor_minimum():
 
 
 def test_a_free_agent_who_is_not_retired_keeps_his_rating(wired, monkeypatch):
-    # Laine: 28, a free agent. Even if a sync parks him on an NHL row (on no real list), he is too young to be offered,
-    # and asking to release him anyway changes nothing: only offered players are released or lowered.
-    players = {**PL, 8: dict(first='Patrik', last='Laine', pos='LW', t=NYR, own=NYR, age=28, ovr=85)}
+    # Laine: 28, a free agent. If a sync parks him on an NHL row (on no real list) he is offered as a free agent; asking
+    # to release him with the lowest-rating option never touches his overall, and a player not on the list is refused.
+    players = {**PL, 9: dict(first='Patrik', last='Laine', pos='LW', t=NYR, own=NYR, age=28, ovr=85)}
     m = model(players, real={2})
-    assert 8 not in {r['id'] for r in so._release_rows(m)}
-    assert 4 not in m._release and 8 not in m._release          # the free agent and the young player on a row
+    assert {r['id']: r['kind'] for r in so._release_rows(m)}[9] == 'freeagent'     # offered, as a free agent only
+    assert 4 not in m._release and 9 in m._release              # a real free agent already on no team is never offered
     edits = []
     m.edit = lambda i, ch: edits.append(i) or ['overall 85->40']
     m.d._maps = None
+    m.summary = lambda i: {'age': 28}
     monkeypatch.setattr(so, 'realcheck', lambda mm, refresh=True: None)
     monkeypatch.setattr(so, '_label', lambda mm, i: mm.names[i][1])
-    r = so.apply_releases(m, [4, 8], lowest=True)
-    assert edits == [] and r['moved'] == 0 and len(r['failed']) == 2
+    monkeypatch.setattr(so, 'move_to', lambda mm, i, t: 'is now a free agent')
+    r = so.apply_releases(m, [4, 9], lowest=True)
+    assert edits == [] and r['moved'] == 1 and len(r['failed']) == 1      # 8 released, rating kept; 4 was never offered
