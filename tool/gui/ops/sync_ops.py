@@ -1,7 +1,7 @@
 """Real-NHL-roster check, create-missing, DFO sync and the saved API snapshot (issue #3: moved from ops.py)."""
 import os, time, shutil
 import sync, eaattr
-from .common import TOOL, G_, _label, _has_row
+from .common import TOOL, G_, _label, _has_row, _lowest_rating
 from .lines import lines_state, set_lines
 from .transfers import trade, replace, _bump_in, _set_owner, _went, move_to
 from . import myratings, numbers
@@ -141,8 +141,7 @@ def realcheck(m, refresh=True):
 
 
 RELEASE_MAX_AGE_H = 12     # issue #122: how old the NHL snapshot may be before it can justify releasing anyone
-RELEASE_LOWEST_OVR = 40    # issue #122: the lowest overall the editor allows (model.edit: 40-99)
-RELEASE_MIN_AGE = 34       # issue #122: from this age a player counts as retired; younger ones are offered as plain free agents
+RELEASE_MIN_AGE = 34       # issue #122: only sorts the offers (34+ under Release, younger under Free agents on a team); retiring is the user's call
 
 def _snapshot_trustworthy(api, info):
     """True when `api` is complete (32 teams, none short) and fresh: downloaded just now, or the saved copy is young.
@@ -188,12 +187,12 @@ def _release_rows(m):
         m._release.add(p)
     return rows
 
-def apply_releases(m, ids, lowest=False):
+def apply_releases(m, ids, retire=False):
     """Release the ticked players to the free agents (issue #122). Re-checks each against a fresh look at the open roster
     first: an id the check no longer offers is skipped, never released. A spare free agent takes each vacated roster row
-    (the issue #13 move engine); one with no spare of that position is reported as failed. With `lowest`, each player actually
-    released also gets the lowest overall, so the game's free-agent signings do not pick a retiree up again; only the
-    players released here are touched, never a failed one. Nothing is saved."""
+    (the issue #13 move engine); one with no spare of that position is reported as failed. With `retire`, each player actually
+    released also gets the lowest overall, so the game's free-agent signings do not pick him up again: the user's own choice per
+    batch, never decided by age; only the players released here are touched, never a failed one. Nothing is saved."""
     realcheck(m, refresh=False)
     offered = m._release; log = []; failed = []; done = 0
     for x in [int(i) for i in ids]:
@@ -202,11 +201,7 @@ def apply_releases(m, ids, lowest=False):
         try: msg = move_to(m, x, 0)
         except ValueError as e: failed.append('%s: %s' % (lab, e)); continue
         done += 1
-        if lowest and m.summary(x)['age'] >= RELEASE_MIN_AGE:      # retirees only: a free agent who is not retired keeps his rating
-            try:
-                ch = [c for c in m.edit(x, {'ovr': RELEASE_LOWEST_OVR}) if c.startswith('overall')]
-                if ch: msg += ' Rating set to the lowest (%s).' % ch[0]
-            except ValueError as e: msg += ' Rating left as it was: %s.' % e
+        if retire: msg += _lowest_rating(m, x)
         log.append('%s: %s' % (lab, msg))
     m.d._maps = None
     return {'moved': done, 'renumbered': 0, 'lines': log, 'failed': failed}

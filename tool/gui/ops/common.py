@@ -41,6 +41,17 @@ def _spare_fas(m, g, near_ovr):
             and G_(m.summary(p)['pos']) == g and d.player_get(p, 'qFnd') + 1900 >= 1996]
     return sorted(pool, key=lambda p: (abs(m.summary(p).get('ovr', 0) - near_ovr), p))
 
+RETIRE_OVR = 40     # issue #122: the lowest overall the editor accepts (model.edit: 40-99)
+
+def _lowest_rating(m, i):
+    """Set player i's overall to the lowest the editor allows (a retiree: the game's season-time free-agent signings go by
+    rating). -> a sentence to append to the move message. A player without a rating row keeps what he has, and says so."""
+    try:
+        ch = [c for c in m.edit(i, {'ovr': RETIRE_OVR}) if c.startswith('overall')]
+    except ValueError as e:
+        return ' Rating left as it was: %s.' % e
+    return ' Rating set to the lowest (%s).' % ch[0] if ch else ' Rating was already the lowest.'
+
 def _has_row(m, i):
     t = m.d.player_get(i, 'dXSB')
     return t >= 1 and lineup.Team(m, t - 1).row_of(i, t - 1) is not None

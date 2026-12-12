@@ -10,7 +10,7 @@ from . import common, myratings, numbers, players, portraits, transfers, lines, 
 from .common import _label
 from .lines import lines_state, set_lines, SLOT_LABELS
 from .linescheck import lines_check, lines_repair_preview, lines_repair, lines_repair_all, spots_repair_preview, spots_repair
-from .players import create, create_free_agent, release, autofix, park, export_csv, import_csv
+from .players import create, create_free_agent, release, retire, autofix, park, export_csv, import_csv
 from .portraits import (portrait_info, portrait_png, portrait_set, portrait_remove,
                         _validate_portrait_dds, _lib_resolve,
                         portrait_library, portrait_set_file, portrait_file_remove,
@@ -29,7 +29,7 @@ from .offseason import (STEPS as OFFSEASON_STEPS,
                         offseason_fill_preview, offseason_fill_apply)
 
 __all__ = [
-    'create', 'create_free_agent', 'release', 'autofix', 'park', 'export_csv', 'import_csv',
+    'create', 'create_free_agent', 'release', 'retire', 'autofix', 'park', 'export_csv', 'import_csv',
     'portrait_info', 'portrait_png', 'portrait_set', 'portrait_remove',
     'portrait_library', 'portrait_set_file', 'portrait_file_remove', 'portrait_lib_remove',
     'portrait_relink', 'portrait_placeholder', 'portrait_match',

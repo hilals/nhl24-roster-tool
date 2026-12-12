@@ -195,43 +195,49 @@ def test_goalies_can_be_spare_free_agents():
     assert common._spare_fas(m, 'F', 75) == [1]
 
 
-def test_released_players_get_the_lowest_overall_only_when_asked(monkeypatch):
+def test_retire_sets_the_lowest_overall_of_the_players_released(monkeypatch):
     m, moved = _apply_model(monkeypatch, offered={0, 1})
-    r = so.apply_releases(m, [0, 1, 2], lowest=True)
+    r = so.apply_releases(m, [0, 1, 2], retire=True)
     assert m.edits == [(0, {'ovr': 40}), (1, {'ovr': 40})]           # the two released, not the one that was refused
     assert r['moved'] == 2 and 'lowest' in r['lines'][0]
 
 
-def test_a_free_agent_under_the_retirement_age_keeps_his_rating_when_released(monkeypatch):
-    # Laine: released from a team as a free agent, but never set to the lowest overall
+def test_release_alone_never_changes_a_rating(monkeypatch):
+    # Laine's case: a free agent released from a team keeps his overall; only Retire lowers it, and age does not decide
     m, moved = _apply_model(monkeypatch, offered={0, 2})
-    r = so.apply_releases(m, [0, 2], lowest=True)
-    assert moved == [(0, 0), (2, 0)] and r['moved'] == 2
-    assert m.edits == [(0, {'ovr': 40})]                              # only the 40-year-old
-    assert 'lowest' not in r['lines'][1]
+    r = so.apply_releases(m, [0, 2])
+    assert moved == [(0, 0), (2, 0)] and r['moved'] == 2 and m.edits == []
+    assert all('lowest' not in l for l in r['lines'])
+
+
+def test_retire_is_the_users_call_whatever_the_age(monkeypatch):
+    m, _ = _apply_model(monkeypatch, offered={2})                  # id 2 is 28
+    so.apply_releases(m, [2], retire=True)
+    assert m.edits == [(2, {'ovr': 40})]
 
 
 def test_a_player_that_could_not_be_released_keeps_his_rating(monkeypatch):
     m, _ = _apply_model(monkeypatch, offered={0})
     monkeypatch.setattr(so, 'move_to', lambda mm, i, t: (_ for _ in ()).throw(ValueError('no spare')))
-    so.apply_releases(m, [0], lowest=True)
+    so.apply_releases(m, [0], retire=True)
     assert m.edits == []
 
 
 def test_a_rating_that_cannot_be_set_does_not_undo_the_release(monkeypatch):
     m, _ = _apply_model(monkeypatch, offered={0})
     m.edit = lambda i, ch: (_ for _ in ()).throw(ValueError('player has no rating row'))
-    r = so.apply_releases(m, [0], lowest=True)
+    r = so.apply_releases(m, [0], retire=True)
     assert r['moved'] == 1 and not r['failed'] and 'left as it was' in r['lines'][0]
 
 
 def test_the_lowest_overall_is_the_editor_minimum():
-    assert so.RELEASE_LOWEST_OVR == 40                              # model.edit accepts 40-99
+    from ops import common
+    assert common.RETIRE_OVR == 40                                  # model.edit accepts 40-99
 
 
 def test_a_free_agent_who_is_not_retired_keeps_his_rating(wired, monkeypatch):
     # Laine: 28, a free agent. If a sync parks him on an NHL row (on no real list) he is offered as a free agent; asking
-    # to release him with the lowest-rating option never touches his overall, and a player not on the list is refused.
+    # to release him never touches his overall, and a player not on the list is refused.
     players = {**PL, 9: dict(first='Patrik', last='Laine', pos='LW', t=NYR, own=NYR, age=28, ovr=85)}
     m = model(players, real={2})
     assert {r['id']: r['kind'] for r in so._release_rows(m)}[9] == 'freeagent'     # offered, as a free agent only
@@ -243,5 +249,44 @@ def test_a_free_agent_who_is_not_retired_keeps_his_rating(wired, monkeypatch):
     monkeypatch.setattr(so, 'realcheck', lambda mm, refresh=True: None)
     monkeypatch.setattr(so, '_label', lambda mm, i: mm.names[i][1])
     monkeypatch.setattr(so, 'move_to', lambda mm, i, t: 'is now a free agent')
-    r = so.apply_releases(m, [4, 9], lowest=True)
+    r = so.apply_releases(m, [4, 9])
     assert edits == [] and r['moved'] == 1 and len(r['failed']) == 1      # 8 released, rating kept; 4 was never offered
+
+
+# ---- the Retire button on the player page (ops.retire)
+def _retire_model(monkeypatch, team):
+    from ops import players, transfers
+    calls = []
+    m = types.SimpleNamespace(d=types.SimpleNamespace(player_get=lambda i, t: team), names=[('Jonathan', 'Quick')])
+    m.edit = lambda i, ch: (calls.append(('edit', ch)), ['overall 82->40'])[1]
+    monkeypatch.setattr(players, '_label', lambda mm, i: 'Quick')
+    monkeypatch.setattr(transfers, 'move_to', lambda mm, i, t: (calls.append(('move', t)), 'Quick is now a free agent.')[1])
+    return players, m, calls
+
+
+def test_retire_releases_then_sets_the_lowest_overall(monkeypatch):
+    players, m, calls = _retire_model(monkeypatch, team=NYR)
+    msg = players.retire(m, 0)
+    assert calls == [('move', 0), ('edit', {'ovr': 40})]            # release first, rating second
+    assert 'free agent' in msg and 'lowest' in msg
+
+
+def test_retire_of_a_free_agent_only_lowers_the_rating(monkeypatch):
+    players, m, calls = _retire_model(monkeypatch, team=0)
+    msg = players.retire(m, 0)
+    assert calls == [('edit', {'ovr': 40})] and 'already' in msg
+
+
+def test_retire_keeps_the_rating_when_the_release_is_refused(monkeypatch):
+    from ops import transfers
+    players, m, calls = _retire_model(monkeypatch, team=NYR)
+    monkeypatch.setattr(transfers, 'move_to', lambda mm, i, t: (_ for _ in ()).throw(ValueError('fix the roster problems first')))
+    with pytest.raises(ValueError):
+        players.retire(m, 0)
+    assert calls == []                                              # no rating change
+
+
+def test_retire_still_releases_when_the_rating_cannot_be_set(monkeypatch):
+    players, m, calls = _retire_model(monkeypatch, team=NYR)
+    m.edit = lambda i, ch: (_ for _ in ()).throw(ValueError('player has no rating row'))
+    assert 'left as it was' in players.retire(m, 0) and calls == [('move', 0)]
