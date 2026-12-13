@@ -8,7 +8,9 @@ function syncSaveTo(slot){
     $('#saveBtn').textContent='Save';
   }
 }
+let LASTST=null;      // the numbers the top bar last showed, so resync() can tell when the page has drifted from the server
 function setStatus(s){
+  LASTST=[s.loaded,s.edited,s.pending,s.redo,s.undoable].join('|');
   if(META)META.loaded=s.loaded;
   if(s&&s.loaded)syncSaveTo(s.loaded);
   if(typeof TAB!=='undefined'&&TAB==='T')setTimeout(loadTeams,0);
@@ -18,7 +20,8 @@ function setStatus(s){
   $('#saveBtn').disabled=!s.loaded||!s.edited;$('#discardBtn').disabled=!s.edited;
   if(!s.edited){confirmSave=false;$('#saveBtn').textContent='Save'}
   $('#reviewBtn').textContent='Review changes ('+(s.pending||0)+')';
-  $('#jUndo').disabled=!(s.pending>0);$('#jRedo').disabled=!(s.redo>0);$('#jRevertAll').disabled=!(s.pending>0);
+  // Undo and Revert all only work on entries that did not add new rows (a created player cannot be taken back; Discard can)
+  $('#jUndo').disabled=!(s.undoable>0);$('#jRedo').disabled=!(s.redo>0);$('#jRevertAll').disabled=!(s.undoable>0);
   $('#log').innerHTML=s.log&&s.log.length?'<b>Unsaved changes</b><br>'+s.log.map(l=>esc(l.who)+': '+esc(l.what)).reverse().join('<br>'):'';
   // a save/copy/restore made a new backup - refresh the Backups section if it is on screen (issue #30)
   if(typeof bkLoad==='function'){const nb=document.querySelector('#toolsNav button[data-sec=backups]');if(nb&&nb.classList.contains('on'))bkLoad()}
@@ -195,8 +198,14 @@ $('#copyBtn').onclick=async()=>{
   try{const r=await api('/api/copy',body);setStatus(r);refresh();if(SEL!==null)select(SEL).catch(()=>{});
     say(`Copied into ${r.saved_label}. Backup of what was there: ${r.backup||'none'}. Check: ${r.crc_bad.length?'FAILED '+r.crc_bad.join(','):'ok'}.`,r.crc_bad.length?'err':'ok')}catch(e){say(e.message,'err')}
 };
-async function loadSlot(s){
-  const st=await api('/api/load',{slot:s});
+// The page can show other numbers than the server holds (an action failed half-way, another window): ask the server again.
+async function resync(){
+  try{const s=await api('/api/status');if([s.loaded,s.edited,s.pending,s.redo,s.undoable].join('|')!==LASTST){setStatus(s);refresh()}}catch(e){}
+}
+window.addEventListener('focus',resync);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)resync()});
+async function loadSlot(s,force){
+  const st=await api('/api/load',force?{slot:s,force:true}:{slot:s});
   $('#src').value=s;
   setStatus(st);
   syncSaveTo(st.loaded||s);
@@ -208,7 +217,18 @@ async function loadSlot(s){
 $('#loadBtn').onclick=async()=>{
   const s=$('#src').value;
   if(!s)return say('Choose a roster from the dropdown first.','warn');
-  try{await loadSlot(s)}catch(e){say(e.message,'err')}
+  try{await loadSlot(s)}
+  catch(e){
+    if(e.code==='unsaved_edits'){
+      // do not just refuse: the user came to load, so offer to throw the unsaved edits away (nothing is thrown away unasked)
+      await resync();
+      if(confirm('The open roster has unsaved edits. Discard them and load '+$('#src').selectedOptions[0].textContent.split(' — ')[0]+'?\n\nThey are not saved anywhere, so this cannot be undone.')){
+        try{await loadSlot(s,true)}catch(e2){say(e2.message,'err')}
+      }else say('Nothing loaded: the unsaved edits are still there. Save them, or press Discard.','warn');
+      return;
+    }
+    say(e.message,'err');await resync();
+  }
 };
 // Review-changes drawer (issue #23): lists the in-memory journal of everything not
 // saved yet, newest first, grouped by player; per-entry Revert, plus Undo/Redo/Revert all.
@@ -217,7 +237,7 @@ async function jRefresh(){
   if(!JOPEN)return;
   const es=(await api('/api/pending')).entries||[],box=$('#jList');
   if(!es.length){box.innerHTML='<div class="hint">No unsaved changes yet — every edit lands here before you press Save.</div>';return}
-  let html='',cur='~';
+  let html=es.some(e=>e.revertible)?'':'<div class="hint" style="margin-bottom:6px">None of these can be undone one by one: they added new players (rows), and the game tables cannot shrink again. Press <b>Discard</b> in the top bar to throw all unsaved edits away.</div>',cur='~';
   es.forEach(e=>{
     const head=e.names&&e.names.length?e.names.join(' / '):'Roster-wide';
     if(head!==cur){cur=head;html+='<div class="jgrp">'+esc(head)+'</div>'}
@@ -244,7 +264,7 @@ async function reloadCard(){
 }
 async function jAct(p,done){
   try{const s=await api(p,{});setStatus(s);say(done(s));await jRefresh();refresh();reloadCard()}
-  catch(err){say(err.message,'err')}
+  catch(err){say(err.message,'err');await resync()}
 }
 $('#jUndo').onclick=()=>jAct('/api/journal/undo',s=>'Undid: '+(s.undone||''));
 $('#jRedo').onclick=()=>jAct('/api/journal/redo',s=>'Redone: '+(s.redone||''));
