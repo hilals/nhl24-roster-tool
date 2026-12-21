@@ -75,6 +75,14 @@ Age everyone, retire veterans, add the draft class from a file, assign draftees 
 
 You need at least one Custom Roster saved in NHL 24 first (the game creates it when you save a roster to a Custom Roster slot; the editor says so if it finds none). Use the free test slots (`RosterCustom5` and `RosterCustom6`) until you are comfortable. If the window closes immediately, install the [Visual C++ Redistributable 2015-2022 (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) and try again. When a new version is out, the editor shows a notice at the top. In the Windows package it has an **Update now** button that downloads the new version, checks it, restarts the editor and keeps your settings (the old version is kept in the `update` folder). The full manual is [GUI_README.md](GUI_README.md).
 
+## Install (Linux AppImage)
+
+1. Download the latest **`NHL24-Roster-Editor-v…-x86_64.AppImage`** from the [Releases page](https://github.com/hilals/nhl24-roster-tool/releases). It is one file with its own Python inside (x86_64, for example a Steam Deck in desktop mode).
+2. Make it executable (`chmod +x NHL24-Roster-Editor-v*.AppImage`, or tick "Allow executing" in the file's properties) and start it.
+3. Open **http://127.0.0.1:8765** in your browser and point the editor at your game folder with the folder box.
+
+On first start it copies the app to `~/.local/share/nhl24-roster-editor/app` and runs it from there, so your settings survive a new version. The update notice links to the release; download the new AppImage and start it instead of the old one. If it does not start, your system may lack FUSE: run it with `--appimage-extract-and-run`.
+
 <details>
 <summary><b>Run from source (development)</b></summary>
 
@@ -82,7 +90,7 @@ Requires Python 3.10+.
 
 - Start: `run_gui.bat` (installs `lz4` and `xxhash` on first run).
 - Linux and macOS: `./run_gui.sh` does the same. If `lz4` and `xxhash` are not installed it puts them in a private `.venv` (Debian/Ubuntu need `python3-venv`). Moving backups to the trash there needs `gio`, `trash-put` (trash-cli) or `kioclient`; without one the editor refuses and leaves the backup alone. Point the editor at your game folder with the folder box on first start (Linux has no folder window unless Python's tkinter is installed).
-- Linux AppImage (one file, Python inside): `packaging/build_appimage.sh [--smoke]` on an x86_64 Linux machine or WSL. On first start it copies the app to `~/.local/share/nhl24-roster-editor/app` and runs it from there, so `config.json` and `slot_names.json` survive updates.
+- Build the Linux AppImage yourself (one file, Python inside): `packaging/build_appimage.sh [--smoke]` on an x86_64 Linux machine or WSL. On first start it copies the app to `~/.local/share/nhl24-roster-editor/app` and runs it from there, so `config.json` and `slot_names.json` survive updates.
 - Development dependencies: `pip install -r requirements-dev.txt`.
 - Tests: `python -m pytest`. The real-save tests also need `NHL24_TEST_SAVE` pointing at a **test** slot (`RosterCustom5` or `RosterCustom6`), never your Main slot.
 - Lint: `ruff check --select F821,E9 tool scripts tests`.
@@ -94,7 +102,7 @@ The frontend is plain HTML, CSS and JavaScript with no build step.
 <details>
 <summary><b>Releasing</b></summary>
 
-Tag `vYYYY.MM` (or `vYYYY.MM.N` for a second release in the same month; matching `tool/gui/version.py`). GitHub Actions builds the package on a clean Windows runner, smoke-tests it on the bundled interpreter, and attaches the zip to the release.
+Tag `vYYYY.MM` (or `vYYYY.MM.N` for a second release in the same month; matching `tool/gui/version.py`). GitHub Actions builds the Windows package on a clean Windows runner and the Linux AppImage on an Ubuntu runner, smoke-tests both, and attaches them (each with a `.sha256` checksum) to the release. Running the Release workflow by hand, or a PR that changes `packaging/` or the workflow, builds and smoke-tests both without attaching anything.
 
 </details>
 

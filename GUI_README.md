@@ -10,6 +10,8 @@ A small editor for NHL 24 custom-roster saves. It runs on your own PC: a local w
 5. **Open a roster.** A second dialog ("Open a roster") asks which one to open; you can also choose one in the **Roster** box at the top and press **Load**, then edit, then **Save**. The **Save to** dropdown automatically defaults to the roster you loaded (if writable), but can be changed if you want to save into a different slot. Saving asks for a second click, and first copies what was in the slot into `RosterBackups\before_gui_<slot>_<time>` inside your game folder.
 6. Start the game and load the custom roster you saved to.
 
+*On Linux (x86_64, for example a Steam Deck in desktop mode)?* Download `NHL24-Roster-Editor-v…-x86_64.AppImage` from the same releases page instead, make it executable and start it, then open http://127.0.0.1:8765. Steps 4–6 are the same; type or paste the game folder path if no folder window opens.
+
 *Prefer to run from the repository instead?* Install Python 3.10 or newer from python.org (tick "Add python.exe to PATH" in the installer — you only do this once), then double-click `run_gui.bat` in the repository folder; the first time it installs two small helpers (`lz4`, `xxhash`). Steps 4–6 above are unchanged.
 
 ## Updating the tool

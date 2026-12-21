@@ -1,11 +1,16 @@
-name: Release (Windows package)
+name: Release (Windows package + Linux AppImage)
 
 # Issue #32 (plan item 32): on a v* tag, build the one-click Windows package
 # on a clean runner, smoke-test it on its bundled interpreter (no system
 # Python is used by the staged copy), and attach the zip to the release.
+# Linux AppImage: built and smoke-tested on ubuntu, attached next to the Windows zip.
+# workflow_dispatch (any branch) and a PR that changes the packaging build both packages as a dry run; only a tag attaches them.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+  pull_request:
+    paths: ['packaging/**', '.github/workflows/release.yml']
 
 permissions:
   contents: write
@@ -35,8 +40,44 @@ jobs:
           }
 
       - name: Attach the zip and its checksum to the release
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: |
             packaging/dist/nhl24-roster-editor-v*.zip
             packaging/dist/nhl24-roster-editor-v*.zip.sha256
+
+  linux-appimage:
+    name: AppImage build + smoke-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # build_appimage.sh needs git, curl, python3 and tar (all on the runner). It verifies the pinned
+      # Python's checksum, runs the hygiene check on the stage, and with --smoke starts the image
+      # (extract-and-run, so no FUSE is needed) and polls /api/meta.
+      - name: Build the AppImage (pinned Python, hygiene check, pack, smoke-test)
+        run: bash packaging/build_appimage.sh --smoke
+
+      - name: Write the SHA-256 checksum next to the AppImage
+        run: |
+          cd packaging/dist
+          for f in NHL24-Roster-Editor-v*-x86_64.AppImage; do sha256sum "$f" > "$f.sha256"; done
+          ls -l
+
+      - name: Attach the AppImage and its checksum to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            packaging/dist/NHL24-Roster-Editor-v*-x86_64.AppImage
+            packaging/dist/NHL24-Roster-Editor-v*-x86_64.AppImage.sha256
+
+      - name: Keep the AppImage of a dry run
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: appimage-dry-run
+          path: packaging/dist/NHL24-Roster-Editor-v*-x86_64.AppImage
+          retention-days: 3
