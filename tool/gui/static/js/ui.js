@@ -28,6 +28,8 @@ function setStatus(s){
   if(JOPEN)jRefresh().catch(()=>{});
 }
 function fillMeta(){
+  document.querySelectorAll('.binName').forEach(e=>{e.textContent=binName()});
+  const bo=$('#bkTrashOld'); if(bo) bo.title='Move every backup marked old into the '+binName()+' (nothing is deleted permanently)';
   const sl=META.slots;
   $('#src').innerHTML=sl.map(s=>`<option value="${s.slot}">${esc(s.label)}${s.note?' — '+esc(s.note)+' (read-only)':''}</option>`).join('');
   const defSlot=sl.some(s=>s.slot=='RosterCustom4')?'RosterCustom4':(sl[0]?sl[0].slot:'');

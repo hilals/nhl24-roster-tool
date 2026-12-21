@@ -509,7 +509,7 @@ $('#rcBtn').onclick=async()=>{$('#rcOut').innerHTML='<div class="hint">Downloadi
 })();
 // ---- backups section (issue #30)
 // bkLoad() (re)builds the backups table. Per row: a two-click Trash (moves the
-// folder to the OS Recycle Bin - the tool has no permanent-delete path) and
+// folder to the OS trash (Recycle Bin on Windows) - the tool has no permanent-delete path) and
 // Restore…, which prefills the top-bar Copy panel with that backup as source.
 async function bkLoad(){
   const t=$('#bkList');
@@ -519,14 +519,14 @@ async function bkLoad(){
     $('#bkKeep').value=META.backup_keep;
     if(!b.length){t.innerHTML='<tr><td class="hint">No backups yet — they appear here after your first save, copy or restore.</td></tr>';return}
     t.innerHTML='<tr><th>Backup</th><th>From slot</th><th>Made</th><th>Size</th><th>Made by</th><th></th></tr>'+
-      b.map(x=>`<tr class="${x.old?'bkOld':''}" data-name="${esc(x.name)}" data-slot="${esc(x.slot)}"><td title="${esc(x.name)}">${esc(x.name)}${x.old?' <b>(old)</b>':''}</td><td>${esc(x.from||'unknown')}</td><td>${x.when}</td><td>${(x.size/1048576).toFixed(1)} MB</td><td>${x.kind==='before_gui'?'Save':x.kind==='before_copy'?'Copy / restore':'other'}</td><td><button class="bkRestore" title="Copy this backup into a slot (that slot's current content is backed up first)">Restore…</button> <button class="bkTrash" title="Move this backup into the Recycle Bin (nothing is deleted permanently)">Trash</button></td></tr>`).join('');
+      b.map(x=>`<tr class="${x.old?'bkOld':''}" data-name="${esc(x.name)}" data-slot="${esc(x.slot)}"><td title="${esc(x.name)}">${esc(x.name)}${x.old?' <b>(old)</b>':''}</td><td>${esc(x.from||'unknown')}</td><td>${x.when}</td><td>${(x.size/1048576).toFixed(1)} MB</td><td>${x.kind==='before_gui'?'Save':x.kind==='before_copy'?'Copy / restore':'other'}</td><td><button class="bkRestore" title="Copy this backup into a slot (that slot's current content is backed up first)">Restore…</button> <button class="bkTrash" title="Move this backup into the ${binName()} (nothing is deleted permanently)">Trash</button></td></tr>`).join('');
     t.querySelectorAll('.bkTrash').forEach(btn=>{
       let armed=false;
       btn.onclick=()=>{
         if(!armed){armed=true;btn.textContent='Click again to trash';return}
         btn.disabled=true;
         const name=btn.closest('tr').dataset.name;
-        api('/api/backups/trash',{names:[name]}).then(r=>{say('Moved '+r.trashed.join(', ')+' to the Recycle Bin.','ok');return bkLoad()})
+        api('/api/backups/trash',{names:[name]}).then(r=>{say('Moved '+r.trashed.join(', ')+' to the '+binName()+'.','ok');return bkLoad()})
           .catch(e=>{say(e.message,'err');btn.disabled=false;armed=false;btn.textContent='Trash'});
       }});
     t.querySelectorAll('.bkRestore').forEach(btn=>{
@@ -552,11 +552,11 @@ $('#bkKeepSave').onclick=async()=>{
 let bkOldArmed=false;
 function bkOldReset(){bkOldArmed=false;$('#bkTrashOld').textContent='Trash all backups marked old'}
 $('#bkTrashOld').onclick=async()=>{
-  if(!bkOldArmed){bkOldArmed=true;$('#bkTrashOld').textContent='Click again to move them to the Recycle Bin';return}
+  if(!bkOldArmed){bkOldArmed=true;$('#bkTrashOld').textContent='Click again to move them to the '+binName();return}
   bkOldReset();
   const names=[...$('#bkList').querySelectorAll('tr.bkOld')].map(tr=>tr.dataset.name);
   if(!names.length)return say('Nothing is marked old right now. Save a few more times, or lower the limit.','warn');
-  try{const r=await api('/api/backups/trash',{names});await bkLoad();say('Moved '+r.trashed.length+' old backup(s) to the Recycle Bin.','ok')}catch(e){say(e.message,'err')}
+  try{const r=await api('/api/backups/trash',{names});await bkLoad();say('Moved '+r.trashed.length+' old backup(s) to the '+binName()+'.','ok')}catch(e){say(e.message,'err')}
 };
 /* Page-boot call - the only non-verbatim change in this split (issue #4, plan item 04):
    in the original single inline script it sat after the teams tab (old line 426);

@@ -55,7 +55,7 @@ def meta():
             'leagues': leagueteams.league_list(),
             'loaded': STATE['m'].slot if STATE['m'] else None, 'paths': model.PATH_INFO,
             'version': version.__version__,
-            'main_slot': model.main_slot(), 'backup_keep': model.BACKUP_KEEP,
+            'main_slot': model.main_slot(), 'backup_keep': model.BACKUP_KEEP, 'trash_name': model.trash_name(),
             'update_notice': model.update_notice()}
 
 def status():
@@ -689,12 +689,14 @@ class H(BaseHTTPRequestHandler):
             traceback.print_exc(); self.send(400, {'error': str(e) or type(e).__name__, 'code': getattr(e, 'code', '')})      # code: lets the page tell "no rosters yet" from "wrong folder"
 
 class Srv(ThreadingHTTPServer):
-    allow_reuse_address = False     # on Windows SO_REUSEADDR lets a 2nd copy bind the same port, so an OLD server keeps answering
+    # on Windows SO_REUSEADDR lets a 2nd copy bind the same port, so an OLD server keeps answering. On Linux it only lets a restart
+    # bind while the old connections sit in TIME_WAIT (about a minute); without it "restart the editor" fails with "port in use".
+    allow_reuse_address = os.name != 'nt'
 
 def main():
     try: srv = Srv(('127.0.0.1', PORT), H)
     except OSError:
-        print('\nPort %d is already in use: an OLD copy of the editor is still running. Close its window (or run  taskkill /F /IM python.exe ) and start again.' % PORT); return
+        print('\nPort %d is already in use: an OLD copy of the editor is still running. Close its window (or run  %s ) and start again.' % (PORT, 'taskkill /F /IM python.exe' if os.name == 'nt' else 'pkill -f tool/gui/server.py')); return
     url = f'http://127.0.0.1:{PORT}/'
     print('NHL 24 Roster Editor running at', url, '- press Ctrl+C to stop')
     if '--no-browser' not in sys.argv: threading.Timer(0.6, lambda: webbrowser.open(url)).start()

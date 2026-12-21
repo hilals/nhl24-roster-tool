@@ -200,10 +200,65 @@ def test_trash_backups_without_a_backups_folder_is_rejected(model_state, tmp_pat
     with pytest.raises(ValueError, match="no backups folder"):
         model.trash_backups(["anything"])
 
-def test_os_trash_is_refused_off_windows(model_state, tmp_path, monkeypatch):
+class _Proc:
+    def __init__(self, returncode=0, stderr=b""): self.returncode, self.stderr = returncode, stderr
+
+def _fake_posix(monkeypatch, have, run):
+    """Pretend to be Linux with only the helpers in `have` installed; `run` stands in for subprocess.run."""
     monkeypatch.setattr(os, "name", "posix")
-    with pytest.raises(ValueError, match="Windows"):
-        model._os_trash([str(tmp_path / "whatever")])
+    monkeypatch.setattr(model.shutil, "which", lambda n: "/usr/bin/" + n if n in have else None)
+    monkeypatch.setattr(model.subprocess, "run", run)
+
+def test_trash_name_follows_the_operating_system(monkeypatch):
+    monkeypatch.setattr(os, "name", "nt")
+    assert model.trash_name() == "Recycle Bin"
+    monkeypatch.setattr(os, "name", "posix")
+    assert model.trash_name() == "trash"
+
+def test_os_trash_is_refused_on_linux_without_a_trash_tool(model_state, tmp_path, monkeypatch):
+    d = tmp_path / "bk"; d.mkdir()
+    ran = []
+    _fake_posix(monkeypatch, (), lambda *a, **k: ran.append(a))
+    with pytest.raises(ValueError, match="gio, trash-put"):
+        model._os_trash([str(d)])
+    assert ran == [] and d.is_dir()           # nothing was run and nothing was deleted
+
+def test_os_trash_on_linux_uses_gio_first_and_passes_every_path(model_state, tmp_path, monkeypatch):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir(); b.mkdir()
+    cmds = []
+    def run(cmd, **kw):
+        cmds.append(cmd)
+        for p in cmd[3:]: os.rmdir(p)         # what a real trash does: the folder is gone from where it was
+        return _Proc(0)
+    _fake_posix(monkeypatch, ("gio", "trash-put"), run)
+    model._os_trash([str(a), str(b)])
+    assert cmds == [["/usr/bin/gio", "trash", "--", str(a), str(b)]]
+
+def test_os_trash_on_linux_falls_back_to_trash_put_and_kde(model_state, tmp_path, monkeypatch):
+    d = tmp_path / "bk"; d.mkdir()
+    cmds = []
+    def run(cmd, **kw): cmds.append(cmd); os.rmdir(str(d)); return _Proc(0)
+    _fake_posix(monkeypatch, ("trash-put",), run)
+    model._os_trash([str(d)])
+    assert cmds == [["/usr/bin/trash-put", "--", str(d)]]
+    d.mkdir(); cmds.clear()
+    _fake_posix(monkeypatch, ("kioclient6",), run)
+    model._os_trash([str(d)])
+    assert cmds == [["/usr/bin/kioclient6", "move", str(d), "trash:/"]]
+
+def test_os_trash_on_linux_reports_a_refusal_and_keeps_the_folder(model_state, tmp_path, monkeypatch):
+    d = tmp_path / "bk"; d.mkdir()
+    _fake_posix(monkeypatch, ("gio", "trash-put"), lambda cmd, **kw: _Proc(1, b"gio: trash is not supported\n"))
+    with pytest.raises(OSError, match="gio refused.*not supported.*nothing was deleted"):    # no second helper is tried over a failed one
+        model._os_trash([str(d)])
+    assert d.is_dir()
+
+def test_os_trash_on_linux_does_not_trust_a_zero_exit_when_the_folder_is_still_there(model_state, tmp_path, monkeypatch):
+    d = tmp_path / "bk"; d.mkdir()
+    _fake_posix(monkeypatch, ("gio",), lambda cmd, **kw: _Proc(0))
+    with pytest.raises(OSError, match="nothing was deleted"):
+        model._os_trash([str(d)])
 
 
 # ---- server routes ----------------------------------------------------------
@@ -240,6 +295,7 @@ def test_meta_reports_main_slot_and_backup_keep(api):
     assert st == 200
     assert body["main_slot"] == "RosterCustom4"
     assert body["backup_keep"] == model.DEFAULT_BACKUP_KEEP
+    assert body["trash_name"] == model.trash_name()
     os.remove(str(tree["saves"] / "RosterCustom4" / "DATA"))
     st, body = call("GET", "/api/meta")
     assert st == 200 and body["main_slot"] is None

@@ -20,7 +20,7 @@ Either way, close the old copy first (the black window, or `taskkill /F /IM pyth
 
 ## Safety
 - Nothing is written until you press Save. "Discard" reloads the roster from disk.
-- Every save and every "Copy" makes a backup first. There is no permanent delete on purpose: the Backups section in Tools can move backups to the Windows Recycle Bin (you can still restore them from there), and to go back to an older roster you restore its backup (Copy... -> pick a backup).
+- Every save and every "Copy" makes a backup first. There is no permanent delete on purpose: the Backups section in Tools can move backups to the Windows Recycle Bin, or to the desktop trash on Linux (you can still restore them from there), and to go back to an older roster you restore its backup (Copy... -> pick a backup).
 - Which rosters can be saved to: by default the three slots Custom Roster 5/6/7 (`RosterCustom4/5/6`) when the tool sits inside the game folder as in the original setup. If you picked the game folder in the editor, every custom roster found may be saved to. To limit that, add `"writable": ["RosterCustom4"]` to `config.json`.
 - Try changes in a spare roster slot first; the tool author has not been able to confirm everything in game.
 

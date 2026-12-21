@@ -826,11 +826,40 @@ def set_update_notice(on):
     tmp = CONFIG + '.tmp'; json.dump(cfg, open(tmp, 'w', encoding='utf8'), indent=1); os.replace(tmp, CONFIG)
     return on
 
+def trash_name():
+    """What the trash is called on this computer, for the messages the page shows."""
+    return 'Recycle Bin' if os.name == 'nt' else 'trash'
+
+def _posix_trash_cmds(paths):
+    """The trash helpers a Linux desktop may have, in the order tried: gio (GNOME, Cinnamon, XFCE...), trash-put (the
+    trash-cli package), kioclient (KDE). Each one moves to the freedesktop trash, so a backup can be put back from the file manager."""
+    return [['gio', 'trash', '--'] + paths,
+            ['trash-put', '--'] + paths,
+            ['kioclient6', 'move'] + paths + ['trash:/'],
+            ['kioclient5', 'move'] + paths + ['trash:/']]
+
+def _posix_trash(paths):
+    paths = [str(p) for p in paths]
+    for cmd in _posix_trash_cmds(paths):
+        exe = shutil.which(cmd[0])
+        if not exe: continue
+        # the first helper that exists is the one used: if it fails, say so rather than trying another over a half-done move
+        try:
+            r = subprocess.run([exe] + cmd[1:], capture_output=True, timeout=120)
+        except (OSError, subprocess.SubprocessError) as e:
+            raise OSError('%s could not move the backup to the trash (%s); nothing was deleted' % (cmd[0], e))
+        if r.returncode != 0 or any(os.path.exists(p) for p in paths):
+            why = (r.stderr or b'').decode('utf-8', 'replace').strip().splitlines()
+            raise OSError('%s refused to move the backup to the trash (%s); nothing was deleted' % (cmd[0], why[-1] if why else 'code %s' % r.returncode))
+        return
+    raise ValueError('moving backups to the trash needs one of gio, trash-put (the trash-cli package) or kioclient, and none was found; '
+                     'install one, or delete the folder from the backups directory yourself')
+
 def _os_trash(paths):
-    """Send folders to the operating system's trash (the real Recycle Bin on Windows).
-    Refused anywhere else: this tool never permanently deletes anything on the user's behalf."""
+    """Send folders to the operating system's trash (the Recycle Bin on Windows, the freedesktop trash on Linux).
+    If there is no trash to use it refuses: this tool never permanently deletes anything on the user's behalf."""
     if os.name != 'nt':
-        raise ValueError('moving backups to the OS trash only works on Windows; to remove one, delete its folder from the backups directory yourself')
+        return _posix_trash(paths)
     import ctypes
     from ctypes import wintypes
     class SHFILEOPSTRUCTW(ctypes.Structure):
