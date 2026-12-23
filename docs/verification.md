@@ -94,6 +94,7 @@ applicable this run, blank = not yet checked.
 
 | Date | Tool commit | Game build | Slot | Roster loads | New player + portrait | Lines (NHL/AHL/other) | Moves persist | X-Factor | Notes |
 |------|-------------|------------|------|:------------:|:---------------------:|:---------------------:|:-------------:|:--------:|-------|
+| 2026-12-23 | c7243c5 | not noted | RC5 | P | n-a | NHL: P | | n-a | Call-ups on a new roster spot only: Romanov to NYI (23 to 24 spots), Harris to BOS (25 to 26). Loads, a game starts without a crash, NYI lines edited in game with Romanov dressed. The roster the game saved keeps both players, both spots and readable lines on all four teams. Not checked: a save made after a finished game. |
 | _run 1_ | _`<short>`_ | _`<ver>`_ | RC5/6 | | | | | | |
 
 <!-- Add a row per run. Keep the known open items above open until a run clears
