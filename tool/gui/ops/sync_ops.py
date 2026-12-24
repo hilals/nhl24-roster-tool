@@ -293,7 +293,7 @@ def apply_moves(m, ids, spot_ids=()):
             done += 1; scratched.add(x); continue
         if parked:
             failed.append('%s: stays on the farm team: %s' % (lab, c['why'])); continue
-        if not _has_row(m, x) and _first_empty_row(m, T, g) is not None:      # a free agent: an empty spot before anyone makes way
+        if C == 0 and _first_empty_row(m, T, g) is not None:                  # a free agent: an empty spot before anyone makes way
             try: log.append('%s: %s' % (lab, move_to(m, x, T)))
             except (ValueError, AssertionError) as e: failed.append('%s → %s: %s' % (lab, tri, e)); continue
             done += 1; scratched.add(x); continue
