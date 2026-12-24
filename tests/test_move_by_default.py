@@ -13,6 +13,7 @@ sys.path.insert(0, _HERE)
 
 import lineup
 import ops
+import ops.sync_ops as so
 import ops.transfers as tr
 from sources import ahl_sync
 from test_ahl_sync import _players, _sp, _teams
@@ -64,6 +65,16 @@ def test_a_free_agent_takes_an_empty_spot_before_anyone_is_released():
     plan = ops.plan_move(m, 10, 1)                     # team 1 also has forwards who could be released for him
     assert plan['action'] == 'claim' and plan['victim'] is None, plan
     ops.move_to(m, 10, 1)
+    assert d.player_get(10, 'dXSB') == 1 and [i for i in range(d.P.n) if d.player_get(i, 'dXSB') == 0] == []
+
+
+def test_the_roster_check_gives_a_free_agent_the_empty_spot(monkeypatch):
+    m = fresh(); d = m.d; tri = so.sync.TEAM_NAME[0]
+    d.put(d.L, d.lf, 10, 'ykFq', 0); d.player_put(10, 'dXSB', 0); d.player_put(10, 'dbBW', 0); d._maps = None
+    m._real = {10: tri}
+    for name in ('_settle_real',): monkeypatch.setattr(so, name, lambda *a, **k: [])
+    r = so.apply_moves(m, [10])
+    assert r['moved'] == 1 and not r['failed'], r
     assert d.player_get(10, 'dXSB') == 1 and [i for i in range(d.P.n) if d.player_get(i, 'dXSB') == 0] == []
 
 
