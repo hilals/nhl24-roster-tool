@@ -85,7 +85,7 @@ def _xf_names():
 
 def export_csv(m):
     cat = model.xf_catalog(); out = io.StringIO(); w = csv.writer(out)
-    hdr = ['id', 'first', 'last', 'team', 'parent', 'club', 'level', 'pos', 'age', 'ovr', 'role', 'role_name', 'pot', 'gold'] + ['silver%d' % k for k in range(1, 6)]
+    hdr = ['id', 'first', 'last', 'team', 'parent', 'club', 'level', 'pos', 'age', 'ovr', 'role', 'role_name', 'pot', 'shotBias', 'gold'] + ['silver%d' % k for k in range(1, 6)]
     hdr += ['attr:' + a for a in model.SKATER_ATTRS] + ['gattr:' + a for a in model.GOALIE_ATTRS]
     w.writerow(hdr)
     for i in range(m.d.P.n):
@@ -94,14 +94,14 @@ def export_csv(m):
         try: s = m.detail(i)
         except ValueError: continue
         kind = 'goalie' if s['pos'] == 'G' else 'skater'
-        row = [i, f, l, s['team'], s.get('parent', ''), s.get('club', ''), m.level(i), s['pos'], s['age'], s['ovr'], s['role'], s['role_name'], s['pot'], cat[kind].get(s['xf']['gold'], '') if s['xf']['gold'] else '']
+        row = [i, f, l, s['team'], s.get('parent', ''), s.get('club', ''), m.level(i), s['pos'], s['age'], s['ovr'], s['role'], s['role_name'], s['pot'], s.get('shotBias', ''), cat[kind].get(s['xf']['gold'], '') if s['xf']['gold'] else '']
         sil = [cat[kind].get(c, str(c)) for c in s['xf']['silver']]; row += sil + [''] * (5 - len(sil))
         a = s['attrs']; row += [a.get(k, '') if s['pos'] != 'G' else '' for k in model.SKATER_ATTRS] + [a.get(k, '') if s['pos'] == 'G' else '' for k in model.GOALIE_ATTRS]
         w.writerow(row)
     return out.getvalue()
 
 def import_csv(m, text, apply=False):
-    """Preview (apply=False) or apply the edits in a CSV made by export_csv. Editable columns: ovr, role, pot, gold, silver1-5, attr:*/gattr:*.
+    """Preview (apply=False) or apply the edits in a CSV made by export_csv. Editable columns: ovr, role, pot, shotBias (skaters), gold, silver1-5, attr:*/gattr:*.
     id + first + last must match the open roster."""
     rd = csv.DictReader(io.StringIO(text)); skn, gkn = _xf_names(); changes = []; errors = []; n = 0
     for ln, row in enumerate(rd, 2):
@@ -112,6 +112,7 @@ def import_csv(m, text, apply=False):
             if row.get('ovr', '').strip() and int(row['ovr']) != s['ovr']: ch['ovr'] = int(row['ovr'])
             if row.get('role', '').strip() and int(row['role']) != s['role']: ch['role'] = int(row['role'])
             if row.get('pot', '').strip() and row['pot'].strip().upper() != s['pot']: ch['pot'] = row['pot'].strip().upper()
+            if (row.get('shotBias') or '').strip() and int(row['shotBias']) != s.get('shotBias'): ch['shotBias'] = int(row['shotBias'])      # absent in older CSVs
             pre = 'gattr:' if kind == 'goalie' else 'attr:'; at = {}
             for k, v in row.items():
                 if k and k.startswith(pre) and (v or '').strip() and int(v) != s['attrs'].get(k[len(pre):]): at[k[len(pre):]] = int(v)
