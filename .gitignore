@@ -29,6 +29,7 @@ data/manual_rosters_*.txt
 data/dfo_lines.py
 data/decode_round2.json
 data/links.json
+tool/data/links.json
 data/ratings_override.csv
 data/my_ratings.json
 data/my_ratings.json.new

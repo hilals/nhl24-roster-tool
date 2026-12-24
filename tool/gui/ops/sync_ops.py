@@ -129,6 +129,12 @@ def realcheck(m, refresh=True):
             if i is not None and (i not in claims or (exact and not claims[i][1])):
                 claims[i] = (len(recs) - 1, exact)
     injured, inj_warn = dailyfaceoff.injured_by_team(refresh=False)
+    # two real players of one team with the same name (Vancouver's two Elias Petterssons): the name does not say who is out
+    twins = {key for key, c in collections.Counter((tri, norm(name)) for tri, _, name, _, _ in recs).items() if c > 1}
+    twins_out = set()
+    for tri in {t for t, _ in twins if t in injured}:
+        twins_out |= dailyfaceoff.injured_namesakes(m, tri, [(i, rec[1], rec[2], pos if pos in ('G', 'D') else 'F', _num(rec))
+                                                             for k, (t, rec, _, pos, i) in enumerate(recs) if t == tri and i is not None and claims[i][0] == k])
     m._real = {}; m._real_num = {}; m._injured = set()
     for k, (tri, rec, name, pos, i) in enumerate(recs):
         if i is not None and claims[i][0] != k:
@@ -136,7 +142,7 @@ def realcheck(m, refresh=True):
         if i is None: out.append({'team': tri, 'name': name, 'pos': pos, 'api_id': rec[0], 'where': 'not in the game', 'status': 'missing', 'kind': 'missing'}); continue
         m._real[i] = tri
         if _num(rec): m._real_num[i] = _num(rec)
-        if norm(name) in injured.get(tri, ()): m._injured.add(i)
+        if (i in twins_out) if (tri, norm(name)) in twins else norm(name) in injured.get(tri, ()): m._injured.add(i)
         T1 = sync.TRI_TEAM0[tri] + 1; cur_t = d.player_get(i, 'dXSB')
         if cur_t == T1 and _num(rec) and d.player_get(i, 'sVRt') != _num(rec):
             # on the right team with another number (the real list says 89, the game still has his old 71)
@@ -928,20 +934,23 @@ def sync_link_search(m, source_key, q):
     shared dfo_match norm - accents / punctuation ignored) substring search
     over every named player of the open save. A plain scan, not
     model.search: the latter is index-based and the in-memory test model
-    carries no index. -> up to 30 {id, name, team, pos, ovr}."""
+    carries no index. -> up to 30 {id, name, team, pos, ovr, link}; `link` is
+    what to store for him: the name, plus "#id" when another player has it too."""
     from dfo_match import norm
     nq = norm(q or '')
     if not nq:
         return []
     d = m.d
     out = []
+    count = collections.Counter(norm(''.join(m.names[i])) for i in range(d.P.n))
     for i in range(d.P.n):
         f, l = m.names[i]
         if not l or nq not in norm(f) + norm(l):
             continue
         t = d.player_get(i, 'dXSB')
         s = m.summary(i)
-        out.append({'id': i, 'name': '%s %s' % (f, l),
+        name = '%s %s' % (f, l)
+        out.append({'id': i, 'name': name, 'link': name if count[norm(f + l)] < 2 else '%s #%d' % (name, i),
                     'team': 'the free agents' if t == 0 else (m.club_name(t) or 'team %d' % t),
                     'pos': s['pos'], 'ovr': s.get('ovr', 0)})
         if len(out) >= 30:

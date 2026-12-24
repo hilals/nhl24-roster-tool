@@ -443,9 +443,9 @@ function syncDraw(p,extra){
         const r=await api('/api/links/search?source='+encodeURIComponent(src)+'&q='+encodeURIComponent(q));
         if(!r.players.length){res.innerHTML='<div class="hint">Nobody on the open roster matches "'+esc(q)+'".</div>';return}
         res.innerHTML='<table class="tbl"><tr><th>Player</th><th>Team</th><th>Pos</th><th>Ovr</th><th></th></tr>'+
-          r.players.map(pl=>`<tr class="synccand"><td>${esc(pl.name)}</td><td>${esc(pl.team)}</td><td>${esc(pl.pos||'')}</td><td>${pl.ovr??''}</td><td></td></tr>`).join('')+'</table>';
+          r.players.map(pl=>`<tr class="synccand" data-link="${esc(pl.link)}"><td>${esc(pl.name)}</td><td>${esc(pl.team)}</td><td>${esc(pl.pos||'')}</td><td>${pl.ovr??''}</td><td></td></tr>`).join('')+'</table>';
         res.querySelectorAll('.synccand').forEach(tr=>{
-          const cand=tr.children[0].textContent;
+          const cand=tr.dataset.link;   // the name, plus "#id" when two players share it
           const btn=document.createElement('button');
           btn.textContent='Link';
           btn.title='Remember: "'+u.name+'" from the source is "'+cand+'" in your roster. Stored locally in data/links.json only.';
