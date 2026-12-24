@@ -133,7 +133,7 @@ def realcheck(m, refresh=True):
     twins = {key for key, c in collections.Counter((tri, norm(name)) for tri, _, name, _, _ in recs).items() if c > 1}
     twins_out = set()
     for tri in {t for t, _ in twins if t in injured}:
-        twins_out |= dailyfaceoff.injured_namesakes(m, tri, [(i, rec[1], rec[2], pos if pos in ('G', 'D') else 'F')
+        twins_out |= dailyfaceoff.injured_namesakes(m, tri, [(i, rec[1], rec[2], pos if pos in ('G', 'D') else 'F', _num(rec))
                                                              for k, (t, rec, _, pos, i) in enumerate(recs) if t == tri and i is not None and claims[i][0] == k])
     m._real = {}; m._real_num = {}; m._injured = set()
     for k, (tri, rec, name, pos, i) in enumerate(recs):

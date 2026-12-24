@@ -22,6 +22,7 @@ from test_move_to import fresh
 C, D, OTHER = 0, 1, 2
 NAMES = [('Sam', 'Twin'), ('Sam', 'Twin'), ('Max', 'Other')]
 POS = ['C', 'LD', 'RD']
+NUM = [40, 25, 7]
 
 
 @pytest.fixture(autouse=True)
@@ -34,12 +35,12 @@ def linkfile(tmp_path, monkeypatch):
 def planner(ids=(C, D, OTHER)):
     m = types.SimpleNamespace(names=NAMES, d=types.SimpleNamespace(P=types.SimpleNamespace(n=len(NAMES))))
     pool = {i: {'id': i, 'first': NAMES[i][0], 'last': NAMES[i][1], 'pos': POS[i], 'ovr': 70, 'grp': lineup.group(POS[i]),
-                'full': dfo.norm(''.join(NAMES[i])), 'ln': dfo.norm(NAMES[i][1])} for i in ids}
+                'full': dfo.norm(''.join(NAMES[i])), 'ln': dfo.norm(NAMES[i][1]), 'num': NUM[i]} for i in ids}
     return dfo.Planner(m), pool
 
 
-def e(name, group, inj=''):
-    return {'name': name, 'pos': 'x', 'group': group, 'inj': inj}
+def e(name, group, inj='', num=None):
+    return {'name': name, 'pos': 'x', 'group': group, 'inj': inj, 'num': num}
 
 
 def test_the_line_position_tells_namesakes_apart():
@@ -74,13 +75,33 @@ def test_a_player_listed_both_on_a_line_and_injured_is_still_found():
 def test_both_namesakes_injured():
     pl, pool = planner()
     assert set(pl.resolve([e('Sam Twin', 'ir', 'out'), e('Sam Nils Twin', 'ir', 'ir')], pool)) == {C, D}
-    assert pl.resolve([e('Sam Twin', 'ir', 'out'), e('Sam Nils Twin', 'ir', 'dtd')], pool) == [None, None]    # one of them, unknown which
+    assert pl.resolve([e('Sam Twin', 'ir', 'out'), e('Sam Nils Twin', 'ir', 'dtd')], pool) == [None, None]    # no numbers (an old saved copy): unknown which
+
+
+def test_the_number_tells_namesakes_apart_when_nothing_else_does():
+    pl, pool = planner()
+    assert pl.resolve([e('Sam Twin', 'ir', 'out', 40), e('Sam Nils Twin', 'ir', 'dtd', 25)], pool) == [C, D]
+    assert pl.resolve([e('Sam Twin', 'ir', 'out', 99), e('Sam Nils Twin', 'ir', 'dtd', 98)], pool) == [None, None]
+    pool[D].update(pos='LW', grp='F')                              # both forwards
+    assert pl.resolve([e('Sam Nils Twin', 'f2', '', 25), e('Sam Twin', 'f1', '', 40)], pool) == [D, C]
+
+
+def test_the_position_wins_over_the_number():
+    pl, pool = planner()
+    assert pl.resolve([e('Sam Nils Twin', 'd1', '', 40)], pool) == [D]      # the game still has old numbers
+
+
+def test_the_download_keeps_the_jersey_number():
+    t = dfo._team({'combinations': {'players': [{'name': 'Sam Twin', 'jerseyNumber': 40}]}})
+    assert t['players'][0]['num'] == 40
 
 
 @pytest.mark.parametrize('page, hurt', [
     ([('Sam Twin', 'ir', 'out'), ('Sam Nils Twin', 'd1', '')], {0}),
     ([('Sam Twin', 'f1', ''), ('Sam Nils Twin', 'ir', 'ir')], {1}),
     ([('Sam Twin', 'ir', 'out'), ('Sam Nils Twin', 'ir', 'ir')], {0, 1}),
+    ([('Sam Twin', 'ir', 'out', 40), ('Sam Nils Twin', 'ir', 'dtd', 25)], {0}),
+    ([('Sam Twin', 'ir', 'dtd', 40), ('Sam Nils Twin', 'ir', 'out', 25)], {1}),
     ([('Sam Twin', 'f1', ''), ('Sam Nils Twin', 'd1', '')], set())])
 def test_the_real_roster_check_marks_only_the_injured_namesake(monkeypatch, page, hurt):
     m = fresh()
@@ -89,7 +110,7 @@ def test_the_real_roster_check_marks_only_the_injured_namesake(monkeypatch, page
     centre = next(i for i in team if m.summary(i)['pos'] == 'C')
     dman = next(i for i in team if m.summary(i)['pos'] == 'LD')
     m.names[centre] = m.names[dman] = ('Sam', 'Twin')
-    api = {tri: [['1', 'Sam', 'Twin', '', 'C', ''], ['2', 'Sam', 'Twin', '', 'D', '']]}
+    api = {tri: [['1', 'Sam', 'Twin', 40, 'C', ''], ['2', 'Sam', 'Twin', 25, 'D', '']]}
     monkeypatch.setattr(so, 'real_rosters', lambda refresh=True: (api, {'source': 'saved'}))
     monkeypatch.setattr(dfo, 'fetch_all', lambda refresh=True: ({tri: {'players': [e(*p) for p in page]}}, {}))
     so.realcheck(m, refresh=False)
