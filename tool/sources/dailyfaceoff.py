@@ -96,6 +96,15 @@ def injured_by_team(refresh=False):
     return {tri: {norm(n) for n in out_names(t.get('players', []))} for tri, t in data.items()}, info.get('warning')
 
 
+def injured_namesakes(m, tri, real):
+    """Ids of the injured players among the ones who share their name with a teammate. A name alone would mark both.
+    real = [(id, first, last, pos group)] of the real team `tri`; reads the saved copy."""
+    team = fetch_all(refresh=False)[0].get(tri) or {}
+    pool = {i: {'id': i, 'first': f, 'last': l, 'grp': g, 'full': norm(f + l), 'ln': norm(l)} for i, f, l, g in real}
+    pl = team.get('players', [])
+    return {i for p, i in zip(pl, Planner(m).resolve(pl, pool)) if i is not None and is_out(p)}
+
+
 def listed_names(refresh=False):
     """Normalised names of every player on any Daily Faceoff team page (healthy or out), from the saved copy.
     Issue #122: a player still on a team's page is not a retirement candidate. (set(), warning) when unavailable."""
@@ -228,7 +237,7 @@ class Planner:
         first. The others (injured list, power play, penalty kill) do not: one takes the group its name has on the lines,
         and never a player the lines already gave to another name. So an injured "Elias Pettersson" is the centre when
         "Elias Nils Pettersson" plays on a defence pair."""
-        out = [None] * len(players); taken = {}; groups = {}
+        out = [None] * len(players); taken = {}; groups = {}; both = {}
         for k, p in enumerate(players):
             grp = line_group(p['group'])
             if grp:
@@ -243,6 +252,11 @@ class Planner:
             if len(c) > 1 and p['group'] == 'ir': c = [i for i in c if i not in taken]      # the namesake on a line is not the injured one
             c = [i for i in c if taken.get(i, p['name']) == p['name']]
             if len(c) == 1: out[k] = c[0]
+            elif c and is_out(p): both.setdefault(tuple(c), {}).setdefault(p['name'], []).append(k)
+        for c, names in both.items():                                   # every namesake is out: which is which does not matter
+            if len(names) == len(c):
+                for i, ks in zip(c, names.values()):
+                    for k in ks: out[k] = i
         return out
 
     def plan(self, tri, t):

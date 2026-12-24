@@ -71,6 +71,31 @@ def test_a_player_listed_both_on_a_line_and_injured_is_still_found():
     assert pl.resolve([e('Max Other', 'd1'), e('Max Other', 'ir', 'ir')], pool) == [OTHER, OTHER]
 
 
+def test_both_namesakes_injured():
+    pl, pool = planner()
+    assert set(pl.resolve([e('Sam Twin', 'ir', 'out'), e('Sam Nils Twin', 'ir', 'ir')], pool)) == {C, D}
+    assert pl.resolve([e('Sam Twin', 'ir', 'out'), e('Sam Nils Twin', 'ir', 'dtd')], pool) == [None, None]    # one of them, unknown which
+
+
+@pytest.mark.parametrize('page, hurt', [
+    ([('Sam Twin', 'ir', 'out'), ('Sam Nils Twin', 'd1', '')], {0}),
+    ([('Sam Twin', 'f1', ''), ('Sam Nils Twin', 'ir', 'ir')], {1}),
+    ([('Sam Twin', 'ir', 'out'), ('Sam Nils Twin', 'ir', 'ir')], {0, 1}),
+    ([('Sam Twin', 'f1', ''), ('Sam Nils Twin', 'd1', '')], set())])
+def test_the_real_roster_check_marks_only_the_injured_namesake(monkeypatch, page, hurt):
+    m = fresh()
+    tri = next(t for t, n in so.sync.TRI_TEAM0.items() if n == 0)                # the fixture's first team
+    team = [i for i in range(m.d.P.n) if m.d.player_get(i, 'dXSB') == 1]
+    centre = next(i for i in team if m.summary(i)['pos'] == 'C')
+    dman = next(i for i in team if m.summary(i)['pos'] == 'LD')
+    m.names[centre] = m.names[dman] = ('Sam', 'Twin')
+    api = {tri: [['1', 'Sam', 'Twin', '', 'C', ''], ['2', 'Sam', 'Twin', '', 'D', '']]}
+    monkeypatch.setattr(so, 'real_rosters', lambda refresh=True: (api, {'source': 'saved'}))
+    monkeypatch.setattr(dfo, 'fetch_all', lambda refresh=True: ({tri: {'players': [e(*p) for p in page]}}, {}))
+    so.realcheck(m, refresh=False)
+    assert m._injured == {(centre, dman)[k] for k in hurt}
+
+
 def test_a_link_with_the_player_number_picks_that_namesake():
     pl, pool = planner()
     links.link_player('dailyfaceoff', 'Sammy X', 'Sam Twin #1')

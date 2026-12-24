@@ -129,6 +129,12 @@ def realcheck(m, refresh=True):
             if i is not None and (i not in claims or (exact and not claims[i][1])):
                 claims[i] = (len(recs) - 1, exact)
     injured, inj_warn = dailyfaceoff.injured_by_team(refresh=False)
+    # two real players of one team with the same name (Vancouver's two Elias Petterssons): the name does not say who is out
+    twins = {key for key, c in collections.Counter((tri, norm(name)) for tri, _, name, _, _ in recs).items() if c > 1}
+    twins_out = set()
+    for tri in {t for t, _ in twins if t in injured}:
+        twins_out |= dailyfaceoff.injured_namesakes(m, tri, [(i, rec[1], rec[2], pos if pos in ('G', 'D') else 'F')
+                                                             for k, (t, rec, _, pos, i) in enumerate(recs) if t == tri and i is not None and claims[i][0] == k])
     m._real = {}; m._real_num = {}; m._injured = set()
     for k, (tri, rec, name, pos, i) in enumerate(recs):
         if i is not None and claims[i][0] != k:
@@ -136,7 +142,7 @@ def realcheck(m, refresh=True):
         if i is None: out.append({'team': tri, 'name': name, 'pos': pos, 'api_id': rec[0], 'where': 'not in the game', 'status': 'missing', 'kind': 'missing'}); continue
         m._real[i] = tri
         if _num(rec): m._real_num[i] = _num(rec)
-        if norm(name) in injured.get(tri, ()): m._injured.add(i)
+        if (i in twins_out) if (tri, norm(name)) in twins else norm(name) in injured.get(tri, ()): m._injured.add(i)
         T1 = sync.TRI_TEAM0[tri] + 1; cur_t = d.player_get(i, 'dXSB')
         if cur_t == T1 and _num(rec) and d.player_get(i, 'sVRt') != _num(rec):
             # on the right team with another number (the real list says 89, the game still has his old 71)
