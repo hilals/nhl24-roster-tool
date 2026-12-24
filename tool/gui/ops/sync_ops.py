@@ -928,20 +928,23 @@ def sync_link_search(m, source_key, q):
     shared dfo_match norm - accents / punctuation ignored) substring search
     over every named player of the open save. A plain scan, not
     model.search: the latter is index-based and the in-memory test model
-    carries no index. -> up to 30 {id, name, team, pos, ovr}."""
+    carries no index. -> up to 30 {id, name, team, pos, ovr, link}; `link` is
+    what to store for him: the name, plus "#id" when another player has it too."""
     from dfo_match import norm
     nq = norm(q or '')
     if not nq:
         return []
     d = m.d
     out = []
+    count = collections.Counter(norm(''.join(m.names[i])) for i in range(d.P.n))
     for i in range(d.P.n):
         f, l = m.names[i]
         if not l or nq not in norm(f) + norm(l):
             continue
         t = d.player_get(i, 'dXSB')
         s = m.summary(i)
-        out.append({'id': i, 'name': '%s %s' % (f, l),
+        name = '%s %s' % (f, l)
+        out.append({'id': i, 'name': name, 'link': name if count[norm(f + l)] < 2 else '%s #%d' % (name, i),
                     'team': 'the free agents' if t == 0 else (m.club_name(t) or 'team %d' % t),
                     'pos': s['pos'], 'ovr': s.get('ovr', 0)})
         if len(out) >= 30:

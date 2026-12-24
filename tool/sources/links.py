@@ -13,7 +13,9 @@ The file is local user data - never committed (denylisted in .gitignore and
 scripts/check_data_hygiene.py, the same way data/ratings_override.csv was
 handled in issue #21). It stores game *names* (a player id is also accepted
 as a value), not game ids alone: ids are per-save, names keep working when
-another save of the same players is opened.
+another save of the same players is opened. When two players share the name
+the value is "Elias Pettersson #6801": the id says which one, and it only
+counts while that id still carries that name.
 
 Every source's matching path consults `linked_player_id` as a FIRST-PASS
 override before running its own name matcher (AHL: ahl_sync.plan, before
@@ -22,12 +24,14 @@ The override only wins when the linked player is present in the open save -
 otherwise the source's normal matcher runs, so a link to a player this save
 does not carry never mis-matches some other player.
 """
-import json, os
+import json, os, re
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 from dfo_match import norm   # the shared normalisation (issue #17)
 
-_LINKS = os.path.join(HERE, '..', 'data', 'links.json')
+_LINKS = os.path.join(HERE, '..', '..', 'data', 'links.json')
+# Up to 2026.12.7 the store landed in tool/data by mistake; it is still read until the next link is saved.
+_OLD_LINKS = os.path.join(HERE, '..', 'data', 'links.json')
 
 
 def _resolve(path):
@@ -39,8 +43,12 @@ def load_links(path=None):
     {} when the file is absent or unparseable (a local convenience file -
     the user re-links the few names it held, the preview then behaves as if
     there were no links at all)."""
+    p = _resolve(path)
+    if path is None and not os.path.exists(p):
+        p = _OLD_LINKS
     try:
-        data = json.load(open(_resolve(path), encoding='utf8'))
+        with open(p, encoding='utf8') as f:
+            data = json.load(f)
     except Exception:
         return {}
     return data if isinstance(data, dict) else {}
@@ -86,23 +94,30 @@ def unlink_player(source_key, source_name, path=None):
     return True
 
 
-def linked_player_id(m, source_key, source_name, path=None):
-    """The open save's player id `source_name` is linked to, or None.
+def linked_player_ids(m, source_key, source_name, path=None):
+    """The open save's player ids `source_name` is linked to: [] when there
+    is no link or the linked player is not in this save, several when the
+    link is a bare name that more than one player carries.
 
     The stored game name is matched against the save's player names with
     the shared normalisation (accents / punctuation ignored). A stored
-    value that looks like a game id is used when the name matches nobody.
-    None when there is no link, or when the linked player is not in this
-    save (the source's normal matcher then runs - a link never mis-matches
-    a different player)."""
-    t = links_for(source_key, path)
-    v = t.get(source_name, '')
-    want = norm(v)
-    if want:
-        for i in range(m.d.P.n):
-            f, l = m.names[i]
-            if l and norm(f + l) == want:
-                return i
-    if v.isdigit() and 0 <= int(v) < m.d.P.n:
-        return int(v)
-    return None
+    value that looks like a game id is used when the name matches nobody."""
+    v = str(links_for(source_key, path).get(source_name, ''))
+    tagged = re.fullmatch(r'(.*\S)\s*#(\d+)', v)
+    name, num = tagged.groups() if tagged else (v, None)
+    want = norm(name)
+    if not want:
+        return []
+    ids = [i for i in range(m.d.P.n) if m.names[i][1] and norm(''.join(m.names[i])) == want]
+    if num is not None and int(num) in ids:
+        return [int(num)]
+    if not ids and v.isdigit() and int(v) < m.d.P.n:
+        return [int(v)]
+    return ids
+
+
+def linked_player_id(m, source_key, source_name, path=None):
+    """The first of linked_player_ids, or None (the source's normal matcher
+    then runs - a link never mis-matches a different player)."""
+    ids = linked_player_ids(m, source_key, source_name, path)
+    return ids[0] if ids else None

@@ -74,7 +74,16 @@ def _team(pp):
 def out_names(players):
     """Names of a team's players Daily Faceoff lists as out (injured reserve / out / LTIR / suspended;
     day-to-day players still play). The same rule scratches them in the lines sync."""
-    return {p['name'] for p in players if (p['group'] == 'ir' and p['inj'] != 'dtd') or p['inj'] in OUT}
+    return {p['name'] for p in players if is_out(p)}
+
+
+def is_out(p):
+    return (p['group'] == 'ir' and p['inj'] != 'dtd') or p['inj'] in OUT
+
+
+def line_group(group):
+    """F/D/G for a page group that is an even-strength line, a pair or the goalies ('f1', 'd2', 'g'); None for the rest."""
+    return group[0].upper() if re.fullmatch(r'[fd]\d|g', group or '') else None
 
 
 def injured_by_team(refresh=False):
@@ -189,21 +198,52 @@ class Planner:
         m = self.m; T = sync.TRI_TEAM0[tri] + 1; n = norm(name)
         return any(norm(f + l) == n and m.d.player_get(i, 'dXSB') > 32 and m.d.player_get(i, 'dbBW') == T for i, (f, l) in enumerate(m.names) if l)
 
-    def match(self, name, pool):
-        li = links.linked_player_id(self.m, 'dailyfaceoff', name)   # user's search-and-link choice wins (issue #20)
-        if li is not None and li in pool:
-            return li
+    def candidates(self, name, pool, grp=None):
+        """Ids in `pool` the page's `name` can be: [] nobody, several = namesakes nothing here tells apart.
+        `grp` (F/D/G, when the page lists him on a line) separates two players the game gives the same name:
+        Vancouver has two "Elias Pettersson", a centre and a defenceman."""
+        def narrow(ids):
+            same = [i for i in ids if pool[i]['grp'] == grp]
+            return same if len(ids) > 1 and same else ids
+        li = narrow([i for i in links.linked_player_ids(self.m, 'dailyfaceoff', name) if i in pool])
+        if len(li) == 1: return li                                      # user's search-and-link choice wins (issue #20)
         n = norm(name)
-        hit = [p for p in pool.values() if p['full'] == n]
-        if len(hit) == 1: return hit[0]['id']
+        hit = [i for i, p in pool.items() if p['full'] == n]
+        if hit: return narrow(hit)
         parts = name.split()
         for k in range(1, len(parts)):                                  # every split of first / last name
             last = norm(' '.join(parts[k:])); first = norm(' '.join(parts[:k]))
             c = [p for p in pool.values() if p['ln'] == last]
-            c2 = [p for p in c if norm(p['first'])[:3] == first[:3] or (norm(p['first']) and first and norm(p['first'])[0] == first[0] and (len(norm(p['first'])) <= 2 or len(first) <= 2))]
-            if len(c2) == 1: return c2[0]['id']
-            if not c2 and len(c) == 1 and k == len(parts) - 1: return c[0]['id']      # Tommy / Thomas style nickname, the only player of that last name
-        return None
+            c2 = [p['id'] for p in c if norm(p['first'])[:3] == first[:3] or (norm(p['first']) and first and norm(p['first'])[0] == first[0] and (len(norm(p['first'])) <= 2 or len(first) <= 2))]
+            if c2: return narrow(c2)
+            if len(c) == 1 and k == len(parts) - 1: return [c[0]['id']]   # Tommy / Thomas style nickname, the only player of that last name
+        return []
+
+    def match(self, name, pool, grp=None):
+        c = self.candidates(name, pool, grp)
+        return c[0] if len(c) == 1 else None
+
+    def resolve(self, players, pool):
+        """-> [player id or None], one per entry of a team page. Entries on a line carry a position group and are matched
+        first. The others (injured list, power play, penalty kill) do not: one takes the group its name has on the lines,
+        and never a player the lines already gave to another name. So an injured "Elias Pettersson" is the centre when
+        "Elias Nils Pettersson" plays on a defence pair."""
+        out = [None] * len(players); taken = {}; groups = {}
+        for k, p in enumerate(players):
+            grp = line_group(p['group'])
+            if grp:
+                groups.setdefault(p['name'], set()).add(grp)
+                out[k] = i = self.match(p['name'], pool, grp)
+                if i is not None and pool[i]['grp'] == grp: taken.setdefault(i, p['name'])
+        for k, p in enumerate(players):
+            if line_group(p['group']): continue
+            g = groups.get(p['name'], ())
+            grp = next(iter(g)) if len(g) == 1 and p['group'] != 'ir' else None
+            c = self.candidates(p['name'], pool, grp)
+            if len(c) > 1 and p['group'] == 'ir': c = [i for i in c if i not in taken]      # the namesake on a line is not the injured one
+            c = [i for i in c if taken.get(i, p['name']) == p['name']]
+            if len(c) == 1: out[k] = c[0]
+        return out
 
     def plan(self, tri, t):
         m = self.m; nm = lambda i: '%s %s' % m.names[i]
@@ -212,16 +252,15 @@ class Planner:
             return {'tri': tri, 'name': t['name'], 'status': 'skip', 'reason': "this roster's slot columns for the team are not readable"}
         pool = self.pool(tri); info = pool
         pl = t['players']
-        injured_names = out_names(pl)
+        ids_of = self.resolve(pl, pool)
         injured_ids = set(); missing = []; notes = {'injured': [], 'missing': [], 'filled': [], 'kept_injured': [], 'dropped': []}
-        for n in sorted(injured_names):
-            i = self.match(n, pool)
-            if i is not None: injured_ids.add(i); notes['injured'].append(nm(i))
+        for p, i in sorted(zip(pl, ids_of), key=lambda x: x[0]['name']):
+            if is_out(p) and i is not None and i not in injured_ids: injured_ids.add(i); notes['injured'].append(nm(i))
         used = set()
 
         def pick(name, grp):
             if not name: return None
-            i = self.match(name, pool)
+            i = self.match(name, pool, grp)
             if i is None: notes['missing'].append(name + (' (on the farm team: call him up under Check real rosters)' if self.on_farm(name, tri) else ' (not on this team in your roster)')); return None
             if i in injured_ids: return None                           # injured: scratched, slot gets filled
             if pool[i]['grp'] != grp: notes['missing'].append(name + ' (position group differs in your game)'); return None
@@ -265,10 +304,8 @@ class Planner:
         dressed = set(F + D + G)
 
         def unit(group, slots, label, avoid=()):
-            names = [p['name'] for p in sorted((p for p in pl if p['group'] == group), key=lambda p: p['pos'])]
             ids = []
-            for n in names:
-                i = self.match(n, pool)
+            for p, i in sorted(((p, i) for p, i in zip(pl, ids_of) if p['group'] == group), key=lambda x: x[0]['pos']):
                 if i is not None and i in dressed and i not in ids: ids.append(i)
             want = len(slots)
             cand = sorted([i for i in dressed if i not in ids and pool[i]['grp'] != 'G'], key=lambda i: (i in avoid, -pool[i]['ovr']))   # top up, best first, avoiding the first unit's players

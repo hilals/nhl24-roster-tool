@@ -34,6 +34,7 @@ from test_sync_diff import _swapped_ahl
 def linkfile(tmp_path, monkeypatch):
     """Point the links store at a temp file (never the repo's data/links.json)."""
     monkeypatch.setattr(links_mod, '_LINKS', str(tmp_path / 'links.json'))
+    monkeypatch.setattr(links_mod, '_OLD_LINKS', str(tmp_path / 'old_links.json'))
     return tmp_path / 'links.json'
 
 
