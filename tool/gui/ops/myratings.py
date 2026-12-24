@@ -1,7 +1,7 @@
 """My ratings list (issue 14): the player cards you choose to keep, saved on your own computer in data/my_ratings.json,
 so you can put them back on any roster, also on a fresh roster from EA that would otherwise wipe your hand edits.
 
-A card is the whole rating side of a player: overall, role, potential, X-Factors and every attribute. Overall alone is
+A card is the whole rating side of a player: overall, role, potential, shot bias, X-Factors and every attribute. Overall alone is
 not enough, because the game does not recalculate overall from the attributes: a player with only his overall restored
 would look right on the card but play like his old ratings.
 
@@ -71,6 +71,7 @@ def card(m, i):
     return {'name': ('%s %s' % (p['first'], p['last'])).strip(), 'born': _born(m, i), 'kind': p['kind'], 'pos': p['pos'],
             'team': p.get('team') or p.get('club') or '', 'ovr': p['ovr'], 'role': p['role'], 'pot': p['pot'],
             'xf': _xf(p),
+            **({'shotBias': p['shotBias']} if 'shotBias' in p else {}),
             'attrs': dict(p['attrs']), 'saved': time.strftime('%Y-%m-%d')}
 
 
@@ -83,6 +84,8 @@ def _diff(m, i, e, p=None):
     if p['role'] != e['role']:
         lab = p['role_labels']
         out.append('role %s → %s' % (lab.get(p['role'], p['role']), lab.get(e['role'], e['role'])))
+    if 'shotBias' in e and 'shotBias' in p and p['shotBias'] != e['shotBias']:      # entries remembered before shot bias have none
+        out.append('shot bias %d → %d' % (p['shotBias'], e['shotBias']))
     n = sum(1 for k, v in e['attrs'].items() if k in p['attrs'] and p['attrs'][k] != v)
     if n: out.append('%d attribute%s' % (n, '' if n == 1 else 's'))
     if isinstance(e.get('xf'), dict) and _xf(p) is not None:
@@ -172,6 +175,8 @@ def _put(m, i, e):
     ch = {'ovr': e['ovr'], 'pot': e['pot'], 'attrs': {k: v for k, v in e['attrs'].items() if k in p['attrs']}}
     if e['role'] in p['role_labels'] or str(e['role']) in p['role_labels']:
         ch['role'] = e['role']
+    if 'shotBias' in e and 'shotBias' in p:
+        ch['shotBias'] = e['shotBias']
     if isinstance(e.get('xf'), dict) and _xf(p) is not None:
         ch['xf'] = {'gold': e['xf'].get('gold') or 0, 'silver': list(e['xf'].get('silver', []))}
     return m.edit(i, ch)
